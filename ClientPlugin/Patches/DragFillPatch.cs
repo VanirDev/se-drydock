@@ -28,6 +28,9 @@ public static class DragFillPatch
     private const int MaxCellsPerAxis = 255;
     private const int MaxCellsInPlane = 2047;
 
+    // How much further than the start cell a plane's corner may be from the camera
+    private const double MaxReachFactor = 3.0;
+
     private static readonly AccessTools.FieldRef<MyCubeBuilder, MyCubeBuilderGizmo> Gizmo =
         AccessTools.FieldRefAccess<MyCubeBuilder, MyCubeBuilderGizmo>("m_gizmo");
 
@@ -122,6 +125,12 @@ public static class DragFillPatch
         var distance = (start[axis] - origin.GetDim(axis)) / along;
         if (distance <= 0)
             return null; // The layer is behind the camera
+
+        // Near the horizon line the corner races away, hundreds of cells per pixel. Stop following the
+        // cursor once the corner is much further away than the start, the last rectangle is held instead.
+        var startDistance = ((Vector3D)start - origin).Length();
+        if (distance > MaxReachFactor * startDistance)
+            return null;
 
         var end = Vector3D.Round(origin + direction * distance);
         end[axis] = start[axis];
