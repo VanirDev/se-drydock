@@ -356,6 +356,9 @@ public sealed class ShipyardScreen : MyModScreen
     {
         ui.Begin();
 
+        // The ghost block follows the cursor, hide it while the cursor is over the editor's panels and toolbar
+        ShipyardController.HideBuilderGhost = drag != DragMode.None || ui.MouseOverUi;
+
         if (drag == DragMode.None && ui.HasMouse && !ui.MouseOverUi)
             picker.Update(ui.Mouse);
         else
@@ -486,7 +489,8 @@ public sealed class ShipyardScreen : MyModScreen
         var x = MathHelper.Clamp(centerX - width / 2, ui.Screen.X + padding, ui.Screen.Right - width - padding);
         var pane = new RectangleF(x, toolbar.Area.Y - ui.Px(48) - height, width, height);
 
-        ui.Panel(pane);
+        // Display only: it must not take the mouse, Ctrl + wheel has to keep working with the cursor over it
+        ui.Fill(pane, Theme.Panel);
         ui.Outline(pane, Theme.Border);
         ui.Label(new Vector2(pane.X + padding, pane.Y + padding), $"Variants {index + 1}/{variants.Count}", Theme.TextDim);
 
@@ -570,12 +574,22 @@ public sealed class ShipyardScreen : MyModScreen
     {
         var height = StatusBarHeight;
         var bar = new RectangleF(ui.Screen.X, ui.Screen.Bottom - height, ui.Screen.Width, height);
-        ui.Panel(bar);
 
-        // The toolbar sits on top of the middle of the bar, the texts use the space on either side of it
+        // The toolbar sits on top of the middle of the bar, the bar is split around it
         var padding = ui.Px(14);
         var toolbarArea = toolbar.Area;
         var hasToolbar = toolbarArea.Width > 0;
+        if (hasToolbar)
+        {
+            var gap = ui.Px(8);
+            ui.Panel(new RectangleF(bar.X, bar.Y, Math.Max(0, toolbarArea.X - gap - bar.X), bar.Height));
+            ui.Panel(new RectangleF(toolbarArea.Right + gap, bar.Y, Math.Max(0, bar.Right - toolbarArea.Right - gap), bar.Height));
+        }
+        else
+        {
+            ui.Panel(bar);
+        }
+
         var leftWidth = (hasToolbar ? toolbarArea.X : bar.Right) - bar.X - 2 * padding;
         var rightWidth = bar.Right - (hasToolbar ? toolbarArea.Right : bar.X) - 2 * padding;
 

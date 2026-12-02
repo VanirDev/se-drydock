@@ -101,13 +101,22 @@ public sealed class ToolbarStrip
         if (toolbar == null)
             return;
 
-        for (var i = 0; i < SlotControls.Length; i++)
+        // The game switches pages itself while its toolbar control counts as shown (the HUD's control normally
+        // keeps that set), regardless of which screen has focus. Only do it here when the game doesn't.
+        if (!MyToolbarComponent.IsToolbarControlShown)
         {
-            if (i < toolbar.PageCount && input.IsNewGameControlPressed(PageControls[i]))
+            for (var i = 0; i < SlotControls.Length; i++)
             {
-                SwitchToPage(toolbar, i);
-                return;
+                if (i < toolbar.PageCount && input.IsNewGameControlPressed(PageControls[i]))
+                {
+                    SwitchToPage(toolbar, i);
+                    return;
+                }
             }
+        }
+        else if (IsPageKey(input, toolbar))
+        {
+            return;
         }
 
         // Ctrl + number is a page switch, never a slot
@@ -122,6 +131,17 @@ public sealed class ToolbarStrip
                 return;
             }
         }
+    }
+
+    private static bool IsPageKey(IMyInput input, MyToolbar toolbar)
+    {
+        for (var i = 0; i < PageControls.Length && i < toolbar.PageCount; i++)
+        {
+            if (input.IsNewGameControlPressed(PageControls[i]))
+                return true;
+        }
+
+        return false;
     }
 
     /// <param name="ui">Editor UI, for hit testing, tooltips and drops.</param>
@@ -188,6 +208,12 @@ public sealed class ToolbarStrip
 
         control.Update();
         control.Draw(1f, 1f);
+
+        // The toolbar style draws no visible selection or hover state, so mark them on top
+        if (hovered >= 0 && hovered != active)
+            ui.Outline(slotRects[hovered], Theme.Border, 2);
+        if (active.HasValue)
+            ui.Outline(slotRects[active.Value], Theme.Accent, 2);
 
         HandleMouse(ui, toolbar, hovered, pageRects);
     }
