@@ -594,8 +594,8 @@ public sealed class ShipyardScreen : MyModScreen
         var rightWidth = bar.Right - (hasToolbar ? toolbarArea.Right : bar.X) - 2 * padding;
 
         var hints = placing
-            ? "Left click: place   Right click: remove   Ctrl + drag: line   Ctrl + wheel: variant   PgUp PgDn Home End Ins Del: rotate   Esc: stop"
-            : "Middle drag: orbit   Shift + middle drag: pan   Wheel: zoom   F: frame   1-9: toolbar";
+            ? "LMB: place   RMB: remove   Ctrl + drag: line   Ctrl + Shift + drag: plane   Ctrl + wheel: variant   PgUp-Del: rotate   Esc: stop"
+            : "MMB: orbit   Shift + MMB: pan   Wheel: zoom   F: frame   1-9: toolbar";
         ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
             MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER, Math.Max(0, rightWidth));
 
