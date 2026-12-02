@@ -196,6 +196,9 @@ public static class CopyPaste
     private static MyObjectBuilder_CubeGrid BuildPart(MyCubeGrid grid, List<MySlimBlock> blocks)
     {
         var builder = (MyObjectBuilder_CubeGrid)grid.GetObjectBuilder(copy: true);
+
+        // Pieces of one grid would all carry that grid's id, and the clipboard's preview grids need distinct ones
+        builder.EntityId = VRage.MyEntityIdentifier.AllocateId();
         var keep = new HashSet<Vector3I>(blocks.Select(block => block.Min));
         builder.CubeBlocks.RemoveAll(block => !keep.Contains(block.Min));
 

@@ -76,7 +76,7 @@ public static class Overlay
             var lineWidth = grid.GridSizeEnum == MyCubeSize.Large ? 0.1f : 0.05f;
             var camera = MySector.MainCamera;
             if (camera != null)
-                lineWidth = Math.Max(lineWidth, (float)Vector3D.Distance(camera.Position, world.Translation) * 0.003f);
+                lineWidth = Math.Max(lineWidth, (float)Vector3D.Distance(camera.Position, world.Translation) * 0.0015f);
 
             MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1, lineWidth, null,
                 SelectionMaterial);
