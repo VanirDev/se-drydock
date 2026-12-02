@@ -114,11 +114,7 @@ public sealed class ShipyardScreen : MyModScreen
         MyBlockBuilderBase.PlacementProvider = placement;
 
         palette = new PalettePanel(BlockCatalog.Load());
-        palette.SetSize(target?.GridSizeEnum ?? Builder?.CurrentBlockDefinition?.CubeSize ?? MyCubeSize.Large);
-        if (Builder?.IsActivated != true)
-            Builder?.CubeBuilderState?.SetCubeSize(palette.Size);
         palette.BlockPicked += SelectBlock;
-        palette.SizeChanged += OnPaletteSizeChanged;
 
         toolbar.Open();
     }
@@ -373,10 +369,6 @@ public sealed class ShipyardScreen : MyModScreen
 
         if (drag != DragMode.None)
             Overlay.DrawPivot(camera);
-
-        // Follow the grid size of the block in hand, it can change through the toolbar
-        if (placing && Builder.CurrentBlockDefinition != null)
-            palette.SetSize(Builder.CurrentBlockDefinition.CubeSize);
 
         var current = placing ? Builder.CurrentBlockDefinition : null;
         DrawToolbar(placing);
@@ -694,24 +686,6 @@ public sealed class ShipyardScreen : MyModScreen
         }
 
         return result;
-    }
-
-    private void OnPaletteSizeChanged(MyCubeSize size)
-    {
-        var current = Builder?.IsActivated == true ? Builder.CurrentBlockDefinition : null;
-        if (current == null)
-        {
-            // Nothing in hand: the next block taken from the toolbar comes in this size
-            Builder?.CubeBuilderState?.SetCubeSize(size);
-            return;
-        }
-
-        // Keep building with the same block in the other grid size, if there is one
-        var counterpart = MyDefinitionManager.Static.TryGetDefinitionGroup(current.BlockPairName)?[size];
-        if (counterpart != null && counterpart.Public)
-            SelectBlock(counterpart);
-        else
-            BlockInHand.PutAway();
     }
 
 #if DEBUG
