@@ -1,0 +1,68 @@
+using Sandbox.Game.Gui;
+using Sandbox.Game.Multiplayer;
+using Sandbox.Game.World;
+using Sandbox.Graphics.GUI;
+using Sandbox.ModAPI;
+using VRage.Game;
+using VRage.Input;
+
+namespace ClientPlugin.Editor;
+
+/// <summary>
+/// Watches for the editor hotkey and opens the editor when the session allows it.
+/// </summary>
+public static class ShipyardController
+{
+    private static ShipyardScreen screen;
+
+    public static bool IsOpen => screen?.IsOpen == true;
+
+    public static void Update()
+    {
+        var input = MyInput.Static;
+        if (input == null || MySession.Static == null || !MySession.Static.Ready)
+            return;
+
+        if (!Config.Current.ToggleEditor.HasPressed(input))
+            return;
+
+        // Toggle here in both directions: if the screen closed itself on the hotkey,
+        // this method could see the same key press and reopen it in the same frame.
+        if (IsOpen)
+        {
+            screen.Close();
+            return;
+        }
+
+        // Only from plain gameplay, not from chat, the terminal or menus
+        if (MyScreenManager.GetScreenWithFocus() is not MyGuiScreenGamePlay)
+            return;
+
+        if (!CanOpen(out var reason))
+        {
+            MyAPIGateway.Utilities.ShowNotification(reason, 3000, MyFontEnum.Red);
+            return;
+        }
+
+        screen = new ShipyardScreen();
+        screen.Open();
+    }
+
+    private static bool CanOpen(out string reason)
+    {
+        if (Sync.MultiplayerActive)
+        {
+            reason = "Shipyard works only in offline single player worlds";
+            return false;
+        }
+
+        if (!MySession.Static.CreativeMode)
+        {
+            reason = "Shipyard works only in creative worlds";
+            return false;
+        }
+
+        reason = null;
+        return true;
+    }
+}

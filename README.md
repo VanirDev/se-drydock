@@ -20,6 +20,18 @@ Early development. Planned order of work:
 3. Selection: click and box select, delete, paint, copy, properties panel
 4. Undo and redo, mirror planes, measuring, ship statistics
 
+## Controls
+
+| Input | Action |
+|---|---|
+| Ctrl+Shift+Y | Open or close the Shipyard editor (configurable) |
+| Middle mouse drag | Orbit around the pivot |
+| Shift + middle mouse drag | Pan |
+| Mouse wheel | Zoom |
+| F | Frame the target grid |
+| Numpad 1 / 3 / 7 / 5 | Front / right / top / isometric view (Ctrl flips to the opposite side) |
+| Esc | Close the editor |
+
 ## Building
 
 Prerequisites:
