@@ -84,6 +84,9 @@ public sealed class MouseRayPlacementProvider : IMyPlacementProvider
         if (hits.Count == 0)
             return;
 
+        // The physics raycast does not promise any order, the closest hit decides
+        hits.Sort((a, b) => a.HkHitInfo.HitFraction.CompareTo(b.HkHitInfo.HitFraction));
+
         var hit = hits[0];
         var entity = hit.HkHitInfo.GetHitEntity();
         closestGrid = entity?.GetTopMostParent() as MyCubeGrid;

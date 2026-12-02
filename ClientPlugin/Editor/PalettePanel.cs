@@ -74,6 +74,8 @@ public sealed class PalettePanel
 
         // Header: title and grid size toggle
         ui.Label(new Vector2(x, y + rowHeight / 2), "BLOCKS", Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+        ui.Label(new Vector2(x + ui.MeasureText("BLOCKS").X + ui.Px(10), y + rowHeight / 2), visible.Count.ToString(), Theme.TextDim,
+            MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         var sizeWidth = ui.ButtonWidth("Small");
         if (ui.Button(new RectangleF(x + width - sizeWidth, y, sizeWidth, rowHeight), "Small", Size == MyCubeSize.Small, "Small grid blocks"))
             ChangeSize(MyCubeSize.Small);

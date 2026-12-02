@@ -4,9 +4,13 @@ using ClientPlugin.UI;
 using Sandbox.Definitions;
 using Sandbox.Engine.Physics;
 using Sandbox.Game.Entities;
+using Sandbox.Game.Entities.Cube;
+using Sandbox.Game.GUI;
+using Sandbox.Game.Multiplayer;
 using Sandbox.Game.World;
 using Sandbox.ModAPI;
 using VRage;
+using VRage.Audio;
 using VRage.Game;
 using VRage.Game.Entity;
 using VRage.Game.Utils;
@@ -101,6 +105,7 @@ public sealed class ShipyardScreen : MyModScreen
     {
         EndDrag();
         picker.Clear();
+        ShipyardController.HideBuilderGhost = false;
 
         if (!isUnloading && Builder?.IsActivated == true)
             Builder.Deactivate();
@@ -184,6 +189,9 @@ public sealed class ShipyardScreen : MyModScreen
         if (!ui.KeyboardCaptured)
             HandleViewKeys(input);
 
+        if (IsMouseOverWorld && input.IsNewRightMousePressed() && Builder?.IsActivated == true)
+            RemoveHoveredBlock();
+
         if (CanForwardToBuilder(input))
             Builder?.HandleGameInput();
 
@@ -198,14 +206,18 @@ public sealed class ShipyardScreen : MyModScreen
     /// </summary>
     private bool CanForwardToBuilder(IMyInput input)
     {
-        return drag == DragMode.None
-               && !ui.MouseOverUi
+        return IsMouseOverWorld
                && !ui.KeyboardCaptured
                && !input.IsMiddleMousePressed()
                && !input.IsNewKeyPressed(MyKeys.Escape)
+               // The editor removes blocks itself, see RemoveHoveredBlock
+               && !input.IsRightMousePressed()
+               && !input.IsNewRightMouseReleased()
                // The wheel zooms the camera, the builder would also cycle block variants with it
                && input.DeltaMouseScrollWheelValue() == 0;
     }
+
+    private bool IsMouseOverWorld => drag == DragMode.None && !ui.MouseOverUi;
 
     private void UpdateRay()
     {
@@ -249,6 +261,7 @@ public sealed class ShipyardScreen : MyModScreen
         drag = mode;
         dragAnchor = input.GetMousePosition();
         DrawMouseCursor = false;
+        ShipyardController.HideBuilderGhost = true;
     }
 
     private void ContinueDrag(IMyInput input)
@@ -274,6 +287,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         drag = DragMode.None;
         DrawMouseCursor = true;
+        ShipyardController.HideBuilderGhost = false;
     }
 
     private void HandleViewKeys(IMyInput input)
@@ -319,6 +333,9 @@ public sealed class ShipyardScreen : MyModScreen
         DrawToolbar(placing);
         palette.Draw(ui, PaletteArea, placing ? Builder.CurrentBlockDefinition : null);
         DrawStatusBar(placing);
+#if DEBUG
+        DrawBuilderDiagnostics();
+#endif
 
         ui.End();
     }
@@ -436,6 +453,28 @@ public sealed class ShipyardScreen : MyModScreen
         MyBlockBuilderBase.PlacementProvider = placement;
     }
 
+    /// <summary>
+    /// Right click removal of the block under the cursor (the one with the hover highlight in select mode),
+    /// done here rather than by the builder so it always hits exactly the block the cursor is on.
+    /// </summary>
+    private void RemoveHoveredBlock()
+    {
+        var block = picker.Block;
+        var grid = picker.Grid;
+        if (block == null || grid == null || grid.MarkedForClose)
+            return;
+
+        if (block.FatBlock is MyCockpit { Pilot: not null })
+        {
+            MyAPIGateway.Utilities.ShowNotification("Can't remove a seat with someone in it", 2000, MyFontEnum.Red);
+            return;
+        }
+
+        grid.RazeBlocks(new List<Vector3I> { block.Min }, 0L, Sync.MyId);
+        MyGuiAudio.PlaySound(MyGuiSounds.HudDeleteBlock);
+        picker.Clear();
+    }
+
     private void OnPaletteSizeChanged(MyCubeSize size)
     {
         var current = Builder?.IsActivated == true ? Builder.CurrentBlockDefinition : null;
@@ -449,6 +488,27 @@ public sealed class ShipyardScreen : MyModScreen
         else
             Builder.Deactivate();
     }
+
+#if DEBUG
+    /// <summary>Builder state, to diagnose placement problems in debug builds.</summary>
+    private void DrawBuilderDiagnostics()
+    {
+        var builder = Builder;
+        if (builder == null)
+            return;
+
+        var state = HarmonyLib.Traverse.Create(builder);
+        var space = state.Field("m_gizmo").Property("SpaceDefault");
+        var currentGrid = state.Property("CurrentGrid").GetValue<MyCubeGrid>();
+        var text = $"builder active={builder.IsActivated} dynamic={builder.DynamicMode} grid={currentGrid?.DisplayName ?? "none"} " +
+                   $"provider={(MyBlockBuilderBase.PlacementProvider == placement ? "mouse" : "other")} dist={MyBlockBuilderBase.IntersectionDistance:0.0} " +
+                   $"remove={(space.Field("m_removeBlock").GetValue() != null ? "yes" : "no")} start={space.Field("m_startBuild").GetValue() ?? "-"} " +
+                   $"continue={space.Field("m_continueBuild").GetValue() ?? "-"} placementMode={builder.CubePlacementMode}";
+
+        var position = new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(8));
+        ui.Label(position, text, Theme.Accent);
+    }
+#endif
 
     #endregion
 

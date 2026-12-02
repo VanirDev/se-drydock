@@ -17,6 +17,9 @@ public static class ShipyardController
 
     public static bool IsOpen => screen?.IsOpen == true;
 
+    /// <summary>Set by the editor while the camera is dragged, read by the builder draw patch.</summary>
+    public static bool HideBuilderGhost { get; set; }
+
     public static void Update()
     {
         var input = MyInput.Static;
