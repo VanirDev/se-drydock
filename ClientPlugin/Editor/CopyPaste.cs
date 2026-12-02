@@ -43,10 +43,13 @@ public static class CopyPaste
     private static readonly AccessTools.FieldRef<MyGridClipboard, List<MyCubeGrid>> TouchingGrids =
         AccessTools.FieldRefAccess<MyGridClipboard, List<MyCubeGrid>>("m_touchingGrids");
 
-    // Grids a paste merged into, checked for loose pieces once the pasted blocks are in
-    private const int DisconnectCheckDelayFrames = 10;
+    // After a paste: the grids it may have merged into, and the grids that existed before it, so the grids it creates
+    // can be found. Both are checked for loose pieces once the pasted blocks are in.
+    private const int MergeCheckDelayFrames = 10;
+    private const int NewGridWatchFrames = 120;
     private static readonly List<MyCubeGrid> PastedInto = new List<MyCubeGrid>();
-    private static int disconnectCheckIn;
+    private static readonly HashSet<long> GridsBeforePaste = new HashSet<long>();
+    private static int framesSincePaste = -1;
 
     private static MyClipboardComponent Component => MyClipboardComponent.Static;
 
@@ -69,11 +72,10 @@ public static class CopyPaste
         if (anchor == null || !selection.Contains(anchor))
             anchor = Central(selection.Blocks.ToList());
 
-        // Each connected piece is its own grid, so a paste into empty space doesn't make a grid of loose pieces.
-        // The anchor's piece goes first, the clipboard places the others relative to it.
-        var pieces = byGrid.SelectMany(pair => Pieces(pair.Value)).ToList();
-        pieces = pieces.OrderByDescending(piece => piece.Contains(anchor)).ToList();
-        var builders = pieces.Select(piece => BuildPart(piece[0].CubeGrid, piece)).ToArray();
+        // One clipboard grid per source grid, so the game checks and merges the copy as a whole. Pieces that end up
+        // loose are split off after the paste (Update). The anchor's grid goes first, the others are placed relative to it.
+        var grids = byGrid.Keys.OrderByDescending(grid => grid == anchor.CubeGrid).ToList();
+        var builders = grids.Select(grid => BuildPart(grid, byGrid[grid])).ToArray();
 
         var anchorGrid = anchor.CubeGrid;
         var anchorWorld = anchorGrid.GridIntegerToWorld(anchor.Position);
@@ -135,61 +137,68 @@ public static class CopyPaste
                 targets.Add(hit);
             targets.AddRange(TouchingGrids(clipboard) ?? new List<MyCubeGrid>());
 
+            var before = ExistingGridIds();
             if (!HandleLeftMouseButton(component, context))
                 return false;
 
+            PastedInto.Clear();
             PastedInto.AddRange(targets.Distinct());
-            disconnectCheckIn = DisconnectCheckDelayFrames;
+            GridsBeforePaste.Clear();
+            GridsBeforePaste.UnionWith(before);
+            framesSincePaste = 0;
         }
 
         return true;
     }
 
     /// <summary>
-    /// Call once per frame. A few frames after a paste merged blocks into a grid, has the game check that grid for
-    /// pieces that are not connected to the rest, which it splits off into their own grids, as after removing blocks.
+    /// Call once per frame. After a paste, has the game check the grids it merged into or created for pieces that are
+    /// not connected to the rest, which it splits off into their own grids, as it does after removing blocks. A copy
+    /// of separate pieces then gives one grid per piece in empty space, and pieces that don't touch the grid they
+    /// were pasted onto don't stay part of it.
     /// </summary>
     public static void Update()
     {
-        if (PastedInto.Count == 0 || --disconnectCheckIn > 0)
+        if (framesSincePaste < 0)
             return;
 
-        foreach (var grid in PastedInto)
+        framesSincePaste++;
+
+        if (framesSincePaste == MergeCheckDelayFrames)
         {
-            if (!grid.MarkedForClose && !grid.Closed)
+            foreach (var grid in PastedInto)
+            {
+                if (!grid.MarkedForClose && !grid.Closed)
+                    grid.DetectDisconnectsAfterFrame();
+            }
+
+            PastedInto.Clear();
+        }
+
+        // New grids are created over a few frames, each is checked once when it shows up
+        foreach (var entity in MyEntities.GetEntities())
+        {
+            if (entity is MyCubeGrid grid && !grid.IsPreview && !grid.MarkedForClose && grid.Physics != null && GridsBeforePaste.Add(grid.EntityId))
                 grid.DetectDisconnectsAfterFrame();
         }
 
-        PastedInto.Clear();
+        if (framesSincePaste >= NewGridWatchFrames)
+        {
+            framesSincePaste = -1;
+            GridsBeforePaste.Clear();
+        }
     }
 
-    /// <summary>The blocks split into groups that are connected to each other (the game's block neighbours).</summary>
-    private static List<List<MySlimBlock>> Pieces(List<MySlimBlock> blocks)
+    private static List<long> ExistingGridIds()
     {
-        var remaining = new HashSet<MySlimBlock>(blocks);
-        var pieces = new List<List<MySlimBlock>>();
-        var stack = new Stack<MySlimBlock>();
-        while (remaining.Count > 0)
+        var ids = new List<long>();
+        foreach (var entity in MyEntities.GetEntities())
         {
-            var piece = new List<MySlimBlock>();
-            var first = remaining.First();
-            remaining.Remove(first);
-            stack.Push(first);
-            while (stack.Count > 0)
-            {
-                var block = stack.Pop();
-                piece.Add(block);
-                foreach (var neighbour in block.Neighbours)
-                {
-                    if (remaining.Remove(neighbour))
-                        stack.Push(neighbour);
-                }
-            }
-
-            pieces.Add(piece);
+            if (entity is MyCubeGrid grid)
+                ids.Add(grid.EntityId);
         }
 
-        return pieces;
+        return ids;
     }
 
     /// <summary>The grid's object builder with only the selected blocks.</summary>
@@ -197,7 +206,7 @@ public static class CopyPaste
     {
         var builder = (MyObjectBuilder_CubeGrid)grid.GetObjectBuilder(copy: true);
 
-        // Pieces of one grid would all carry that grid's id, and the clipboard's preview grids need distinct ones
+        // A fresh id, so the preview never collides with the source grid
         builder.EntityId = VRage.MyEntityIdentifier.AllocateId();
         var keep = new HashSet<Vector3I>(blocks.Select(block => block.Min));
         builder.CubeBlocks.RemoveAll(block => !keep.Contains(block.Min));
