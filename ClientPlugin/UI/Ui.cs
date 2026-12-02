@@ -27,6 +27,14 @@ public sealed class Ui
     private string focusedId;
     private RectangleF? clip;
 
+    // Drag and drop: a widget offers a payload on mouse down, it becomes a drag once the mouse moves
+    private object dragPayload;
+    private MyStringId dragIcon;
+    private Vector2 dragStart;
+    private bool dragging;
+    private object droppedPayload;
+    private object clickedPayload;
+
     /// <summary>Full screen in pixels.</summary>
     public RectangleF Screen { get; private set; }
 
@@ -56,12 +64,26 @@ public sealed class Ui
         overUiThisFrame = false;
         tooltip = null;
         clip = null;
+
+        UpdateDrag();
     }
 
     public void End()
     {
-        if (tooltip != null && HasMouse)
+        if (dragging && HasMouse)
+        {
+            // Everything under a dragged item is out of reach of the world
+            overUiThisFrame = true;
+            var size = Px(48);
+            Sprite(new RectangleF(Mouse.X - size / 2, Mouse.Y - size / 2, size, size), dragIcon, Color.White * 0.8f);
+        }
+        else if (tooltip != null && HasMouse)
+        {
             DrawTooltip(tooltip);
+        }
+
+        droppedPayload = null;
+        clickedPayload = null;
 
         MouseOverUi = overUiThisFrame;
     }
@@ -185,6 +207,63 @@ public sealed class Ui
 
     #endregion
 
+    #region Drag and drop
+
+    /// <summary>True while an offered payload is being dragged.</summary>
+    public bool IsDragging => dragging;
+
+    /// <summary>
+    /// Offers a payload for dragging, call it on the frame the item is pressed. Releasing without moving
+    /// counts as a click, see <see cref="WasClicked"/>, otherwise it can be dropped, see <see cref="TakeDrop"/>.
+    /// </summary>
+    public void OfferDrag(object payload, MyStringId icon)
+    {
+        if (dragPayload != null)
+            return;
+
+        dragPayload = payload;
+        dragIcon = icon;
+        dragStart = Mouse;
+        dragging = false;
+    }
+
+    /// <summary>True on the frame the payload was released without being dragged.</summary>
+    public bool WasClicked(object payload) => clickedPayload != null && Equals(clickedPayload, payload);
+
+    /// <summary>Returns the payload dropped onto the target this frame, or null.</summary>
+    public object TakeDrop(RectangleF target)
+    {
+        if (droppedPayload == null || !HasMouse || !target.Contains(Mouse))
+            return null;
+
+        var payload = droppedPayload;
+        droppedPayload = null;
+        return payload;
+    }
+
+    private void UpdateDrag()
+    {
+        if (dragPayload == null)
+            return;
+
+        if (!MyInput.Static.IsLeftMousePressed())
+        {
+            if (dragging)
+                droppedPayload = dragPayload;
+            else
+                clickedPayload = dragPayload;
+
+            dragPayload = null;
+            dragging = false;
+            return;
+        }
+
+        if (!dragging && HasMouse && Vector2.Distance(Mouse, dragStart) > Px(6))
+            dragging = true;
+    }
+
+    #endregion
+
     #region Widgets
 
     /// <summary>Width a button needs for its label.</summary>
@@ -214,22 +293,29 @@ public sealed class Ui
         return hovered && MyInput.Static.IsNewLeftMousePressed();
     }
 
-    /// <summary>A square icon tile. Falls back to the hint text if the icon can't be drawn. Returns true when clicked.</summary>
-    public bool IconButton(RectangleF rect, MyStringId icon, bool selected, string hint)
+    /// <summary>
+    /// A square icon tile. Falls back to the hint text if the icon can't be drawn. Disabled tiles are dimmed
+    /// but still report clicks, empty tiles draw no icon. Returns true on the frame the tile is pressed.
+    /// </summary>
+    public bool IconButton(RectangleF rect, MyStringId icon, bool selected, string hint, bool enabled = true, bool empty = false)
     {
         var hovered = Interact(rect, hint);
         Fill(rect, ButtonColor(hovered, false));
 
-        var inset = Px(3);
-        var iconRect = new RectangleF(rect.X + inset, rect.Y + inset, rect.Width - 2 * inset, rect.Height - 2 * inset);
-        if (IsSpriteAvailable(icon))
-            Sprite(iconRect, icon, Color.White);
-        else
-            Label(rect.Center, Abbreviate(hint), Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER, rect.Width);
+        if (!empty)
+        {
+            var inset = Px(3);
+            var iconRect = new RectangleF(rect.X + inset, rect.Y + inset, rect.Width - 2 * inset, rect.Height - 2 * inset);
+            var tint = enabled ? Color.White : Color.White * 0.3f;
+            if (icon != MyStringId.NullOrEmpty && IsSpriteAvailable(icon))
+                Sprite(iconRect, icon, tint);
+            else
+                Label(rect.Center, Abbreviate(hint), Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER, rect.Width);
+        }
 
         if (selected)
             Outline(rect, Theme.Accent, 2);
-        else if (hovered)
+        else if (hovered || (dragging && HasMouse && rect.Contains(Mouse)))
             Outline(rect, Theme.Border);
 
         return hovered && MyInput.Static.IsNewLeftMousePressed();

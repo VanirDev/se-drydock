@@ -5,6 +5,8 @@ using Sandbox.Definitions;
 using Sandbox.Engine.Physics;
 using Sandbox.Engine.Utils;
 using Sandbox.Game.Entities;
+using Sandbox.Game.Multiplayer;
+using Sandbox.Game.SessionComponents;
 using Sandbox.Game.World;
 using Sandbox.ModAPI;
 using VRage;
@@ -30,6 +32,7 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly BlockPicker picker = new BlockPicker();
     private readonly Ui ui = new Ui();
     private readonly MouseRayPlacementProvider placement = new MouseRayPlacementProvider();
+    private readonly ToolbarStrip toolbar = new ToolbarStrip();
 
     private PalettePanel palette;
     private MyCubeGrid target;
@@ -197,7 +200,10 @@ public sealed class ShipyardScreen : MyModScreen
         HandleMouse(input);
 
         if (!ui.KeyboardCaptured)
+        {
             HandleViewKeys(input);
+            toolbar.HandleKeys(input);
+        }
 
         if (CanForwardToBuilder(input))
             Builder?.HandleGameInput();
@@ -255,8 +261,15 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
+        // The wheel zooms. With Ctrl held and a block in hand it steps through the block's variants instead,
+        // which the game does with the plain wheel.
         var wheel = input.DeltaMouseScrollWheelValue();
-        if (wheel != 0)
+        if (wheel == 0)
+            return;
+
+        if (input.IsAnyCtrlKeyPressed() && Builder?.IsActivated == true)
+            CycleVariant(wheel > 0 ? -1 : 1);
+        else
             camera.Zoom(wheel / 120f, Config.Current.ZoomStep);
     }
 
@@ -334,8 +347,14 @@ public sealed class ShipyardScreen : MyModScreen
         if (drag != DragMode.None)
             Overlay.DrawPivot(camera);
 
+        // Follow the grid size of the block in hand, it can change through the toolbar
+        if (placing && Builder.CurrentBlockDefinition != null)
+            palette.SetSize(Builder.CurrentBlockDefinition.CubeSize);
+
+        var current = placing ? Builder.CurrentBlockDefinition : null;
         DrawToolbar(placing);
-        palette.Draw(ui, PaletteArea, placing ? Builder.CurrentBlockDefinition : null);
+        palette.Draw(ui, PaletteArea, current);
+        toolbar.Draw(ui, ui.Screen.Bottom - StatusBarHeight - ui.Px(8), current);
         DrawStatusBar(placing);
 #if DEBUG
         DrawBuilderDiagnostics();
@@ -413,8 +432,8 @@ public sealed class ShipyardScreen : MyModScreen
 
         var padding = ui.Px(14);
         var hints = placing
-            ? "Left click: place   Right click: remove   Ctrl + drag: line   PgUp PgDn Home End Ins Del: rotate   Esc: stop"
-            : "Middle drag: orbit   Shift + middle drag: pan   Wheel: zoom   F: frame";
+            ? "Left click: place   Right click: remove   Ctrl + drag: line   Ctrl + wheel: variant   PgUp PgDn Home End Ins Del: rotate   Esc: stop"
+            : "Middle drag: orbit   Shift + middle drag: pan   Wheel: zoom   F: frame   1-9: toolbar";
         var hintsWidth = ui.MeasureText(hints).X;
         ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
             MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
@@ -455,6 +474,40 @@ public sealed class ShipyardScreen : MyModScreen
 
         builder.Activate(definition.Id);
         MyBlockBuilderBase.PlacementProvider = placement;
+    }
+
+    private static readonly Action<MyCubeBuilder, MyCubeBlockDefinition> UpdateCubeBlockStageDefinition =
+        HarmonyLib.AccessTools.MethodDelegate<Action<MyCubeBuilder, MyCubeBlockDefinition>>(
+            HarmonyLib.AccessTools.Method(typeof(MyCubeBuilder), "UpdateCubeBlockStageDefinition"));
+
+    /// <summary>
+    /// Steps through the variants of the block in hand, the same list and filters the game uses for its mouse wheel
+    /// (MyCubeBuilder.HandleBlockVariantsInput). The rotation of each variant is remembered by the game.
+    /// </summary>
+    private static void CycleVariant(int direction)
+    {
+        var builder = Builder;
+        var state = builder?.CubeBuilderState;
+        var current = builder?.CurrentBlockDefinition;
+        var variants = state?.CurrentBlockDefinitionStages;
+        if (current == null || variants == null || variants.Count < 2)
+            return;
+
+        if (MyInput.Static.GetMouseScrollBlockSelectionInversion())
+            direction = -direction;
+
+        var dlc = MySession.Static.GetComponent<MySessionComponentDLC>();
+        var index = Math.Max(0, variants.IndexOf(current));
+        for (var step = 1; step < variants.Count; step++)
+        {
+            var candidate = variants[((index + direction * step) % variants.Count + variants.Count) % variants.Count];
+            if (!candidate.Public || candidate.IsInventoryItem || (dlc != null && !dlc.HasDefinitionDLC(candidate, Sync.MyId)))
+                continue;
+
+            UpdateCubeBlockStageDefinition(builder, candidate);
+            state.SetCurrentBlockForBlockVariantGroup(MyDefinitionManager.Static.GetDefinitionGroup(candidate.BlockPairName));
+            return;
+        }
     }
 
     private void OnPaletteSizeChanged(MyCubeSize size)

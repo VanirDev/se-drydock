@@ -156,8 +156,11 @@ public sealed class PalettePanel
                 if (rect.Bottom < viewport.Y || rect.Y > viewport.Bottom)
                     continue;
 
+                // Click to pick the block, or drag it onto a toolbar slot
                 var entry = visible[i];
                 if (ui.IconButton(rect, entry.Icon, entry.Definition == selected, entry.DisplayName))
+                    ui.OfferDrag(entry.Definition, entry.Icon);
+                if (ui.WasClicked(entry.Definition))
                     BlockPicked?.Invoke(entry.Definition);
             }
         }

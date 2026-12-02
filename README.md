@@ -31,9 +31,15 @@ Early development. Planned order of work:
 | F | Frame the target grid |
 | Numpad 1 / 3 / 7 / 5 | Front / right / top / isometric view (Ctrl flips to the opposite side) |
 | Click a block in the palette | Start placing that block (Large / Small switches grid size) |
+| Drag a block from the palette onto the toolbar | Put it into that toolbar slot |
+| Click a toolbar slot, or 1-9 | Use the block in that slot (0 puts it away) |
+| Ctrl + 1-9 | Switch toolbar page |
+| Ctrl + mouse wheel | Next / previous variant of the block in hand |
 | Left click | Place the block |
 | Right click | Remove the block under the cursor |
-| Ctrl + left drag | Place a line of blocks (vanilla build controls) |
+| Ctrl + left drag | Place a line of blocks along the grid axis closest to the cursor |
+| Ctrl + Shift + left drag | Fill a rectangle in the grid plane that faces the camera |
+| Ctrl + right drag | Remove a line or rectangle of blocks |
 | PgUp / PgDn / Home / End / Ins / Del | Rotate the block (vanilla rotation keys) |
 | Esc | Leave the search box, stop placing, then close the editor |
 
