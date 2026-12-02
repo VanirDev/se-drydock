@@ -6,6 +6,7 @@ using ClientPlugin.UI;
 using Sandbox.Definitions;
 using Sandbox.Engine.Physics;
 using Sandbox.Engine.Utils;
+using Sandbox.Game;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Multiplayer;
 using Sandbox.Game.SessionComponents;
@@ -73,6 +74,7 @@ public sealed class ShipyardScreen : MyModScreen
         selectTool = new SelectTool(selection);
         properties = new PropertiesPanel(selection);
         properties.DeleteRequested += RequestDelete;
+        properties.PaintRequested += PaintSelection;
         DrawMouseCursor = true;
         CloseOnEscape = true;
         SkipTransition = true;
@@ -349,6 +351,13 @@ public sealed class ShipyardScreen : MyModScreen
 
     private void HandleSelectionKeys(IMyInput input)
     {
+        // The game's colour picker key, also while placing
+        if (input.IsNewGameControlPressed(MyControlsSpace.COLOR_PICKER) && !selectTool.IsActive)
+        {
+            Painter.OpenColorPicker();
+            return;
+        }
+
         if (Builder?.IsActivated == true || selectTool.IsActive)
             return;
 
@@ -374,6 +383,18 @@ public sealed class ShipyardScreen : MyModScreen
             grids.Add(block.CubeGrid);
 
         return grids;
+    }
+
+    private void PaintSelection()
+    {
+        if (selection.IsEmpty)
+            return;
+
+        var painted = Painter.Paint(selection.Blocks);
+        if (painted == 0)
+            ShowMessage("The colour picker applies neither colour nor skin", Color.OrangeRed);
+        else
+            ShowMessage($"Painted {painted} blocks", Theme.Accent);
     }
 
     private void SelectAll()
@@ -566,6 +587,9 @@ public sealed class ShipyardScreen : MyModScreen
 
         if (ToolbarButton("Select", "Inspect blocks without building (Esc while placing)", !placing) && placing)
             BlockInHand.PutAway();
+
+        if (ToolbarButton("Colors", "Choose the colour and skin to build and paint with (P)"))
+            Painter.OpenColorPicker();
 
         x += gap * 2;
 

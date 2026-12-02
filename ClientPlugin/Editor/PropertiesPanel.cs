@@ -34,6 +34,8 @@ public sealed class PropertiesPanel
 
     public event Action DeleteRequested;
 
+    public event Action PaintRequested;
+
     public void Draw(Ui ui, RectangleF area)
     {
         if (selection.IsEmpty)
@@ -64,6 +66,17 @@ public sealed class PropertiesPanel
             bx += buttonWidth + gap;
             return clicked;
         }
+
+        // Paint shows the colour it paints with
+        var paintLabel = "Paint";
+        var paintWidth = ui.ButtonWidth(paintLabel) + ui.Px(20);
+        var paintRect = new RectangleF(bx, buttonsTop, paintWidth, rowHeight);
+        if (ui.Button(paintRect, "", hint: "Paint the selection with the colour and skin from the colour picker (P opens it)"))
+            PaintRequested?.Invoke();
+        var swatch = ui.Px(14);
+        ui.Fill(new RectangleF(paintRect.X + ui.Px(10), paintRect.Center.Y - swatch / 2, swatch, swatch), Painter.CurrentColor);
+        ui.Label(new Vector2(paintRect.X + ui.Px(30), paintRect.Center.Y), paintLabel, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+        bx += paintWidth + gap;
 
         if (ActionButton("Delete", "Remove the selected blocks (Del)"))
             DeleteRequested?.Invoke();

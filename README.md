@@ -45,6 +45,8 @@ Early development. Planned order of work:
 | Left drag, nothing in hand | Box select: left to right selects blocks inside, right to left also blocks it touches (Shift adds, Ctrl removes) |
 | Ctrl + A | Select every block of the target grid and its subgrids |
 | Delete | Remove the selected blocks (asks first for 100 or more, or a whole grid) |
+| Paint (properties panel) | Paint the selection with the colour and skin from the colour picker |
+| P, or Colors in the toolbar | Open the game's colour picker |
 | Esc | Cancel a box, leave the search box, stop placing, clear the selection, then close the editor |
 
 ## Building
