@@ -175,13 +175,12 @@ internal sealed class TextFieldState
             }
         });
 
-        try
+        // The clipboard needs an STA thread on Windows, other platforms don't have apartments
+        if (Environment.OSVersion.Platform == PlatformID.Win32NT)
         {
+#pragma warning disable CA1416
             thread.SetApartmentState(ApartmentState.STA);
-        }
-        catch (PlatformNotSupportedException)
-        {
-            // Not needed outside Windows
+#pragma warning restore CA1416
         }
 
         thread.Start();

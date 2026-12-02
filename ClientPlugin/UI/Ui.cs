@@ -302,9 +302,18 @@ public sealed class Ui
         return hovered && MyInput.Static.IsNewLeftMousePressed();
     }
 
-    /// <summary>A list row with a left aligned label. Returns true when clicked.</summary>
-    public bool ListItem(RectangleF rect, string label, bool selected)
+    /// <summary>A list row with a left aligned label, optionally with the game's "new content" marker. Returns true when clicked.</summary>
+    public bool ListItem(RectangleF rect, string label, bool selected, bool isNew = false)
     {
+        if (isNew)
+        {
+            // As MyGuiControlListbox draws it: a corner marker at the right of the row
+            var markerHeight = rect.Height / 3f;
+            var markerWidth = rect.Height / 4f;
+            TextureLayers(new RectangleF(rect.Right - markerWidth, rect.Y + rect.Height / 4f, markerWidth, markerHeight),
+                new[] { "Textures\\GUI\\Controls\\GMenu_group_new.dds" }, Color.White);
+        }
+
         var hovered = Interact(rect, null);
         if (selected || hovered)
             Fill(rect, selected ? Theme.ButtonActive : Theme.ButtonHover);
@@ -334,10 +343,11 @@ public sealed class Ui
     /// (placed as MyGuiControlGrid places them). Disabled tiles are dimmed but still report presses.
     /// Returns true on the frame the tile is pressed.
     /// </summary>
-    public bool TextureTile(RectangleF rect, string[] icons, string subIcon, string cornerIcon, bool enabled, bool selected, string hint)
+    public bool TextureTile(RectangleF rect, string[] icons, string subIcon, string cornerIcon, bool enabled, bool selected, string hint,
+        bool isNew = false)
     {
         var hovered = Interact(rect, hint);
-        Fill(rect, ButtonColor(hovered, false));
+        Fill(rect, isNew && !hovered ? Theme.ButtonNew : ButtonColor(hovered, false));
 
         var tint = enabled ? Color.White : Color.White * 0.35f;
         TextureLayers(rect, icons, tint);

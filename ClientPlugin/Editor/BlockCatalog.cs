@@ -16,6 +16,7 @@ using Sandbox.Game.World;
 using Sandbox.Graphics.GUI;
 using VRage;
 using VRage.Game;
+using VRage.Game.News.NewContentNotification;
 using VRage.Game.GUI;
 using VRageMath;
 
@@ -43,10 +44,14 @@ public sealed class BlockCatalog
         /// <summary>As shown by the game, sub-categories are indented with leading spaces in their names.</summary>
         public readonly string DisplayName;
 
+        /// <summary>The game's "new content" flag of the category (the marker on the right of the row), null for Home.</summary>
+        public readonly IMyNewContentNotificator NewContent;
+
         public Category(MyGuiBlockCategoryDefinition definition, string displayName)
         {
             Definition = definition;
             DisplayName = displayName;
+            NewContent = definition?.CreateNewContentNotificator();
         }
 
         public bool IsHome => Definition == null;
@@ -68,6 +73,9 @@ public sealed class BlockCatalog
         public string DlcIcon;
 
         public bool Enabled = true;
+
+        /// <summary>The game's "new content" flag of a block tile (lighter background until viewed), null otherwise.</summary>
+        public IMyNewContentNotificator NewContent;
     }
 
     private readonly List<Category> categories = new List<Category>();
@@ -159,7 +167,6 @@ public sealed class BlockCatalog
             return home;
         }
 
-        var result = new List<Tile>();
         var definition = category.Definition;
         var condition = new MySearchByCategoryCondition
         {
@@ -167,21 +174,50 @@ public sealed class BlockCatalog
             StrictSearch = definition.StrictSearch,
         };
 
-        if (definition.SearchBlocks)
-            AddBlocks(result, condition);
+        var items = new List<Tile>();
+        AddOtherItems(items, condition);
 
-        AddOtherItems(result, condition);
-        return result;
+        var blocks = new List<Tile>();
+        if (definition.SearchBlocks)
+            AddBlocks(blocks, condition);
+
+        return PlaceBlocksOverItems(items, blocks);
     }
 
     /// <summary>Search results: every block pair whose name contains all the words, then matching other items.</summary>
     public List<Tile> GetSearchResults(string text)
     {
-        var result = new List<Tile>();
         var condition = new MySearchByStringCondition { SearchName = text };
-        AddBlocks(result, condition);
-        AddOtherItems(result, condition);
-        return result;
+        var items = new List<Tile>();
+        AddOtherItems(items, condition);
+
+        var blocks = new List<Tile>();
+        AddBlocks(blocks, condition);
+        return PlaceBlocksOverItems(items, blocks);
+    }
+
+    /// <summary>
+    /// The G menu adds a page's other items first, then puts block n into cell n, moving whatever was in that cell to
+    /// the first free cell (SetOrReplaceItemOnPosition). Blocks end up first and the other items after them, rotated.
+    /// </summary>
+    private static List<Tile> PlaceBlocksOverItems(List<Tile> items, List<Tile> blocks)
+    {
+        var cells = new List<Tile>(items);
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            if (i < cells.Count)
+            {
+                var displaced = cells[i];
+                cells[i] = blocks[i];
+                cells.Add(displaced);
+            }
+            else
+            {
+                cells.Add(blocks[i]);
+            }
+        }
+
+        return cells;
     }
 
     #region Blocks (UpdateGridBlocksBySearchCondition, AddCubeDefinitionsToBlocks)
@@ -306,6 +342,7 @@ public sealed class BlockCatalog
         if (block.DLCs != null && block.DLCs.Length > 0 && MyDLCs.TryGetDLC(block.DLCs[0], out var dlc))
             dlcIcon = dlc.Icon;
 
+        var pair = string.IsNullOrEmpty(block.BlockPairName) ? null : MyDefinitionManager.Static.TryGetDefinitionGroup(block.BlockPairName);
         result.Add(new Tile
         {
             Definition = block,
@@ -314,6 +351,7 @@ public sealed class BlockCatalog
             SubIcon = subIcon,
             DlcIcon = dlcIcon,
             Enabled = HasDlc(block) && (MySandboxGame.Config.SubscriptionReward || !block.NewsletterSubscriptionNeeded),
+            NewContent = pair?.CreateNewContentNotificator(block.BlockStages != null && block.BlockStages.Length != 0),
         });
     }
 
@@ -520,11 +558,12 @@ public sealed class BlockCatalog
         if (definition == null || !definition.Public || !condition.MatchesCondition(definition))
             return;
 
+        // Shown enabled like in the G menu in creative. They can go onto the toolbar but not be built with.
         result.Add(new Tile
         {
             Definition = definition,
             Icons = definition.Icons,
-            Enabled = false,
+            Enabled = MySession.Static.CreativeMode,
         });
     }
 

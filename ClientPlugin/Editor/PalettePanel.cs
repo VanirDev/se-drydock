@@ -117,7 +117,7 @@ public sealed class PalettePanel
                     continue;
 
                 var isCurrent = item == category && search.Length == 0;
-                if (ui.ListItem(rect, item.DisplayName, isCurrent) && !isCurrent)
+                if (ui.ListItem(rect, item.DisplayName, isCurrent, item.NewContent?.IsNewContent() == true) && !isCurrent)
                 {
                     category = item;
                     search.Clear();
@@ -164,11 +164,17 @@ public sealed class PalettePanel
                     hint += " (not usable in Shipyard)";
 
                 // Click to build with the block, or drag the tile onto a toolbar slot
-                if (ui.TextureTile(rect, entry.Icons, entry.SubIcon, entry.DlcIcon, entry.Enabled, isSelected, hint))
+                var isNew = entry.NewContent?.IsNewContent() == true;
+                if (ui.TextureTile(rect, entry.Icons, entry.SubIcon, entry.DlcIcon, entry.Enabled, isSelected, hint, isNew))
                     ui.OfferDrag(entry.Definition, entry.Icons);
 
-                if (ui.WasClicked(entry.Definition) && entry.Block != null && entry.Enabled)
-                    BlockPicked?.Invoke(InChosenSize(entry.Block));
+                if (ui.WasClicked(entry.Definition))
+                {
+                    // Viewing a tile clears its "new" state, as a click does in the G menu
+                    entry.NewContent?.MarkAsViewedContent();
+                    if (entry.Block != null && entry.Enabled)
+                        BlockPicked?.Invoke(InChosenSize(entry.Block));
+                }
             }
         }
     }
