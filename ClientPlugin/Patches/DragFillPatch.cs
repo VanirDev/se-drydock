@@ -3,6 +3,7 @@ using ClientPlugin.Editor;
 using HarmonyLib;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
+using Sandbox.Game.World;
 using VRageMath;
 
 namespace ClientPlugin.Patches;
@@ -15,8 +16,8 @@ namespace ClientPlugin.Patches;
 /// so the rectangle grows towards the camera.
 /// </para>
 /// <list type="bullet">
-/// <item>Plane: the rectangle stays in the layer of the face the drag started on, and its corner is where the
-/// cursor ray meets that layer.</item>
+/// <item>Plane: the rectangle lies in the grid plane (XY, YZ or XZ) through the start cell that faces the camera
+/// most squarely, and its corner is where the cursor ray meets that plane.</item>
 /// <item>Line: the line runs along the grid axis through the start cell that passes closest to the cursor ray,
 /// which includes straight out from the face.</item>
 /// </list>
@@ -37,8 +38,11 @@ public static class DragFillPatch
     private static readonly Func<MyBlockBuilderBase, MyCubeGrid> GetCurrentGrid =
         AccessTools.MethodDelegate<Func<MyBlockBuilderBase, MyCubeGrid>>(AccessTools.PropertyGetter(typeof(MyBlockBuilderBase), "CurrentGrid"));
 
-    /// <summary>Grid axis (0 = X, 1 = Y, 2 = Z) normal to the face the current drag started on, -1 if unknown.</summary>
-    private static int faceAxis = -1;
+    /// <summary>
+    /// Grid axis (0 = X, 1 = Y, 2 = Z) normal to the plane of the current plane drag: the one most aligned with the
+    /// camera's view direction when the drag started. -1 until known.
+    /// </summary>
+    private static int planeAxis = -1;
 
     /// <summary>
     /// The last valid end of the current drag, held while there is no new one: past a plane's horizon line
@@ -49,34 +53,29 @@ public static class DragFillPatch
     [HarmonyPostfix]
     [HarmonyPatch(typeof(MyCubeBuilder), nameof(MyCubeBuilder.StartBuilding), new Type[0])]
     // ReSharper disable once UnusedMember.Local
-    private static void StartBuildingPostfix(MyCubeBuilder __instance)
-    {
-        if (!ShipyardController.IsOpen)
-            return;
-
-        // The new block goes into the empty cell in front of the clicked face, m_addDir points out of that face
-        var space = Gizmo(__instance).SpaceDefault;
-        faceAxis = space.m_startBuild.HasValue ? DominantAxis(space.m_addDir) : -1;
-        lastEnd = null;
-    }
+    private static void StartBuildingPostfix(MyCubeBuilder __instance) => BeginDrag(__instance);
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(MyCubeBuilder), "StartRemoving", new Type[0])]
     // ReSharper disable once UnusedMember.Local
-    private static void StartRemovingPostfix(MyCubeBuilder __instance)
+    private static void StartRemovingPostfix(MyCubeBuilder __instance) => BeginDrag(__instance);
+
+    private static void BeginDrag(MyCubeBuilder builder)
     {
         if (!ShipyardController.IsOpen)
             return;
 
-        faceAxis = -1;
         lastEnd = null;
-        var grid = GetCurrentGrid(__instance);
-        var hit = __instance.HitInfo;
-        if (grid == null || !hit.HasValue)
+        planeAxis = -1;
+
+        // Chosen once per drag, so the plane can't switch while dragging
+        var grid = GetCurrentGrid(builder);
+        var camera = MySector.MainCamera;
+        if (grid == null || camera == null)
             return;
 
-        var localNormal = Vector3D.TransformNormal(hit.Value.HkHitInfo.Normal, grid.PositionComp.WorldMatrixNormalizedInv);
-        faceAxis = DominantAxis(localNormal);
+        var forward = Vector3D.TransformNormal(camera.ForwardVector, grid.PositionComp.WorldMatrixNormalizedInv);
+        planeAxis = DominantAxis(forward);
     }
 
     [HarmonyPostfix]
@@ -114,10 +113,10 @@ public static class DragFillPatch
         space.m_continueBuild = end;
     }
 
-    /// <summary>Where the cursor ray meets the layer of cells the drag started in.</summary>
+    /// <summary>Where the cursor ray meets the grid plane through the start cell that faces the camera.</summary>
     private static Vector3I? PlaneEnd(Vector3I start, Vector3D origin, Vector3D direction)
     {
-        var axis = faceAxis >= 0 ? faceAxis : DominantAxis(direction);
+        var axis = planeAxis >= 0 ? planeAxis : DominantAxis(direction);
         var along = direction.GetDim(axis);
         if (Math.Abs(along) < 1e-4)
             return null; // Looking exactly along the layer
@@ -126,8 +125,9 @@ public static class DragFillPatch
         if (distance <= 0)
             return null; // The layer is behind the camera
 
-        // Near the horizon line the corner races away, hundreds of cells per pixel. Stop following the
-        // cursor once the corner is much further away than the start, the last rectangle is held instead.
+        // The plane faces the camera within about 55 degrees, but near its edges the corner can still race away.
+        // Stop following the cursor once the corner is much further away than the start, the last rectangle is
+        // held instead.
         var startDistance = ((Vector3D)start - origin).Length();
         if (distance > MaxReachFactor * startDistance)
             return null;
