@@ -228,7 +228,7 @@ public sealed class ShipyardScreen : MyModScreen
             picker.Clear();
 
         if (picker.HasBlock)
-            Overlay.DrawBlockBox(picker.Block, Overlay.HoverColor);
+            Overlay.DrawHoverHighlight(picker.Block);
 
         if (drag != DragMode.None)
             Overlay.DrawPivot(camera);

@@ -14,24 +14,42 @@ public static class Overlay
 {
     private static readonly MyStringId LineMaterial = MyStringId.GetOrCompute("Square");
 
-    public static readonly Color HoverColor = new Color(80, 190, 255);
+    // Same look as the welder's target highlight (MyWelder, MyRenderComponentEngineerTool.DrawHighlight)
+    private static readonly MyStringId HoverMaterial = MyStringId.GetOrCompute("GizmoDrawLine");
+    private static readonly Color HoverColor = Color.Green * 0.75f;
 
-    public static void DrawBlockBox(MySlimBlock block, Color color)
+    /// <summary>
+    /// Wireframe around the block exactly like the one shown when aiming a hand welder at it.
+    /// </summary>
+    public static void DrawHoverHighlight(MySlimBlock block)
     {
         var grid = block.CubeGrid;
-        var size = grid.GridSize;
-        var half = new Vector3D(size / 2);
+        var definition = block.BlockDefinition;
 
-        var box = new BoundingBoxD(block.Min * size - half, block.Max * size + half).Inflate(size * 0.02);
-        var world = grid.WorldMatrix;
-        var lineWidth = size * 0.03f;
+        block.Orientation.GetMatrix(out Matrix orientation);
+        MatrixD gridWorld = grid.Physics?.GetWorldMatrix() ?? grid.WorldMatrix;
+        MatrixD blockWorld = orientation;
+        blockWorld = blockWorld * Matrix.CreateTranslation(block.Position) * Matrix.CreateScale(grid.GridSize) * gridWorld;
 
-        MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1,
-            lineWidth, lineMaterial: LineMaterial, blendType: MyBillboard.BlendTypeEnum.PostPP);
+        var lineWidth = grid.GridSizeEnum == MyCubeSize.Large ? 0.06f : 0.03f;
+        var half = new Vector3(0.5f);
+        var margin = new Vector3(0.05f);
+        var box = new BoundingBoxD(-definition.Center - half - margin, definition.Size - definition.Center - half + margin);
+        var color = HoverColor;
 
-        var fill = color * 0.15f;
-        MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref fill, MySimpleObjectRasterizer.Solid, 1,
-            faceMaterial: LineMaterial, blendType: MyBillboard.BlendTypeEnum.Standard);
+        var renderObjectId = grid.Render.GetRenderObjectID();
+        if (renderObjectId == uint.MaxValue)
+        {
+            MySimpleObjectDraw.DrawTransparentBox(ref blockWorld, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1,
+                lineWidth, null, HoverMaterial);
+            return;
+        }
+
+        // Attached to the grid's render object, so the outline does not lag behind a moving grid
+        var worldToLocal = MatrixD.Invert(grid.PositionComp.WorldMatrixRef);
+        MySimpleObjectDraw.DrawAttachedTransparentBox(ref blockWorld, ref box, ref color, renderObjectId, ref worldToLocal,
+            MySimpleObjectRasterizer.Wireframe, Vector3I.One, lineWidth, null, HoverMaterial, onlyFrontFaces: false,
+            MyBillboard.BlendTypeEnum.Standard, gridSizedLineWidth: false);
     }
 
     /// <summary>Axis triad at the orbit pivot: red = right (X), green = up (Y), blue = backward (Z).</summary>
