@@ -96,6 +96,13 @@ public sealed class Ui
 
     public void Hint(string text) => tooltip = text;
 
+    /// <summary>Marks an area drawn by something else (e.g. a game control) as UI, so world input ignores the mouse there.</summary>
+    public void Block(RectangleF rect)
+    {
+        if (IsHovered(rect))
+            overUiThisFrame = true;
+    }
+
     #region Drawing primitives
 
     /// <summary>A background that blocks world input under it.</summary>

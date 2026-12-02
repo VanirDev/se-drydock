@@ -1,12 +1,16 @@
 using System;
+using System.Collections.Generic;
 using ClientPlugin.UI;
+using HarmonyLib;
 using Sandbox.Definitions;
 using Sandbox.Game;
-using Sandbox.Game.Entities;
 using Sandbox.Game.GUI;
+using Sandbox.Game.Gui;
 using Sandbox.Game.Screens.Helpers;
+using Sandbox.Graphics.GUI;
+using Sandbox.ModAPI;
 using VRage.Audio;
-using VRage.Game;
+using VRage.Game.ObjectBuilders.Definitions;
 using VRage.Input;
 using VRage.Utils;
 using VRageMath;
@@ -14,9 +18,9 @@ using VRageMath;
 namespace ClientPlugin.Editor;
 
 /// <summary>
-/// The character's own toolbar (the one the game shows at the bottom of the HUD), drawn at the same place in the
-/// editor. Slots can be clicked or picked with the game's slot keys (1-9, 0), pages switched with the page keys
-/// (Ctrl + 1-9), and blocks dragged onto slots from the palette. Only block items can be used in the editor.
+/// The character's own toolbar, drawn by the game's own toolbar control with the HUD's toolbar style, at the
+/// HUD's position. The control is only used for drawing: clicks, drops and keys are handled here, so a click can
+/// never equip a tool while the editor is open. Only block items can be used, the others are shown disabled.
 /// </summary>
 public sealed class ToolbarStrip
 {
@@ -32,7 +36,26 @@ public sealed class ToolbarStrip
         MyControlsSpace.PAGE6, MyControlsSpace.PAGE7, MyControlsSpace.PAGE8, MyControlsSpace.PAGE9, MyControlsSpace.PAGE0,
     };
 
+    // The grid's hover index has a private setter, it is normally set by the grid's own input handling
+    private static readonly Action<MyGuiControlGrid, int> SetMouseOverIndex =
+        AccessTools.MethodDelegate<Action<MyGuiControlGrid, int>>(AccessTools.PropertySetter(typeof(MyGuiControlGrid), nameof(MyGuiControlGrid.MouseOverIndex)));
+
+    /// <summary>Exposes the page labels, which the base class keeps protected.</summary>
+    private sealed class ToolbarControl : MyGuiControlToolbar
+    {
+        public ToolbarControl(MyObjectBuilder_ToolbarControlVisualStyle style)
+            : base(style, blockPlayerUseForShownToolbar: false)
+        {
+        }
+
+        public List<MyGuiControlLabel> PageLabels => m_pageLabelList;
+    }
+
     private readonly Action<string> notify;
+    private readonly List<RectangleF> slotRects = new List<RectangleF>();
+
+    private ToolbarControl control;
+    private bool toolbarControlWasShown;
 
     public ToolbarStrip(Action<string> notify)
     {
@@ -41,8 +64,35 @@ public sealed class ToolbarStrip
 
     private static MyToolbar Toolbar => MyToolbarComponent.CurrentToolbar;
 
-    /// <summary>Screen area the strip took in the last frame.</summary>
+    /// <summary>Screen area of the slots and page buttons in the last frame.</summary>
     public RectangleF Area { get; private set; }
+
+    /// <summary>Screen rectangle of the highlighted slot in the last frame, if any.</summary>
+    public RectangleF? ActiveSlotRect { get; private set; }
+
+    public void Open()
+    {
+        var style = MyHud.HudDefinition?.Toolbar;
+        if (style == null)
+            return;
+
+        // Creating the control marks the toolbar control as shown, which changes how the game handles toolbar keys
+        toolbarControlWasShown = MyToolbarComponent.IsToolbarControlShown;
+        control = new ToolbarControl(style)
+        {
+            Position = style.CenterPosition,
+            OriginAlign = style.OriginAlign,
+            IsActiveControl = false,
+        };
+        MyToolbarComponent.IsToolbarControlShown = toolbarControlWasShown;
+    }
+
+    public void Close()
+    {
+        control?.OnRemoving();
+        control = null;
+        MyToolbarComponent.IsToolbarControlShown = toolbarControlWasShown;
+    }
 
     /// <summary>Slot and page keys. Call from the screen's input handling while the keyboard is not captured.</summary>
     public void HandleKeys(IMyInput input)
@@ -74,83 +124,127 @@ public sealed class ToolbarStrip
         }
     }
 
-    public void Draw(Ui ui, float bottom, MyCubeBlockDefinition placing)
+    /// <param name="ui">Editor UI, for hit testing, tooltips and drops.</param>
+    /// <param name="isActive">Whether a slot's block is the block in hand, including its other size and variants.</param>
+    public void Draw(Ui ui, Func<MyCubeBlockDefinition, bool> isActive)
     {
         var toolbar = Toolbar;
-        if (toolbar == null)
+        if (control == null || toolbar == null)
             return;
 
-        var slot = ui.Px(56);
-        var gap = ui.Px(4);
-        var padding = ui.Px(6);
-        var pagerWidth = ui.Px(64);
-        var slotsWidth = toolbar.SlotCount * slot + (toolbar.SlotCount - 1) * gap;
-        var width = pagerWidth + gap + slotsWidth + 2 * padding;
-        var height = slot + 2 * padding;
+        if (control.ShownToolbar != toolbar)
+            control.ShowToolbar(toolbar);
 
-        var area = new RectangleF(ui.Screen.Center.X - width / 2, bottom - height, width, height);
+        var grid = control.ToolbarGrid;
+        var columns = grid.ColumnsCount;
+
+        slotRects.Clear();
+        var area = default(RectangleF);
+        for (var i = 0; i < columns; i++)
+        {
+            var rect = ToPixels(grid.GetDrawPositionTopLeft(i, 0), grid.ItemSize);
+            slotRects.Add(rect);
+            area = i == 0 ? rect : Union(area, rect);
+        }
+
+        var pageRects = new List<RectangleF>();
+        foreach (var label in control.PageLabels)
+        {
+            var rect = ToPixels(label.GetPositionAbsoluteTopLeft(), label.Size);
+            pageRects.Add(rect);
+            area = Union(area, rect);
+        }
+
         Area = area;
-        ui.Panel(area);
+        ui.Block(area);
 
-        DrawPager(ui, toolbar, new RectangleF(area.X + padding, area.Y + padding, pagerWidth, slot));
-
-        var x = area.X + padding + pagerWidth + gap;
-        for (var i = 0; i < toolbar.SlotCount; i++)
+        // Highlight the slot of the block in hand ourselves: picks from the palette and variant changes don't
+        // go through the toolbar's own selection
+        int? active = null;
+        var hovered = -1;
+        ActiveSlotRect = null;
+        for (var i = 0; i < columns; i++)
         {
-            DrawSlot(ui, toolbar, i, new RectangleF(x, area.Y + padding, slot, slot), placing);
-            x += slot + gap;
+            var item = i < toolbar.SlotCount ? toolbar.GetSlotItem(i) : null;
+            var gridItem = grid.GetItemAt(i);
+            if (gridItem != null && i < toolbar.SlotCount)
+                gridItem.Enabled = item == null || item is MyToolbarItemCubeBlock;
+
+            if (active == null && item is MyToolbarItemCubeBlock && (item as MyToolbarItemDefinition)?.Definition is MyCubeBlockDefinition block && isActive(block))
+            {
+                active = i;
+                ActiveSlotRect = slotRects[i];
+            }
+
+            if (ui.IsHovered(slotRects[i]))
+            {
+                hovered = i;
+                ui.Hint(i < toolbar.SlotCount ? Describe(item, i) : "Put the block away (0)");
+            }
+        }
+
+        grid.SelectedIndex = active;
+        SetMouseOverIndex(grid, hovered);
+
+        control.Update();
+        control.Draw(1f, 1f);
+
+        HandleMouse(ui, toolbar, hovered, pageRects);
+    }
+
+    private void HandleMouse(Ui ui, MyToolbar toolbar, int hovered, List<RectangleF> pageRects)
+    {
+        // Dropping a block from the palette puts it into the slot
+        for (var i = 0; i < toolbar.SlotCount && i < slotRects.Count; i++)
+        {
+            if (ui.TakeDrop(slotRects[i]) is MyCubeBlockDefinition dropped)
+            {
+                var builder = MyToolbarItemFactory.ObjectBuilderFromDefinition(dropped);
+                var newItem = builder != null ? MyToolbarItemFactory.CreateToolbarItem(builder) : null;
+                if (newItem != null)
+                    toolbar.SetItemAtSlot(i, newItem);
+            }
+        }
+
+        if (!MyInput.Static.IsNewLeftMousePressed() || ui.IsDragging)
+            return;
+
+        if (hovered >= 0)
+        {
+            // The column after the slots is the 0 slot
+            ActivateSlot(toolbar, hovered < toolbar.SlotCount ? hovered : SlotControls.Length - 1);
+            return;
+        }
+
+        for (var page = 0; page < pageRects.Count; page++)
+        {
+            if (ui.IsHovered(pageRects[page]))
+            {
+                SwitchToPage(toolbar, page);
+                return;
+            }
         }
     }
 
-    private static void DrawPager(Ui ui, MyToolbar toolbar, RectangleF rect)
+    private static string Describe(MyToolbarItem item, int slot)
     {
-        var half = rect.Height / 2 - ui.Px(1);
-        var buttonWidth = ui.Px(22);
+        if (item == null)
+            return $"Empty slot {slot + 1}";
 
-        if (ui.Button(new RectangleF(rect.X, rect.Y, buttonWidth, half), "-", hint: "Previous toolbar page"))
-            SwitchToPage(toolbar, (toolbar.CurrentPage + toolbar.PageCount - 1) % toolbar.PageCount);
-        if (ui.Button(new RectangleF(rect.X, rect.Bottom - half, buttonWidth, half), "+", hint: "Next toolbar page"))
-            SwitchToPage(toolbar, (toolbar.CurrentPage + 1) % toolbar.PageCount);
-
-        var labelCenter = new Vector2(rect.X + buttonWidth + (rect.Width - buttonWidth) / 2, rect.Center.Y);
-        ui.Label(labelCenter, $"{toolbar.CurrentPage + 1}", Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
+        var name = (item as MyToolbarItemDefinition)?.Definition?.DisplayNameText ?? item.DisplayName?.ToString();
+        return item is MyToolbarItemCubeBlock ? name : $"{name} (not usable in Shipyard)";
     }
 
-    private void DrawSlot(Ui ui, MyToolbar toolbar, int slot, RectangleF rect, MyCubeBlockDefinition placing)
+    private static RectangleF Union(RectangleF a, RectangleF b)
     {
-        var item = toolbar.GetSlotItem(slot);
-        var definition = (item as MyToolbarItemDefinition)?.Definition;
-        var isBlock = item is MyToolbarItemCubeBlock;
-        var hint = item == null ? $"Empty slot {slot + 1}" : definition?.DisplayNameText ?? item.DisplayName?.ToString();
-        if (item != null && !isBlock)
-            hint += " (not usable in Shipyard)";
-
-        var icon = definition != null ? MyStringId.GetOrCompute(definition.Id.ToString()) : MyStringId.NullOrEmpty;
-        // Also highlight while the slot's block is in hand in the other grid size or as another variant
-        var selected = isBlock && placing != null && definition is MyCubeBlockDefinition slotBlock && SameFamily(slotBlock, placing);
-
-        if (ui.IconButton(rect, icon, selected, hint, enabled: item == null || isBlock, empty: item == null))
-            ActivateSlot(toolbar, slot);
-
-        ui.Label(new Vector2(rect.X + ui.Px(4), rect.Y + ui.Px(2)), ((slot + 1) % 10).ToString(), Theme.TextDim);
-
-        // Dropping a block from the palette puts it into this slot
-        if (ui.TakeDrop(rect) is MyCubeBlockDefinition dropped)
-        {
-            var builder = MyToolbarItemFactory.ObjectBuilderFromDefinition(dropped);
-            var newItem = builder != null ? MyToolbarItemFactory.CreateToolbarItem(builder) : null;
-            if (newItem != null)
-                toolbar.SetItemAtSlot(slot, newItem);
-        }
+        var left = Math.Min(a.X, b.X);
+        var top = Math.Min(a.Y, b.Y);
+        return new RectangleF(left, top, Math.Max(a.Right, b.Right) - left, Math.Max(a.Bottom, b.Bottom) - top);
     }
 
-    private static bool SameFamily(MyCubeBlockDefinition a, MyCubeBlockDefinition b)
+    private static RectangleF ToPixels(Vector2 normalizedTopLeft, Vector2 normalizedSize)
     {
-        if (a == b)
-            return true;
-        if (!string.IsNullOrEmpty(a.BlockPairName) && a.BlockPairName == b.BlockPairName)
-            return true;
-        return a.BlockVariantsGroup != null && a.BlockVariantsGroup == b.BlockVariantsGroup;
+        return new RectangleF(MyScreenSpace.NormalizedToPixels(normalizedTopLeft), MyScreenSpace.NormalizedSizeToPixels(normalizedSize));
     }
 
     private static void SwitchToPage(MyToolbar toolbar, int page)
@@ -162,7 +256,7 @@ public sealed class ToolbarStrip
         toolbar.SwitchToPage(page);
     }
 
-    /// <summary>Slot 9 is the 0 key: put the block away, like the game does.</summary>
+    /// <summary>Slot index 9 is the 0 key: put the block away, like the game does.</summary>
     private void ActivateSlot(MyToolbar toolbar, int slot)
     {
         var item = slot < toolbar.SlotCount ? toolbar.GetSlotItem(slot) : null;

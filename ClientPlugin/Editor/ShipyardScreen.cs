@@ -40,6 +40,9 @@ public sealed class ShipyardScreen : MyModScreen
     private bool placerWasInHand;
 
     // The game's HUD notifications are not drawn under the editor, so it shows its own messages
+    private const int VariantPaneMilliseconds = 2500;
+    private int variantPaneUntil;
+
     private string message;
     private Color messageColor;
     private int messageUntil;
@@ -114,12 +117,15 @@ public sealed class ShipyardScreen : MyModScreen
         palette.SetSize(target?.GridSizeEnum ?? Builder?.CurrentBlockDefinition?.CubeSize ?? MyCubeSize.Large);
         palette.BlockPicked += SelectBlock;
         palette.SizeChanged += OnPaletteSizeChanged;
+
+        toolbar.Open();
     }
 
     protected override void OnClosed(bool isUnloading)
     {
         EndDrag();
         picker.Clear();
+        toolbar.Close();
         ShipyardController.HideBuilderGhost = false;
         ShipyardController.CameraBeforeEditor = null;
 
@@ -281,7 +287,10 @@ public sealed class ShipyardScreen : MyModScreen
             return;
 
         if (input.IsAnyCtrlKeyPressed() && Builder?.IsActivated == true)
+        {
             CycleVariant(wheel > 0 ? -1 : 1);
+            variantPaneUntil = Now + VariantPaneMilliseconds;
+        }
         else
             camera.Zoom(wheel / 120f, Config.Current.ZoomStep);
     }
@@ -367,9 +376,10 @@ public sealed class ShipyardScreen : MyModScreen
         var current = placing ? Builder.CurrentBlockDefinition : null;
         DrawToolbar(placing);
         palette.Draw(ui, PaletteArea, current);
-        toolbar.Draw(ui, ui.Screen.Bottom - StatusBarHeight - ui.Px(8), current);
-        DrawMessage(toolbar.Area.Y - ui.Px(10));
         DrawStatusBar(placing);
+        toolbar.Draw(ui, IsActiveBlock);
+        DrawVariantPane(current);
+        DrawMessage(toolbar.Area.Y - ui.Px(48));
 #if DEBUG
         DrawBuilderDiagnostics();
 #endif
@@ -438,17 +448,114 @@ public sealed class ShipyardScreen : MyModScreen
             Close();
     }
 
+    private static int Now => Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
+
+    /// <summary>
+    /// While Ctrl + wheel steps through variants: the whole variant group above the active toolbar slot, with the
+    /// block in hand highlighted. Shown from the first wheel step until a few seconds after the last one, and hidden
+    /// as soon as Ctrl is released.
+    /// </summary>
+    private void DrawVariantPane(MyCubeBlockDefinition current)
+    {
+        if (!MyInput.Static.IsAnyCtrlKeyPressed())
+            variantPaneUntil = 0;
+
+        if (current == null || Now >= variantPaneUntil)
+            return;
+
+        var variants = GetVariants();
+        var index = variants.IndexOf(current);
+        if (variants.Count < 2 || index < 0)
+            return;
+
+        const int maxRows = 12;
+        var rows = Math.Min(variants.Count, maxRows);
+        var first = MathHelper.Clamp(index - rows / 2, 0, variants.Count - rows);
+
+        var padding = ui.Px(6);
+        var rowHeight = ui.Px(40);
+        var icon = ui.Px(36);
+        var textWidth = ui.MeasureText("Variants").X;
+        for (var i = first; i < first + rows; i++)
+            textWidth = Math.Max(textWidth, ui.MeasureText(variants[i].DisplayNameText ?? "").X);
+
+        var headerHeight = ui.LineHeight + padding;
+        var width = padding * 3 + icon + textWidth;
+        var height = padding * 2 + headerHeight + rows * rowHeight;
+        var centerX = toolbar.ActiveSlotRect?.Center.X ?? toolbar.Area.Center.X;
+        var x = MathHelper.Clamp(centerX - width / 2, ui.Screen.X + padding, ui.Screen.Right - width - padding);
+        var pane = new RectangleF(x, toolbar.Area.Y - ui.Px(48) - height, width, height);
+
+        ui.Panel(pane);
+        ui.Outline(pane, Theme.Border);
+        ui.Label(new Vector2(pane.X + padding, pane.Y + padding), $"Variants {index + 1}/{variants.Count}", Theme.TextDim);
+
+        var y = pane.Y + padding + headerHeight;
+        for (var i = first; i < first + rows; i++)
+        {
+            var row = new RectangleF(pane.X + padding / 2, y, pane.Width - padding, rowHeight);
+            if (i == index)
+                ui.Fill(row, Theme.ButtonActive);
+
+            var iconRect = new RectangleF(row.X + padding / 2, row.Center.Y - icon / 2, icon, icon);
+            var iconId = MyStringId.GetOrCompute(variants[i].Id.ToString());
+            if (Ui.IsSpriteAvailable(iconId))
+                ui.Sprite(iconRect, iconId, Color.White);
+
+            ui.Label(new Vector2(iconRect.Right + padding, row.Center.Y), variants[i].DisplayNameText,
+                i == index ? Theme.TextBright : Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+            y += rowHeight;
+        }
+
+        // More variants above or below the visible window
+        if (first > 0)
+            ui.Label(new Vector2(pane.Right - padding, pane.Y + padding), "...", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
+        if (first + rows < variants.Count)
+            ui.Label(new Vector2(pane.Right - padding, pane.Bottom - padding), "...", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_BOTTOM);
+    }
+
+    /// <summary>A toolbar slot's block is "in hand" if it is the block in hand, its other size, or another variant of it.</summary>
+    private static bool IsActiveBlock(MyCubeBlockDefinition slotBlock)
+    {
+        var current = Builder?.IsActivated == true ? Builder.CurrentBlockDefinition : null;
+        if (current == null || slotBlock == null)
+            return false;
+
+        if (slotBlock == current || SamePair(slotBlock, current))
+            return true;
+        if (slotBlock.BlockVariantsGroup != null && slotBlock.BlockVariantsGroup == current.BlockVariantsGroup)
+            return true;
+
+        // The variants the builder steps through for the block in hand
+        var variants = Builder.CubeBuilderState?.CurrentBlockDefinitionStages;
+        if (variants == null)
+            return false;
+
+        foreach (var variant in variants)
+        {
+            if (variant == slotBlock || SamePair(variant, slotBlock))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool SamePair(MyCubeBlockDefinition a, MyCubeBlockDefinition b)
+    {
+        return !string.IsNullOrEmpty(a.BlockPairName) && a.BlockPairName == b.BlockPairName;
+    }
+
     public void ShowMessage(string text, Color color, int milliseconds = 2500)
     {
         message = text;
         messageColor = color;
-        messageUntil = Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds + milliseconds;
+        messageUntil = Now + milliseconds;
     }
 
     /// <summary>A short message centred above the toolbar, fading out at the end.</summary>
     private void DrawMessage(float bottom)
     {
-        var remaining = messageUntil - Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
+        var remaining = messageUntil - Now;
         if (message == null || remaining <= 0)
             return;
 
@@ -465,17 +572,22 @@ public sealed class ShipyardScreen : MyModScreen
         var bar = new RectangleF(ui.Screen.X, ui.Screen.Bottom - height, ui.Screen.Width, height);
         ui.Panel(bar);
 
+        // The toolbar sits on top of the middle of the bar, the texts use the space on either side of it
         var padding = ui.Px(14);
+        var toolbarArea = toolbar.Area;
+        var hasToolbar = toolbarArea.Width > 0;
+        var leftWidth = (hasToolbar ? toolbarArea.X : bar.Right) - bar.X - 2 * padding;
+        var rightWidth = bar.Right - (hasToolbar ? toolbarArea.Right : bar.X) - 2 * padding;
+
         var hints = placing
             ? "Left click: place   Right click: remove   Ctrl + drag: line   Ctrl + wheel: variant   PgUp PgDn Home End Ins Del: rotate   Esc: stop"
             : "Middle drag: orbit   Shift + middle drag: pan   Wheel: zoom   F: frame   1-9: toolbar";
-        var hintsWidth = ui.MeasureText(hints).X;
         ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
-            MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+            MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER, Math.Max(0, rightWidth));
 
         var info = placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : DescribeHover();
         ui.Label(new Vector2(bar.X + padding, bar.Center.Y), info, Theme.Text,
-            MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, bar.Width - hintsWidth - 3 * padding));
+            MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, leftWidth));
     }
 
     private string DescribeHover()
@@ -522,27 +634,36 @@ public sealed class ShipyardScreen : MyModScreen
     private static void CycleVariant(int direction)
     {
         var builder = Builder;
-        var state = builder?.CubeBuilderState;
         var current = builder?.CurrentBlockDefinition;
-        var variants = state?.CurrentBlockDefinitionStages;
-        if (current == null || variants == null || variants.Count < 2)
+        var variants = GetVariants();
+        if (current == null || variants.Count < 2)
             return;
 
         if (MyInput.Static.GetMouseScrollBlockSelectionInversion())
             direction = -direction;
 
-        var dlc = MySession.Static.GetComponent<MySessionComponentDLC>();
         var index = Math.Max(0, variants.IndexOf(current));
-        for (var step = 1; step < variants.Count; step++)
-        {
-            var candidate = variants[((index + direction * step) % variants.Count + variants.Count) % variants.Count];
-            if (!candidate.Public || candidate.IsInventoryItem || (dlc != null && !dlc.HasDefinitionDLC(candidate, Sync.MyId)))
-                continue;
+        var next = variants[((index + direction) % variants.Count + variants.Count) % variants.Count];
+        UpdateCubeBlockStageDefinition(builder, next);
+        builder.CubeBuilderState.SetCurrentBlockForBlockVariantGroup(MyDefinitionManager.Static.GetDefinitionGroup(next.BlockPairName));
+    }
 
-            UpdateCubeBlockStageDefinition(builder, candidate);
-            state.SetCurrentBlockForBlockVariantGroup(MyDefinitionManager.Static.GetDefinitionGroup(candidate.BlockPairName));
-            return;
+    /// <summary>The variants of the block in hand that can be used, with the game's own filters for its mouse wheel.</summary>
+    private static List<MyCubeBlockDefinition> GetVariants()
+    {
+        var result = new List<MyCubeBlockDefinition>();
+        var stages = Builder?.CubeBuilderState?.CurrentBlockDefinitionStages;
+        if (stages == null)
+            return result;
+
+        var dlc = MySession.Static.GetComponent<MySessionComponentDLC>();
+        foreach (var candidate in stages)
+        {
+            if (candidate.Public && !candidate.IsInventoryItem && (dlc == null || dlc.HasDefinitionDLC(candidate, Sync.MyId)))
+                result.Add(candidate);
         }
+
+        return result;
     }
 
     private void OnPaletteSizeChanged(MyCubeSize size)
