@@ -20,38 +20,61 @@ public static class Overlay
     // Same look as the welder's target highlight (MyWelder, MyRenderComponentEngineerTool.DrawHighlight)
     private static readonly MyStringId HoverMaterial = MyStringId.GetOrCompute("GizmoDrawLine");
     private static readonly Color HoverColor = Color.Green * 0.75f;
-    private static readonly Color SelectionColor = new Color(80, 190, 255) * 0.8f;
+    // The welder's line texture is green, the selection uses the white one so it can be tinted
+    private static readonly MyStringId SelectionMaterial = MyStringId.GetOrCompute("GizmoDrawLineWhite");
+    private static readonly Color SelectionColor = new Color(80, 190, 255) * 0.9f;
 
     /// <summary>Selections bigger than this only outline this many blocks, to keep the frame rate up.</summary>
-    private const int MaxSelectionOutlines = 4000;
+    private const int MaxSelectionOutlines = 2000;
 
     /// <summary>
     /// Wireframe around the block exactly like the one shown when aiming a hand welder at it.
     /// </summary>
-    public static void DrawHoverHighlight(MySlimBlock block) => DrawBlockOutline(block, HoverColor);
+    public static void DrawHoverHighlight(MySlimBlock block) => DrawBlockOutline(block, HoverColor, HoverMaterial, null);
 
     /// <summary>The same wireframe in the selection colour around every selected block.</summary>
     public static void DrawSelection(IEnumerable<MySlimBlock> blocks)
     {
         var drawn = 0;
+        GridFrame frame = null;
         foreach (var block in blocks)
         {
             if (drawn++ >= MaxSelectionOutlines)
                 return;
 
-            DrawBlockOutline(block, SelectionColor);
+            // The grid's matrices are worked out once per grid, not per block
+            if (frame == null || frame.Grid != block.CubeGrid)
+                frame = new GridFrame(block.CubeGrid);
+
+            DrawBlockOutline(block, SelectionColor, SelectionMaterial, frame);
         }
     }
 
-    private static void DrawBlockOutline(MySlimBlock block, Color color)
+    private sealed class GridFrame
     {
+        public readonly Sandbox.Game.Entities.MyCubeGrid Grid;
+        public readonly MatrixD World;
+        public readonly MatrixD WorldToLocal;
+        public readonly uint RenderObjectId;
+
+        public GridFrame(Sandbox.Game.Entities.MyCubeGrid grid)
+        {
+            Grid = grid;
+            World = grid.Physics?.GetWorldMatrix() ?? grid.WorldMatrix;
+            WorldToLocal = MatrixD.Invert(grid.PositionComp.WorldMatrixRef);
+            RenderObjectId = grid.Render.GetRenderObjectID();
+        }
+    }
+
+    private static void DrawBlockOutline(MySlimBlock block, Color color, MyStringId material, GridFrame frame)
+    {
+        frame ??= new GridFrame(block.CubeGrid);
         var grid = block.CubeGrid;
         var definition = block.BlockDefinition;
 
         block.Orientation.GetMatrix(out Matrix orientation);
-        MatrixD gridWorld = grid.Physics?.GetWorldMatrix() ?? grid.WorldMatrix;
         MatrixD blockWorld = orientation;
-        blockWorld = blockWorld * Matrix.CreateTranslation(block.Position) * Matrix.CreateScale(grid.GridSize) * gridWorld;
+        blockWorld = blockWorld * Matrix.CreateTranslation(block.Position) * Matrix.CreateScale(grid.GridSize) * frame.World;
 
         // The welder's widths, but never thinner than about two pixels, as the editor camera is often far away
         var lineWidth = grid.GridSizeEnum == MyCubeSize.Large ? 0.06f : 0.03f;
@@ -65,18 +88,18 @@ public static class Overlay
         var margin = new Vector3(0.05f);
         var box = new BoundingBoxD(-definition.Center - half - margin, definition.Size - definition.Center - half + margin);
 
-        var renderObjectId = grid.Render.GetRenderObjectID();
+        var renderObjectId = frame.RenderObjectId;
         if (renderObjectId == uint.MaxValue)
         {
             MySimpleObjectDraw.DrawTransparentBox(ref blockWorld, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1,
-                lineWidth, null, HoverMaterial);
+                lineWidth, null, material);
             return;
         }
 
         // Attached to the grid's render object, so the outline does not lag behind a moving grid
-        var worldToLocal = MatrixD.Invert(grid.PositionComp.WorldMatrixRef);
+        var worldToLocal = frame.WorldToLocal;
         MySimpleObjectDraw.DrawAttachedTransparentBox(ref blockWorld, ref box, ref color, renderObjectId, ref worldToLocal,
-            MySimpleObjectRasterizer.Wireframe, Vector3I.One, lineWidth, null, HoverMaterial, onlyFrontFaces: false,
+            MySimpleObjectRasterizer.Wireframe, Vector3I.One, lineWidth, null, material, onlyFrontFaces: false,
             MyBillboard.BlendTypeEnum.Standard, gridSizedLineWidth: false);
     }
 

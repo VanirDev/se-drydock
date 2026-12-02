@@ -367,6 +367,8 @@ public sealed class ShipyardScreen : MyModScreen
             camera.Zoom(wheel, Config.Current.ZoomStep);
     }
 
+    private static string Blocks(int count) => count == 1 ? "1 block" : $"{count:N0} blocks";
+
     private static bool TryGetCursor(out Vector2 cursor) => MyScreenSpace.TryGetCursorPositionPixels(out cursor);
 
     private void HandleSelectionKeys(IMyInput input)
@@ -444,7 +446,7 @@ public sealed class ShipyardScreen : MyModScreen
         if (!CopyPaste.Copy(selection, picker.Block, placement.RayStart))
             return false;
 
-        ShowMessage($"Copied {selection.Count} blocks: click to paste, Esc to stop", Theme.Accent);
+        ShowMessage($"Copied {Blocks(selection.Count)}: click to paste, Esc to stop", Theme.Accent);
         return true;
     }
 
@@ -469,14 +471,14 @@ public sealed class ShipyardScreen : MyModScreen
         if (painted == 0)
             ShowMessage("The colour picker applies neither colour nor skin", Color.OrangeRed);
         else
-            ShowMessage($"Painted {painted} blocks", Theme.Accent);
+            ShowMessage($"Painted {Blocks(painted)}", Theme.Accent);
     }
 
     private void SelectAll()
     {
         var blocks = SelectableGrids().SelectMany(grid => grid.GetBlocks()).ToList();
         selection.Set(blocks);
-        ShowMessage($"Selected {selection.Count} blocks", Theme.Accent);
+        ShowMessage($"Selected {Blocks(selection.Count)}", Theme.Accent);
     }
 
     /// <summary>Removes the selected blocks, after asking when that is a lot of blocks or a whole grid.</summary>
@@ -494,16 +496,17 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
-        var text = new StringBuilder($"Remove {total} blocks?");
+        var text = new StringBuilder($"Remove {Blocks(total)}?");
         if (wholeGrids.Count > 0)
             text.Append($"\n\nThis removes every block of {string.Join(", ", wholeGrids)}, so the grid will be gone.");
 
+        // No has the focus, so Enter doesn't remove a whole ship
         MyGuiSandbox.AddScreen(MyGuiSandbox.CreateMessageBox(MyMessageBoxStyleEnum.Info, MyMessageBoxButtonsType.YES_NO, text,
             new StringBuilder("Remove blocks"), callback: result =>
             {
                 if (result == MyGuiScreenMessageBox.ResultEnum.YES)
                     Delete(selection.ByGrid());
-            }));
+            }, focusedResult: MyGuiScreenMessageBox.ResultEnum.NO));
     }
 
     private void Delete(Dictionary<MyCubeGrid, List<Sandbox.Game.Entities.Cube.MySlimBlock>> byGrid)
@@ -519,7 +522,7 @@ public sealed class ShipyardScreen : MyModScreen
         }
 
         selection.Clear();
-        ShowMessage($"Removed {removed} blocks", Theme.Accent);
+        ShowMessage($"Removed {Blocks(removed)}", Theme.Accent);
     }
 
     private void BeginDrag(IMyInput input, DragMode mode)

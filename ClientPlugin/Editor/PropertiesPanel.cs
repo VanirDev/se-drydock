@@ -198,8 +198,14 @@ public sealed class PropertiesPanel
             Row(ui, x, width, ref y, "Owner", owner);
         }
 
+        // Mod names are often long, the name gets its own line
         if (!string.IsNullOrEmpty(definition.Context?.ModName))
-            Row(ui, x, width, ref y, "Mod", definition.Context.ModName);
+        {
+            ui.Label(new Vector2(x, y), "Mod", Theme.TextDim);
+            y += ui.LineHeight + ui.Px(2);
+            ui.Label(new Vector2(x, y), definition.Context.ModName, Theme.Text, maxWidth: width);
+            y += ui.LineHeight + ui.Px(4);
+        }
     }
 
     /// <summary>A label on the left and a value on the right, then advances <paramref name="y"/>.</summary>
@@ -210,6 +216,9 @@ public sealed class PropertiesPanel
         ui.Label(new Vector2(x + labelWidth, y), value, Theme.Text, maxWidth: width - labelWidth);
         y += ui.LineHeight + ui.Px(4);
     }
+
+    /// <summary>"Clean_Armor" as "Clean Armor", for skins without a display name.</summary>
+    private static string Readable(string id) => id.Replace('_', ' ');
 
     private static string FormatMass(float kilograms)
     {
@@ -224,11 +233,12 @@ public sealed class PropertiesPanel
         try
         {
             var definition = MyDefinitionManager.Static.GetAssetModifierDefinition(new MyDefinitionId(typeof(MyObjectBuilder_AssetModifierDefinition), skin));
-            return definition?.DisplayNameText ?? skin.String;
+            var name = definition?.DisplayNameText;
+            return string.IsNullOrEmpty(name) || name == skin.String ? Readable(skin.String) : name;
         }
         catch (Exception)
         {
-            return skin.String;
+            return Readable(skin.String);
         }
     }
 }
