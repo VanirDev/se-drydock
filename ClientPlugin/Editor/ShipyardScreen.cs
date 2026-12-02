@@ -273,7 +273,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         // Ctrl + wheel steps through the variants of the block in hand wherever the cursor is, including over
         // the variant pane, which can be clicked and so counts as UI
-        var wheel = input.DeltaMouseScrollWheelValue();
+        var wheel = Ui.WheelNotches;
         if (wheel != 0 && input.IsAnyCtrlKeyPressed() && Builder?.IsActivated == true)
         {
             CycleVariant(wheel > 0 ? -1 : 1);
@@ -292,7 +292,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         // The plain wheel zooms (the game would step through block variants with it)
         if (wheel != 0)
-            camera.Zoom(wheel / 120f, Config.Current.ZoomStep);
+            camera.Zoom(wheel, Config.Current.ZoomStep);
     }
 
     private void BeginDrag(IMyInput input, DragMode mode)
@@ -632,7 +632,13 @@ public sealed class ShipyardScreen : MyModScreen
         if (builder.IsActivated)
             builder.Deactivate();
 
+        // With nothing in hand the builder activates the block in its current size mode (a small block turns into
+        // its large counterpart), so switch the size mode first, and make sure the exact variant picked is in hand
+        builder.CubeBuilderState?.SetCubeSize(definition.CubeSize);
         builder.Activate(definition.Id);
+        if (builder.IsActivated && builder.CurrentBlockDefinition != definition)
+            UpdateCubeBlockStageDefinition(builder, definition);
+
         MyBlockBuilderBase.PlacementProvider = placement;
     }
 

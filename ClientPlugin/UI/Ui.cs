@@ -25,6 +25,7 @@ public sealed class Ui
     private bool overUiThisFrame;
     private string tooltip;
     private string focusedId;
+    private readonly System.Collections.Generic.Dictionary<string, TextFieldState> textFields = new System.Collections.Generic.Dictionary<string, TextFieldState>();
     private RectangleF? clip;
 
     // Drag and drop: a widget offers a payload on mouse down, it becomes a drag once the mouse moves
@@ -89,6 +90,19 @@ public sealed class Ui
     }
 
     public float Px(float pixelsAt1080) => pixelsAt1080 * Scale;
+
+    /// <summary>
+    /// Mouse wheel movement this frame in notches. When the game window regains focus the wheel reports
+    /// everything since its last reset in one frame (tens of notches), such jumps are ignored.
+    /// </summary>
+    public static float WheelNotches
+    {
+        get
+        {
+            var delta = MyInput.Static.DeltaMouseScrollWheelValue();
+            return Math.Abs(delta) > 120 * 5 ? 0 : delta / 120f;
+        }
+    }
 
     public bool IsHovered(RectangleF rect) => HasMouse && rect.Contains(Mouse) && (!clip.HasValue || clip.Value.Contains(Mouse));
 
@@ -193,9 +207,9 @@ public sealed class Ui
         // Ctrl + wheel belongs to the editor (block variants)
         if (IsHovered(viewport) && !MyInput.Static.IsAnyCtrlKeyPressed())
         {
-            var wheel = MyInput.Static.DeltaMouseScrollWheelValue();
+            var wheel = WheelNotches;
             if (wheel != 0)
-                offset -= wheel / 120f * step;
+                offset -= wheel * step;
         }
 
         offset = MathHelper.Clamp(offset, 0, max);
@@ -330,68 +344,123 @@ public sealed class Ui
     }
 
     /// <summary>
-    /// Single line text input. Click to focus, click elsewhere or Esc to leave.
-    /// Returns true if the text changed this frame.
+    /// Single line text input with the game's textbox editing: caret, selection (Shift, mouse drag, double click,
+    /// Ctrl + A), key repeat, word jumps and deletes with Ctrl, clipboard, and an X button to clear it.
+    /// Click to focus, click elsewhere or Esc to leave. Returns true if the text changed this frame.
     /// </summary>
     public bool TextBox(string id, RectangleF rect, StringBuilder text, string placeholder)
     {
-        var hovered = Interact(rect, null);
+        if (!textFields.TryGetValue(id, out var state))
+            textFields[id] = state = new TextFieldState();
+
         var input = MyInput.Static;
+        var hovered = Interact(rect, null);
+        var clearRect = new RectangleF(rect.Right - rect.Height, rect.Y, rect.Height, rect.Height);
+        var showClear = text.Length > 0;
+        var textX = rect.X + Px(8);
+        var textWidth = rect.Width - Px(16) - (showClear ? clearRect.Width : 0);
+        var changed = false;
+        state.Clamp(text);
 
         if (input.IsNewLeftMousePressed())
         {
-            if (hovered)
+            if (showClear && IsHovered(clearRect))
+            {
+                text.Clear();
+                state.Caret = state.Anchor = 0;
                 focusedId = id;
+                changed = true;
+            }
+            else if (hovered)
+            {
+                var wasFocused = focusedId == id;
+                focusedId = id;
+                var now = MySandboxGame.TotalGamePlayTimeInMilliseconds;
+                if (wasFocused && now - state.LastClickTime < 400)
+                {
+                    state.SelectAll(text);
+                }
+                else
+                {
+                    state.Caret = IndexAt(text, Mouse.X - textX);
+                    if (!input.IsAnyShiftKeyPressed())
+                        state.Anchor = state.Caret;
+                    state.Dragging = true;
+                }
+
+                state.LastClickTime = now;
+            }
             else if (focusedId == id)
+            {
                 focusedId = null;
+            }
+        }
+
+        if (state.Dragging)
+        {
+            if (input.IsLeftMousePressed() && HasMouse)
+                state.Caret = IndexAt(text, Mouse.X - textX);
+            else
+                state.Dragging = false;
         }
 
         var focused = focusedId == id;
-        var changed = false;
-
         if (focused)
-        {
-            var typed = input.TextInput;
-            for (var i = 0; i < typed.Count; i++)
-            {
-                var c = typed[i];
-                if (char.IsControl(c))
-                    continue;
-
-                text.Append(c);
-                changed = true;
-            }
-
-            if (input.IsNewKeyPressed(MyKeys.Back) && text.Length > 0)
-            {
-                text.Length--;
-                changed = true;
-            }
-        }
+            changed |= state.HandleKeys(input, text);
 
         Fill(rect, focused ? Theme.ButtonPressed : Theme.Button);
         Outline(rect, focused ? Theme.Accent : hovered ? Theme.Border : Theme.Button);
 
-        var textPosition = new Vector2(rect.X + Px(8), rect.Center.Y);
         if (text.Length == 0 && !focused)
         {
-            Label(textPosition, placeholder, Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+            Label(new Vector2(textX, rect.Center.Y), placeholder, Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         }
         else
         {
             var value = text.ToString();
-            Label(textPosition, value, Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, rect.Width - Px(16));
+            var caretHeight = LineHeight * 0.8f;
+            if (focused && state.HasSelection)
+            {
+                var from = textX + MeasureText(value.Substring(0, state.SelectionStart)).X;
+                var to = Math.Min(textX + MeasureText(value.Substring(0, state.SelectionEnd)).X, textX + textWidth);
+                Fill(new RectangleF(from, rect.Center.Y - caretHeight / 2, Math.Max(0, to - from), caretHeight), Theme.ButtonActive);
+            }
+
+            Label(new Vector2(textX, rect.Center.Y), value, Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, textWidth);
 
             var caretVisible = MySandboxGame.TotalGamePlayTimeInMilliseconds / 500 % 2 == 0;
-            if (focused && caretVisible)
+            if (focused && caretVisible && !state.HasSelection)
             {
-                var caretX = Math.Min(textPosition.X + MeasureText(value).X + Px(1), rect.Right - Px(6));
-                var caretHeight = LineHeight * 0.8f;
+                var caretX = Math.Min(textX + MeasureText(value.Substring(0, state.Caret)).X + Px(1), textX + textWidth);
                 Fill(new RectangleF(caretX, rect.Center.Y - caretHeight / 2, Px(1.5f), caretHeight), Theme.TextBright);
             }
         }
 
+        if (showClear)
+        {
+            var clearHovered = IsHovered(clearRect);
+            if (clearHovered)
+                tooltip = "Clear";
+            Label(clearRect.Center, "x", clearHovered ? Theme.TextBright : Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
+        }
+
         return changed;
+    }
+
+    /// <summary>Caret index closest to a horizontal offset into the text.</summary>
+    private int IndexAt(StringBuilder text, float offset)
+    {
+        var value = text.ToString();
+        var previous = 0f;
+        for (var i = 1; i <= value.Length; i++)
+        {
+            var width = MeasureText(value.Substring(0, i)).X;
+            if (offset < (previous + width) / 2)
+                return i - 1;
+            previous = width;
+        }
+
+        return value.Length;
     }
 
     #endregion
