@@ -271,6 +271,16 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
+        // Ctrl + wheel steps through the variants of the block in hand wherever the cursor is, including over
+        // the variant pane, which can be clicked and so counts as UI
+        var wheel = input.DeltaMouseScrollWheelValue();
+        if (wheel != 0 && input.IsAnyCtrlKeyPressed() && Builder?.IsActivated == true)
+        {
+            CycleVariant(wheel > 0 ? -1 : 1);
+            variantPaneUntil = Now + VariantPaneMilliseconds;
+            return;
+        }
+
         if (ui.MouseOverUi)
             return;
 
@@ -280,18 +290,8 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
-        // The wheel zooms. With Ctrl held and a block in hand it steps through the block's variants instead,
-        // which the game does with the plain wheel.
-        var wheel = input.DeltaMouseScrollWheelValue();
-        if (wheel == 0)
-            return;
-
-        if (input.IsAnyCtrlKeyPressed() && Builder?.IsActivated == true)
-        {
-            CycleVariant(wheel > 0 ? -1 : 1);
-            variantPaneUntil = Now + VariantPaneMilliseconds;
-        }
-        else
+        // The plain wheel zooms (the game would step through block variants with it)
+        if (wheel != 0)
             camera.Zoom(wheel / 120f, Config.Current.ZoomStep);
     }
 
@@ -454,9 +454,10 @@ public sealed class ShipyardScreen : MyModScreen
     private static int Now => Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
 
     /// <summary>
-    /// While Ctrl + wheel steps through variants: the whole variant group above the active toolbar slot, with the
-    /// block in hand highlighted. Shown from the first wheel step until a few seconds after the last one, and hidden
-    /// as soon as Ctrl is released.
+    /// While Ctrl + wheel steps through variants: the whole variant group as a grid of icons above the active toolbar
+    /// slot, with the block in hand highlighted. A variant can be clicked to take it. Shown from the first wheel step
+    /// until a few seconds after the last one (kept open while the cursor is over it), and hidden as soon as Ctrl is
+    /// released.
     /// </summary>
     private void DrawVariantPane(MyCubeBlockDefinition current)
     {
@@ -471,51 +472,49 @@ public sealed class ShipyardScreen : MyModScreen
         if (variants.Count < 2 || index < 0)
             return;
 
-        const int maxRows = 12;
-        var rows = Math.Min(variants.Count, maxRows);
-        var first = MathHelper.Clamp(index - rows / 2, 0, variants.Count - rows);
+        // Grows sideways up to 5 tiles, then adds rows. Very large groups show a window of rows around the block in hand.
+        const int maxColumns = 5;
+        const int maxRows = 8;
+        var columns = Math.Min(variants.Count, maxColumns);
+        var totalRows = (variants.Count + columns - 1) / columns;
+        var rows = Math.Min(totalRows, maxRows);
+        var firstRow = MathHelper.Clamp(index / columns - rows / 2, 0, totalRows - rows);
 
         var padding = ui.Px(6);
-        var rowHeight = ui.Px(40);
-        var icon = ui.Px(36);
-        var textWidth = ui.MeasureText("Variants").X;
-        for (var i = first; i < first + rows; i++)
-            textWidth = Math.Max(textWidth, ui.MeasureText(variants[i].DisplayNameText ?? "").X);
-
-        var headerHeight = ui.LineHeight + padding;
-        var width = padding * 3 + icon + textWidth;
-        var height = padding * 2 + headerHeight + rows * rowHeight;
+        var gap = ui.Px(4);
+        var tile = ui.Px(56);
+        var width = 2 * padding + columns * tile + (columns - 1) * gap;
+        var height = 2 * padding + rows * tile + (rows - 1) * gap;
         var centerX = toolbar.ActiveSlotRect?.Center.X ?? toolbar.Area.Center.X;
         var x = MathHelper.Clamp(centerX - width / 2, ui.Screen.X + padding, ui.Screen.Right - width - padding);
         var pane = new RectangleF(x, toolbar.Area.Y - ui.Px(48) - height, width, height);
 
-        // Display only: it must not take the mouse, Ctrl + wheel has to keep working with the cursor over it
-        ui.Fill(pane, Theme.Panel);
+        ui.Panel(pane);
         ui.Outline(pane, Theme.Border);
-        ui.Label(new Vector2(pane.X + padding, pane.Y + padding), $"Variants {index + 1}/{variants.Count}", Theme.TextDim);
+        if (ui.IsHovered(pane))
+            variantPaneUntil = Math.Max(variantPaneUntil, Now + VariantPaneMilliseconds);
 
-        var y = pane.Y + padding + headerHeight;
-        for (var i = first; i < first + rows; i++)
+        for (var row = 0; row < rows; row++)
         {
-            var row = new RectangleF(pane.X + padding / 2, y, pane.Width - padding, rowHeight);
-            if (i == index)
-                ui.Fill(row, Theme.ButtonActive);
+            for (var column = 0; column < columns; column++)
+            {
+                var i = (firstRow + row) * columns + column;
+                if (i >= variants.Count)
+                    break;
 
-            var iconRect = new RectangleF(row.X + padding / 2, row.Center.Y - icon / 2, icon, icon);
-            var iconId = MyStringId.GetOrCompute(variants[i].Id.ToString());
-            if (Ui.IsSpriteAvailable(iconId))
-                ui.Sprite(iconRect, iconId, Color.White);
-
-            ui.Label(new Vector2(iconRect.Right + padding, row.Center.Y), variants[i].DisplayNameText,
-                i == index ? Theme.TextBright : Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-            y += rowHeight;
+                var variant = variants[i];
+                var rect = new RectangleF(pane.X + padding + column * (tile + gap), pane.Y + padding + row * (tile + gap), tile, tile);
+                var icon = MyStringId.GetOrCompute(variant.Id.ToString());
+                if (ui.IconButton(rect, icon, i == index, variant.DisplayNameText) && i != index)
+                    SetVariant(variant);
+            }
         }
 
-        // More variants above or below the visible window
-        if (first > 0)
-            ui.Label(new Vector2(pane.Right - padding, pane.Y + padding), "...", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
-        if (first + rows < variants.Count)
-            ui.Label(new Vector2(pane.Right - padding, pane.Bottom - padding), "...", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_BOTTOM);
+        // More variants above or below the visible rows
+        if (firstRow > 0)
+            ui.Label(new Vector2(pane.Right - padding, pane.Y), "...", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_BOTTOM);
+        if (firstRow + rows < totalRows)
+            ui.Label(new Vector2(pane.Right - padding, pane.Bottom), "...", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
     }
 
     /// <summary>A toolbar slot's block is "in hand" if it is the block in hand, its other size, or another variant of it.</summary>
@@ -657,9 +656,18 @@ public sealed class ShipyardScreen : MyModScreen
             direction = -direction;
 
         var index = Math.Max(0, variants.IndexOf(current));
-        var next = variants[((index + direction) % variants.Count + variants.Count) % variants.Count];
-        UpdateCubeBlockStageDefinition(builder, next);
-        builder.CubeBuilderState.SetCurrentBlockForBlockVariantGroup(MyDefinitionManager.Static.GetDefinitionGroup(next.BlockPairName));
+        SetVariant(variants[((index + direction) % variants.Count + variants.Count) % variants.Count]);
+    }
+
+    /// <summary>Switches the block in hand to another variant of its group, as the game's mouse wheel does.</summary>
+    private static void SetVariant(MyCubeBlockDefinition variant)
+    {
+        var builder = Builder;
+        if (builder?.CubeBuilderState == null)
+            return;
+
+        UpdateCubeBlockStageDefinition(builder, variant);
+        builder.CubeBuilderState.SetCurrentBlockForBlockVariantGroup(MyDefinitionManager.Static.GetDefinitionGroup(variant.BlockPairName));
     }
 
     /// <summary>The variants of the block in hand that can be used, with the game's own filters for its mouse wheel.</summary>

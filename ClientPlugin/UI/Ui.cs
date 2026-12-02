@@ -190,7 +190,8 @@ public sealed class Ui
     {
         var max = Math.Max(0, contentHeight - viewport.Height);
 
-        if (IsHovered(viewport))
+        // Ctrl + wheel belongs to the editor (block variants)
+        if (IsHovered(viewport) && !MyInput.Static.IsAnyCtrlKeyPressed())
         {
             var wheel = MyInput.Static.DeltaMouseScrollWheelValue();
             if (wheel != 0)

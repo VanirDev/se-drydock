@@ -209,12 +209,6 @@ public sealed class ToolbarStrip
         control.Update();
         control.Draw(1f, 1f);
 
-        // The toolbar style draws no visible selection or hover state, so mark them on top
-        if (hovered >= 0 && hovered != active)
-            ui.Outline(slotRects[hovered], Theme.Border, 2);
-        if (active.HasValue)
-            ui.Outline(slotRects[active.Value], Theme.Accent, 2);
-
         HandleMouse(ui, toolbar, hovered, pageRects);
     }
 
