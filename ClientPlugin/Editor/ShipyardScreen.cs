@@ -824,12 +824,37 @@ public sealed class ShipyardScreen : MyModScreen
         // With nothing in hand the builder activates the block in its current size mode (a small block turns into
         // its large counterpart), so switch the size mode first, and make sure the exact variant picked is in hand
         builder.CubeBuilderState?.SetCubeSize(definition.CubeSize);
-        builder.Activate(definition.Id);
+        builder.Activate(BaseOfVariants(definition).Id);
         if (builder.IsActivated && builder.CurrentBlockDefinition != definition)
             UpdateCubeBlockStageDefinition(builder, definition);
 
         MyBlockBuilderBase.PlacementProvider = placement;
     }
+
+    /// <summary>
+    /// The block whose variant list contains this variant, in the same size. The builder only fills its variant list
+    /// (what Ctrl + wheel steps through) when that block is activated, then the variant is switched to.
+    /// </summary>
+    // BlockStages is what the builder itself still fills its variant list from
+#pragma warning disable CS0618
+    private static MyCubeBlockDefinition BaseOfVariants(MyCubeBlockDefinition variant)
+    {
+        if (variant.BlockStages != null && variant.BlockStages.Length > 0)
+            return variant;
+
+        var blocks = variant.BlockVariantsGroup?.Blocks;
+        if (blocks == null)
+            return variant;
+
+        foreach (var candidate in blocks)
+        {
+            if (candidate.CubeSize == variant.CubeSize && candidate.BlockStages != null && Array.IndexOf(candidate.BlockStages, variant.Id) >= 0)
+                return candidate;
+        }
+
+        return variant;
+    }
+#pragma warning restore CS0618
 
     private static readonly Action<MyCubeBuilder, MyCubeBlockDefinition> UpdateCubeBlockStageDefinition =
         HarmonyLib.AccessTools.MethodDelegate<Action<MyCubeBuilder, MyCubeBlockDefinition>>(
