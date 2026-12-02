@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using ClientPlugin.UI;
 using Sandbox.Definitions;
 using Sandbox.Engine.Physics;
+using Sandbox.Engine.Utils;
 using Sandbox.Game.Entities;
 using Sandbox.Game.World;
 using Sandbox.ModAPI;
@@ -66,6 +67,12 @@ public sealed class ShipyardScreen : MyModScreen
         previousSpectatorView = MySpectator.Static.GetViewMatrix();
         ShipyardController.CameraBeforeEditor = (previousCameraMode, previousSpectatorView);
 
+        // Third person movement leaves a pending "save camera settings" request that is only processed while
+        // the camera is not first person. The editor's camera would process it and store third person for the
+        // character, so the next load would start in third person. In first person nothing should be stored.
+        if (previousCameraMode == MyCameraControllerEnum.Entity)
+            ThirdPersonSaveSettingsPending(MyThirdPersonSpectator.Static) = false;
+
         var gameCamera = MySector.MainCamera;
         var cameraPosition = gameCamera?.Position ?? Vector3D.Zero;
 
@@ -123,6 +130,9 @@ public sealed class ShipyardScreen : MyModScreen
         if (previousCameraMode == MyCameraControllerEnum.Entity && controlled != null)
         {
             session.SetCameraController(MyCameraControllerEnum.Entity, controlled);
+
+            // The per-entity camera setting the game saves with the world, in case anything stored third person meanwhile
+            session.SaveControlledEntityCameraSettings(isFirstPerson: true);
         }
         else if (previousCameraMode == MyCameraControllerEnum.ThirdPersonSpectator && controlled != null)
         {
@@ -539,6 +549,9 @@ public sealed class ShipyardScreen : MyModScreen
     }
 
     #endregion
+
+    private static readonly HarmonyLib.AccessTools.FieldRef<MyThirdPersonSpectator, bool> ThirdPersonSaveSettingsPending =
+        HarmonyLib.AccessTools.FieldRefAccess<MyThirdPersonSpectator, bool>("m_saveSettings");
 
     private static float VerticalFov => MySector.MainCamera?.FieldOfView ?? MathHelper.ToRadians(70);
 

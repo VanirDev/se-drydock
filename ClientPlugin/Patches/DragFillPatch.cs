@@ -37,6 +37,12 @@ public static class DragFillPatch
     /// <summary>Grid axis (0 = X, 1 = Y, 2 = Z) normal to the face the current drag started on, -1 if unknown.</summary>
     private static int faceAxis = -1;
 
+    /// <summary>
+    /// The last valid end of the current drag, held while there is no new one: past a plane's horizon line
+    /// the cursor ray never meets the layer, and a drag can run into the builder's size limits.
+    /// </summary>
+    private static Vector3I? lastEnd;
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(MyCubeBuilder), nameof(MyCubeBuilder.StartBuilding), new Type[0])]
     // ReSharper disable once UnusedMember.Local
@@ -48,6 +54,7 @@ public static class DragFillPatch
         // The new block goes into the empty cell in front of the clicked face, m_addDir points out of that face
         var space = Gizmo(__instance).SpaceDefault;
         faceAxis = space.m_startBuild.HasValue ? DominantAxis(space.m_addDir) : -1;
+        lastEnd = null;
     }
 
     [HarmonyPostfix]
@@ -59,6 +66,7 @@ public static class DragFillPatch
             return;
 
         faceAxis = -1;
+        lastEnd = null;
         var grid = GetCurrentGrid(__instance);
         var hit = __instance.HitInfo;
         if (grid == null || !hit.HasValue)
@@ -90,12 +98,17 @@ public static class DragFillPatch
         var origin = Vector3D.Transform(MyBlockBuilderBase.IntersectionStart, toLocal) / grid.GridSize;
         var direction = Vector3D.Normalize(Vector3D.TransformNormal(MyBlockBuilderBase.IntersectionDirection, toLocal));
 
+        // Hold the last valid end rather than letting the game's own end cell show through
         var end = planeBuild
             ? PlaneEnd(start.Value, origin, direction)
             : LineEnd(start.Value, origin, direction);
 
         if (end.HasValue && WithinLimits(start.Value, end.Value, planeBuild))
-            space.m_continueBuild = end;
+            lastEnd = end;
+        else
+            end = lastEnd ?? start.Value;
+
+        space.m_continueBuild = end;
     }
 
     /// <summary>Where the cursor ray meets the layer of cells the drag started in.</summary>
