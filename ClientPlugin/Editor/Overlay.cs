@@ -1,4 +1,6 @@
+using System;
 using Sandbox.Game.Entities.Cube;
+using Sandbox.Game.World;
 using VRage.Game;
 using VRage.Utils;
 using VRageMath;
@@ -31,7 +33,14 @@ public static class Overlay
         MatrixD blockWorld = orientation;
         blockWorld = blockWorld * Matrix.CreateTranslation(block.Position) * Matrix.CreateScale(grid.GridSize) * gridWorld;
 
+        // The welder's widths, but never thinner than about two pixels, as the editor camera is often far away
         var lineWidth = grid.GridSizeEnum == MyCubeSize.Large ? 0.06f : 0.03f;
+        var camera = MySector.MainCamera;
+        if (camera != null)
+        {
+            var distance = (float)Vector3D.Distance(camera.Position, blockWorld.Translation);
+            lineWidth = Math.Max(lineWidth, distance * 0.0025f);
+        }
         var half = new Vector3(0.5f);
         var margin = new Vector3(0.05f);
         var box = new BoundingBoxD(-definition.Center - half - margin, definition.Size - definition.Center - half + margin);

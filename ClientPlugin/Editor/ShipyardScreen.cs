@@ -4,13 +4,9 @@ using ClientPlugin.UI;
 using Sandbox.Definitions;
 using Sandbox.Engine.Physics;
 using Sandbox.Game.Entities;
-using Sandbox.Game.Entities.Cube;
-using Sandbox.Game.GUI;
-using Sandbox.Game.Multiplayer;
 using Sandbox.Game.World;
 using Sandbox.ModAPI;
 using VRage;
-using VRage.Audio;
 using VRage.Game;
 using VRage.Game.Entity;
 using VRage.Game.Utils;
@@ -189,9 +185,6 @@ public sealed class ShipyardScreen : MyModScreen
         if (!ui.KeyboardCaptured)
             HandleViewKeys(input);
 
-        if (IsMouseOverWorld && input.IsNewRightMousePressed() && Builder?.IsActivated == true)
-            RemoveHoveredBlock();
-
         if (CanForwardToBuilder(input))
             Builder?.HandleGameInput();
 
@@ -210,9 +203,6 @@ public sealed class ShipyardScreen : MyModScreen
                && !ui.KeyboardCaptured
                && !input.IsMiddleMousePressed()
                && !input.IsNewKeyPressed(MyKeys.Escape)
-               // The editor removes blocks itself, see RemoveHoveredBlock
-               && !input.IsRightMousePressed()
-               && !input.IsNewRightMouseReleased()
                // The wheel zooms the camera, the builder would also cycle block variants with it
                && input.DeltaMouseScrollWheelValue() == 0;
     }
@@ -451,28 +441,6 @@ public sealed class ShipyardScreen : MyModScreen
 
         builder.Activate(definition.Id);
         MyBlockBuilderBase.PlacementProvider = placement;
-    }
-
-    /// <summary>
-    /// Right click removal of the block under the cursor (the one with the hover highlight in select mode),
-    /// done here rather than by the builder so it always hits exactly the block the cursor is on.
-    /// </summary>
-    private void RemoveHoveredBlock()
-    {
-        var block = picker.Block;
-        var grid = picker.Grid;
-        if (block == null || grid == null || grid.MarkedForClose)
-            return;
-
-        if (block.FatBlock is MyCockpit { Pilot: not null })
-        {
-            MyAPIGateway.Utilities.ShowNotification("Can't remove a seat with someone in it", 2000, MyFontEnum.Red);
-            return;
-        }
-
-        grid.RazeBlocks(new List<Vector3I> { block.Min }, 0L, Sync.MyId);
-        MyGuiAudio.PlaySound(MyGuiSounds.HudDeleteBlock);
-        picker.Clear();
     }
 
     private void OnPaletteSizeChanged(MyCubeSize size)
