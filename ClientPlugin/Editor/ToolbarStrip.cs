@@ -10,6 +10,7 @@ using Sandbox.Game.Screens.Helpers;
 using Sandbox.Graphics.GUI;
 using Sandbox.ModAPI;
 using VRage.Audio;
+using VRage.Game;
 using VRage.Game.ObjectBuilders.Definitions;
 using VRage.Input;
 using VRage.Utils;
@@ -217,7 +218,8 @@ public sealed class ToolbarStrip
         // Dropping a block from the palette puts it into the slot
         for (var i = 0; i < toolbar.SlotCount && i < slotRects.Count; i++)
         {
-            if (ui.TakeDrop(slotRects[i]) is MyCubeBlockDefinition dropped)
+            // Blocks, and like in the G menu, tools, consumables and emotes too
+            if (ui.TakeDrop(slotRects[i]) is MyDefinitionBase dropped)
             {
                 var builder = MyToolbarItemFactory.ObjectBuilderFromDefinition(dropped);
                 var newItem = builder != null ? MyToolbarItemFactory.CreateToolbarItem(builder) : null;

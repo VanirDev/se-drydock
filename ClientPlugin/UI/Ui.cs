@@ -30,7 +30,7 @@ public sealed class Ui
 
     // Drag and drop: a widget offers a payload on mouse down, it becomes a drag once the mouse moves
     private object dragPayload;
-    private MyStringId dragIcon;
+    private string[] dragIcons;
     private Vector2 dragStart;
     private bool dragging;
     private object droppedPayload;
@@ -76,7 +76,7 @@ public sealed class Ui
             // Everything under a dragged item is out of reach of the world
             overUiThisFrame = true;
             var size = Px(48);
-            Sprite(new RectangleF(Mouse.X - size / 2, Mouse.Y - size / 2, size, size), dragIcon, Color.White * 0.8f);
+            TextureLayers(new RectangleF(Mouse.X - size / 2, Mouse.Y - size / 2, size, size), dragIcons, Color.White * 0.8f);
         }
         else if (tooltip != null && HasMouse)
         {
@@ -238,13 +238,13 @@ public sealed class Ui
     /// Offers a payload for dragging, call it on the frame the item is pressed. Releasing without moving
     /// counts as a click, see <see cref="WasClicked"/>, otherwise it can be dropped, see <see cref="TakeDrop"/>.
     /// </summary>
-    public void OfferDrag(object payload, MyStringId icon)
+    public void OfferDrag(object payload, string[] icons)
     {
         if (dragPayload != null)
             return;
 
         dragPayload = payload;
-        dragIcon = icon;
+        dragIcons = icons;
         dragStart = Mouse;
         dragging = false;
     }
@@ -311,6 +311,55 @@ public sealed class Ui
 
         Label(new Vector2(rect.X + Px(8), rect.Center.Y), label, selected || hovered ? Theme.TextBright : Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, rect.Width - Px(12));
+
+        return hovered && MyInput.Static.IsNewLeftMousePressed();
+    }
+
+    /// <summary>Draws game textures by path, in order, like the game draws a grid item's icon layers.</summary>
+    public void TextureLayers(RectangleF rect, string[] textures, Color color)
+    {
+        if (textures == null)
+            return;
+
+        var destination = ToRectangle(rect);
+        foreach (var texture in textures)
+        {
+            if (!string.IsNullOrEmpty(texture))
+                MyGuiManager.DrawSpriteBatch(texture, destination, color, ignoreBounds: false, waitTillLoaded: false);
+        }
+    }
+
+    /// <summary>
+    /// A tile like the G menu's: icon layers, the variant marker at the top right and a DLC icon at the bottom right
+    /// (placed as MyGuiControlGrid places them). Disabled tiles are dimmed but still report presses.
+    /// Returns true on the frame the tile is pressed.
+    /// </summary>
+    public bool TextureTile(RectangleF rect, string[] icons, string subIcon, string cornerIcon, bool enabled, bool selected, string hint)
+    {
+        var hovered = Interact(rect, hint);
+        Fill(rect, ButtonColor(hovered, false));
+
+        var tint = enabled ? Color.White : Color.White * 0.35f;
+        TextureLayers(rect, icons, tint);
+
+        var size = rect.Width / 3;
+        if (!string.IsNullOrEmpty(subIcon))
+        {
+            var right = rect.X + rect.Width * 8 / 9;
+            var bottom = rect.Y + rect.Height * 4 / 9;
+            TextureLayers(new RectangleF(right - size, bottom - size, size, size), new[] { subIcon }, tint);
+        }
+
+        if (!string.IsNullOrEmpty(cornerIcon))
+        {
+            var cornerSize = rect.Width / 3.5f;
+            TextureLayers(new RectangleF(rect.Right - cornerSize, rect.Bottom - cornerSize, cornerSize, cornerSize), new[] { cornerIcon }, tint);
+        }
+
+        if (selected)
+            Outline(rect, Theme.Accent, 2);
+        else if (hovered || (dragging && HasMouse && rect.Contains(Mouse)))
+            Outline(rect, Theme.Border);
 
         return hovered && MyInput.Static.IsNewLeftMousePressed();
     }

@@ -395,7 +395,7 @@ public sealed class ShipyardScreen : MyModScreen
     private float StatusBarHeight => ui.Px(28);
 
     private RectangleF PaletteArea =>
-        new RectangleF(ui.Screen.X, ui.Screen.Y + ToolbarHeight, ui.Px(340), ui.Screen.Height - ToolbarHeight - StatusBarHeight);
+        new RectangleF(ui.Screen.X, ui.Screen.Y + ToolbarHeight, ui.Px(500), ui.Screen.Height - ToolbarHeight - StatusBarHeight);
 
     private void DrawToolbar(bool placing)
     {
