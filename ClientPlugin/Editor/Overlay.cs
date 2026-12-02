@@ -24,8 +24,11 @@ public static class Overlay
     private static readonly MyStringId SelectionMaterial = MyStringId.GetOrCompute("GizmoDrawLineWhite");
     private static readonly Color SelectionColor = new Color(80, 190, 255) * 0.9f;
 
-    /// <summary>Selections bigger than this only outline this many blocks, to keep the frame rate up.</summary>
-    private const int MaxSelectionOutlines = 2000;
+    /// <summary>
+    /// Selections bigger than this get one box around the selected blocks of each grid instead of an outline per
+    /// block, which costs about 10 microseconds each per frame.
+    /// </summary>
+    private const int MaxSelectionOutlines = 1000;
 
     /// <summary>
     /// Wireframe around the block exactly like the one shown when aiming a hand welder at it.
@@ -33,20 +36,50 @@ public static class Overlay
     public static void DrawHoverHighlight(MySlimBlock block) => DrawBlockOutline(block, HoverColor, HoverMaterial, null);
 
     /// <summary>The same wireframe in the selection colour around every selected block.</summary>
-    public static void DrawSelection(IEnumerable<MySlimBlock> blocks)
+    public static void DrawSelection(IReadOnlyCollection<MySlimBlock> blocks)
     {
-        var drawn = 0;
+        if (blocks.Count > MaxSelectionOutlines)
+        {
+            DrawSelectionBounds(blocks);
+            return;
+        }
+
         GridFrame frame = null;
         foreach (var block in blocks)
         {
-            if (drawn++ >= MaxSelectionOutlines)
-                return;
-
             // The grid's matrices are worked out once per grid, not per block
             if (frame == null || frame.Grid != block.CubeGrid)
                 frame = new GridFrame(block.CubeGrid);
 
             DrawBlockOutline(block, SelectionColor, SelectionMaterial, frame);
+        }
+    }
+
+    /// <summary>One box per grid around its selected blocks, in grid space.</summary>
+    private static void DrawSelectionBounds(IEnumerable<MySlimBlock> blocks)
+    {
+        var bounds = new Dictionary<Sandbox.Game.Entities.MyCubeGrid, BoundingBoxI>();
+        foreach (var block in blocks)
+        {
+            var box = new BoundingBoxI(block.Min, block.Max);
+            bounds[block.CubeGrid] = bounds.TryGetValue(block.CubeGrid, out var existing) ? existing.Include(ref box) : box;
+        }
+
+        foreach (var pair in bounds)
+        {
+            var grid = pair.Key;
+            var frame = new GridFrame(grid);
+            var world = MatrixD.CreateScale(grid.GridSize) * frame.World;
+            var half = new Vector3D(0.5);
+            var box = new BoundingBoxD((Vector3D)pair.Value.Min - half, (Vector3D)pair.Value.Max + half);
+            var color = SelectionColor;
+            var lineWidth = grid.GridSizeEnum == MyCubeSize.Large ? 0.1f : 0.05f;
+            var camera = MySector.MainCamera;
+            if (camera != null)
+                lineWidth = Math.Max(lineWidth, (float)Vector3D.Distance(camera.Position, world.Translation) * 0.003f);
+
+            MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1, lineWidth, null,
+                SelectionMaterial);
         }
     }
 

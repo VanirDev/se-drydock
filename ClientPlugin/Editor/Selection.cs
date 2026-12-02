@@ -17,7 +17,7 @@ public sealed class Selection
 
     public bool IsEmpty => blocks.Count == 0;
 
-    public IEnumerable<MySlimBlock> Blocks => blocks;
+    public IReadOnlyCollection<MySlimBlock> Blocks => blocks;
 
     /// <summary>Changes whenever the set of selected blocks may have changed.</summary>
     public int Version { get; private set; }

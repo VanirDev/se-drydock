@@ -188,6 +188,7 @@ public sealed class ShipyardScreen : MyModScreen
             target = null;
 
         selection.Prune();
+        CopyPaste.Update();
 
         // Taking a block from the toolbar ends pasting, like in the game
         if (CopyPaste.IsPasting && Builder?.IsActivated == true)

@@ -37,6 +37,17 @@ public static class CopyPaste
     private static readonly Func<MyClipboardComponent, MyStringId, bool> HandleMouseScrollInput =
         AccessTools.MethodDelegate<Func<MyClipboardComponent, MyStringId, bool>>(AccessTools.Method(typeof(MyClipboardComponent), "HandleMouseScrollInput"));
 
+    private static readonly AccessTools.FieldRef<MyGridClipboard, VRage.ModAPI.IMyEntity> HitEntity =
+        AccessTools.FieldRefAccess<MyGridClipboard, VRage.ModAPI.IMyEntity>("m_hitEntity");
+
+    private static readonly AccessTools.FieldRef<MyGridClipboard, List<MyCubeGrid>> TouchingGrids =
+        AccessTools.FieldRefAccess<MyGridClipboard, List<MyCubeGrid>>("m_touchingGrids");
+
+    // Grids a paste merged into, checked for loose pieces once the pasted blocks are in
+    private const int DisconnectCheckDelayFrames = 10;
+    private static readonly List<MyCubeGrid> PastedInto = new List<MyCubeGrid>();
+    private static int disconnectCheckIn;
+
     private static MyClipboardComponent Component => MyClipboardComponent.Static;
 
     /// <summary>The paste preview is showing.</summary>
@@ -58,9 +69,11 @@ public static class CopyPaste
         if (anchor == null || !selection.Contains(anchor))
             anchor = Central(selection.Blocks.ToList());
 
-        // The anchor's grid goes first, the clipboard places the others relative to it
-        var grids = byGrid.Keys.OrderByDescending(grid => grid == anchor.CubeGrid).ToList();
-        var builders = grids.Select(grid => BuildPart(grid, byGrid[grid])).ToArray();
+        // Each connected piece is its own grid, so a paste into empty space doesn't make a grid of loose pieces.
+        // The anchor's piece goes first, the clipboard places the others relative to it.
+        var pieces = byGrid.SelectMany(pair => Pieces(pair.Value)).ToList();
+        pieces = pieces.OrderByDescending(piece => piece.Contains(anchor)).ToList();
+        var builders = pieces.Select(piece => BuildPart(piece[0].CubeGrid, piece)).ToArray();
 
         var anchorGrid = anchor.CubeGrid;
         var anchorWorld = anchorGrid.GridIntegerToWorld(anchor.Position);
@@ -114,9 +127,69 @@ public static class CopyPaste
         HandleRotationInput(component, context);
 
         if (mouseOverWorld && input.IsNewLeftMousePressed())
-            return HandleLeftMouseButton(component, context);
+        {
+            // The grids the paste may merge into: the one the preview snapped to, and those it touches
+            var clipboard = component.Clipboard;
+            var targets = new List<MyCubeGrid>();
+            if (HitEntity(clipboard) is MyCubeGrid hit)
+                targets.Add(hit);
+            targets.AddRange(TouchingGrids(clipboard) ?? new List<MyCubeGrid>());
+
+            if (!HandleLeftMouseButton(component, context))
+                return false;
+
+            PastedInto.AddRange(targets.Distinct());
+            disconnectCheckIn = DisconnectCheckDelayFrames;
+        }
 
         return true;
+    }
+
+    /// <summary>
+    /// Call once per frame. A few frames after a paste merged blocks into a grid, has the game check that grid for
+    /// pieces that are not connected to the rest, which it splits off into their own grids, as after removing blocks.
+    /// </summary>
+    public static void Update()
+    {
+        if (PastedInto.Count == 0 || --disconnectCheckIn > 0)
+            return;
+
+        foreach (var grid in PastedInto)
+        {
+            if (!grid.MarkedForClose && !grid.Closed)
+                grid.DetectDisconnectsAfterFrame();
+        }
+
+        PastedInto.Clear();
+    }
+
+    /// <summary>The blocks split into groups that are connected to each other (the game's block neighbours).</summary>
+    private static List<List<MySlimBlock>> Pieces(List<MySlimBlock> blocks)
+    {
+        var remaining = new HashSet<MySlimBlock>(blocks);
+        var pieces = new List<List<MySlimBlock>>();
+        var stack = new Stack<MySlimBlock>();
+        while (remaining.Count > 0)
+        {
+            var piece = new List<MySlimBlock>();
+            var first = remaining.First();
+            remaining.Remove(first);
+            stack.Push(first);
+            while (stack.Count > 0)
+            {
+                var block = stack.Pop();
+                piece.Add(block);
+                foreach (var neighbour in block.Neighbours)
+                {
+                    if (remaining.Remove(neighbour))
+                        stack.Push(neighbour);
+                }
+            }
+
+            pieces.Add(piece);
+        }
+
+        return pieces;
     }
 
     /// <summary>The grid's object builder with only the selected blocks.</summary>
