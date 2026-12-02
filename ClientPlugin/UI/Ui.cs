@@ -305,21 +305,21 @@ public sealed class Ui
     /// <summary>A list row with a left aligned label, optionally with the game's "new content" marker. Returns true when clicked.</summary>
     public bool ListItem(RectangleF rect, string label, bool selected, bool isNew = false)
     {
-        if (isNew)
-        {
-            // As MyGuiControlListbox draws it: a corner marker at the right of the row
-            var markerHeight = rect.Height / 3f;
-            var markerWidth = rect.Height / 4f;
-            TextureLayers(new RectangleF(rect.Right - markerWidth, rect.Y + rect.Height / 4f, markerWidth, markerHeight),
-                new[] { "Textures\\GUI\\Controls\\GMenu_group_new.dds" }, Color.White);
-        }
-
         var hovered = Interact(rect, null);
         if (selected || hovered)
             Fill(rect, selected ? Theme.ButtonActive : Theme.ButtonHover);
 
         Label(new Vector2(rect.X + Px(8), rect.Center.Y), label, selected || hovered ? Theme.TextBright : Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, rect.Width - Px(12));
+
+        if (isNew)
+        {
+            // As MyGuiControlListbox draws it: a corner marker at the right of the row, over the row's fill
+            var markerHeight = rect.Height / 3f;
+            var markerWidth = rect.Height / 4f;
+            TextureLayers(new RectangleF(rect.Right - markerWidth, rect.Y + rect.Height / 4f, markerWidth, markerHeight),
+                new[] { "Textures\\GUI\\Controls\\GMenu_group_new.dds" }, Color.White);
+        }
 
         return hovered && MyInput.Static.IsNewLeftMousePressed();
     }

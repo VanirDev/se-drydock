@@ -115,6 +115,8 @@ public sealed class ShipyardScreen : MyModScreen
 
         palette = new PalettePanel(BlockCatalog.Load());
         palette.SetSize(target?.GridSizeEnum ?? Builder?.CurrentBlockDefinition?.CubeSize ?? MyCubeSize.Large);
+        if (Builder?.IsActivated != true)
+            Builder?.CubeBuilderState?.SetCubeSize(palette.Size);
         palette.BlockPicked += SelectBlock;
         palette.SizeChanged += OnPaletteSizeChanged;
 
@@ -698,7 +700,11 @@ public sealed class ShipyardScreen : MyModScreen
     {
         var current = Builder?.IsActivated == true ? Builder.CurrentBlockDefinition : null;
         if (current == null)
+        {
+            // Nothing in hand: the next block taken from the toolbar comes in this size
+            Builder?.CubeBuilderState?.SetCubeSize(size);
             return;
+        }
 
         // Keep building with the same block in the other grid size, if there is one
         var counterpart = MyDefinitionManager.Static.TryGetDefinitionGroup(current.BlockPairName)?[size];

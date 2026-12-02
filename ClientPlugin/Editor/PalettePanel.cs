@@ -168,9 +168,12 @@ public sealed class PalettePanel
                 if (ui.TextureTile(rect, entry.Icons, entry.SubIcon, entry.DlcIcon, entry.Enabled, isSelected, hint, isNew))
                     ui.OfferDrag(entry.Definition, entry.Icons);
 
+                // Like the G menu: hovering a tile without variants marks it as seen, a click marks the whole group
+                if (isNew && !entry.NewContent.HasBlockVariants && !ui.IsDragging && ui.IsHovered(rect))
+                    entry.NewContent.MarkAsViewedContent();
+
                 if (ui.WasClicked(entry.Definition))
                 {
-                    // Viewing a tile clears its "new" state, as a click does in the G menu
                     entry.NewContent?.MarkAsViewedContent();
                     if (entry.Block != null && entry.Enabled)
                         BlockPicked?.Invoke(InChosenSize(entry.Block));

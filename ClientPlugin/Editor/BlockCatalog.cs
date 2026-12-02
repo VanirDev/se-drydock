@@ -564,6 +564,7 @@ public sealed class BlockCatalog
             Definition = definition,
             Icons = definition.Icons,
             Enabled = MySession.Static.CreativeMode,
+            NewContent = new MyNewContentNotificatorSingle(definition.Id),
         });
     }
 
