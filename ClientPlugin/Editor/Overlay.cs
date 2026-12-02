@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Sandbox.Game.Entities.Cube;
 using Sandbox.Game.World;
 using VRage.Game;
@@ -19,11 +20,30 @@ public static class Overlay
     // Same look as the welder's target highlight (MyWelder, MyRenderComponentEngineerTool.DrawHighlight)
     private static readonly MyStringId HoverMaterial = MyStringId.GetOrCompute("GizmoDrawLine");
     private static readonly Color HoverColor = Color.Green * 0.75f;
+    private static readonly Color SelectionColor = new Color(80, 190, 255) * 0.8f;
+
+    /// <summary>Selections bigger than this only outline this many blocks, to keep the frame rate up.</summary>
+    private const int MaxSelectionOutlines = 4000;
 
     /// <summary>
     /// Wireframe around the block exactly like the one shown when aiming a hand welder at it.
     /// </summary>
-    public static void DrawHoverHighlight(MySlimBlock block)
+    public static void DrawHoverHighlight(MySlimBlock block) => DrawBlockOutline(block, HoverColor);
+
+    /// <summary>The same wireframe in the selection colour around every selected block.</summary>
+    public static void DrawSelection(IEnumerable<MySlimBlock> blocks)
+    {
+        var drawn = 0;
+        foreach (var block in blocks)
+        {
+            if (drawn++ >= MaxSelectionOutlines)
+                return;
+
+            DrawBlockOutline(block, SelectionColor);
+        }
+    }
+
+    private static void DrawBlockOutline(MySlimBlock block, Color color)
     {
         var grid = block.CubeGrid;
         var definition = block.BlockDefinition;
@@ -44,7 +64,6 @@ public static class Overlay
         var half = new Vector3(0.5f);
         var margin = new Vector3(0.05f);
         var box = new BoundingBoxD(-definition.Center - half - margin, definition.Size - definition.Center - half + margin);
-        var color = HoverColor;
 
         var renderObjectId = grid.Render.GetRenderObjectID();
         if (renderObjectId == uint.MaxValue)

@@ -41,7 +41,11 @@ Early development. Planned order of work:
 | Ctrl + Shift + left drag | Fill a rectangle in the grid plane that faces the camera |
 | Ctrl + right drag | Remove a line or rectangle of blocks |
 | PgUp / PgDn / Home / End / Ins / Del | Rotate the block (vanilla rotation keys) |
-| Esc | Leave the search box, stop placing, then close the editor |
+| Left click, nothing in hand | Select a block (Shift adds, Ctrl toggles, empty space clears) |
+| Left drag, nothing in hand | Box select: left to right selects blocks inside, right to left also blocks it touches (Shift adds, Ctrl removes) |
+| Ctrl + A | Select every block of the target grid and its subgrids |
+| Delete | Remove the selected blocks (asks first for 100 or more, or a whole grid) |
+| Esc | Cancel a box, leave the search box, stop placing, clear the selection, then close the editor |
 
 ## Building
 

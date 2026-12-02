@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using ClientPlugin.UI;
 using Sandbox.Definitions;
 using Sandbox.Engine.Physics;
@@ -8,6 +10,7 @@ using Sandbox.Game.Entities;
 using Sandbox.Game.Multiplayer;
 using Sandbox.Game.SessionComponents;
 using Sandbox.Game.World;
+using Sandbox.Graphics.GUI;
 using Sandbox.ModAPI;
 using VRage;
 using VRage.Game;
@@ -33,6 +36,9 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly Ui ui = new Ui();
     private readonly MouseRayPlacementProvider placement = new MouseRayPlacementProvider();
     private readonly ToolbarStrip toolbar;
+    private readonly Selection selection = new Selection();
+    private readonly SelectTool selectTool;
+    private readonly PropertiesPanel properties;
 
     private PalettePanel palette;
     private MyCubeGrid target;
@@ -64,6 +70,9 @@ public sealed class ShipyardScreen : MyModScreen
         : base("Shipyard")
     {
         toolbar = new ToolbarStrip(text => ShowMessage(text, Color.OrangeRed));
+        selectTool = new SelectTool(selection);
+        properties = new PropertiesPanel(selection);
+        properties.DeleteRequested += RequestDelete;
         DrawMouseCursor = true;
         CloseOnEscape = true;
         SkipTransition = true;
@@ -123,6 +132,8 @@ public sealed class ShipyardScreen : MyModScreen
     {
         EndDrag();
         picker.Clear();
+        selectTool.Cancel();
+        selection.Clear();
         toolbar.Close();
         ShipyardController.HideBuilderGhost = false;
         ShipyardController.CameraBeforeEditor = null;
@@ -172,6 +183,8 @@ public sealed class ShipyardScreen : MyModScreen
         if (target != null && target.MarkedForClose)
             target = null;
 
+        selection.Prune();
+
         // Write the camera every frame, nothing else moves the spectator while the editor is open
         camera.Apply(MySpectator.Static);
 
@@ -189,7 +202,14 @@ public sealed class ShipyardScreen : MyModScreen
 
     protected override bool OnCancelling()
     {
-        // Esc steps back one level: leave the text box, then stop placing, then close the editor
+        // Esc steps back one level: cancel a box selection, leave the text box, stop placing, clear the selection,
+        // then close the editor
+        if (selectTool.IsActive)
+        {
+            selectTool.Cancel();
+            return false;
+        }
+
         if (ui.KeyboardCaptured)
         {
             ui.ClearFocus();
@@ -199,6 +219,12 @@ public sealed class ShipyardScreen : MyModScreen
         if (Builder?.IsActivated == true)
         {
             BlockInHand.PutAway();
+            return false;
+        }
+
+        if (!selection.IsEmpty)
+        {
+            selection.Clear();
             return false;
         }
 
@@ -219,6 +245,7 @@ public sealed class ShipyardScreen : MyModScreen
         if (!ui.KeyboardCaptured)
         {
             HandleViewKeys(input);
+            HandleSelectionKeys(input);
             toolbar.HandleKeys(input);
         }
 
@@ -237,6 +264,7 @@ public sealed class ShipyardScreen : MyModScreen
     private bool CanForwardToBuilder(IMyInput input)
     {
         return IsMouseOverWorld
+               && !selectTool.IsActive
                && !ui.KeyboardCaptured
                && !input.IsMiddleMousePressed()
                && !input.IsNewKeyPressed(MyKeys.Escape)
@@ -269,6 +297,23 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
+        // A click or box selection in progress follows the mouse anywhere, also over the panels
+        if (selectTool.IsActive)
+        {
+            if (Builder?.IsActivated == true || !TryGetCursor(out var held))
+            {
+                selectTool.Cancel();
+            }
+            else
+            {
+                var clicked = selectTool.Update(input, held, SelectableGrids);
+                if (clicked != null)
+                    target = clicked.CubeGrid;
+            }
+
+            return;
+        }
+
         // Ctrl + wheel steps through the variants of the block in hand wherever the cursor is, including over
         // the variant pane, which can be clicked and so counts as UI
         var wheel = Ui.WheelNotches;
@@ -288,9 +333,97 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
+        // With nothing in hand the left button selects
+        if (input.IsNewLeftMousePressed() && Builder?.IsActivated != true && !ui.IsDragging && TryGetCursor(out var cursor))
+        {
+            selectTool.Press(cursor, picker.Block);
+            return;
+        }
+
         // The plain wheel zooms (the game would step through block variants with it)
         if (wheel != 0)
             camera.Zoom(wheel, Config.Current.ZoomStep);
+    }
+
+    private static bool TryGetCursor(out Vector2 cursor) => MyScreenSpace.TryGetCursorPositionPixels(out cursor);
+
+    private void HandleSelectionKeys(IMyInput input)
+    {
+        if (Builder?.IsActivated == true || selectTool.IsActive)
+            return;
+
+        if (input.IsNewKeyPressed(MyKeys.Delete))
+            RequestDelete();
+        else if (input.IsAnyCtrlKeyPressed() && input.IsNewKeyPressed(MyKeys.A))
+            SelectAll();
+    }
+
+    /// <summary>The grids a box selection or Ctrl + A covers: the target grid with its subgrids, and the grids of the selection.</summary>
+    private IEnumerable<MyCubeGrid> SelectableGrids()
+    {
+        var grids = new HashSet<MyCubeGrid>();
+        if (target != null && !target.MarkedForClose)
+        {
+            grids.Add(target);
+            var group = MyCubeGridGroups.Static?.Mechanical.GetGroupNodes(target);
+            if (group != null)
+                grids.UnionWith(group);
+        }
+
+        foreach (var block in selection.Blocks)
+            grids.Add(block.CubeGrid);
+
+        return grids;
+    }
+
+    private void SelectAll()
+    {
+        var blocks = SelectableGrids().SelectMany(grid => grid.GetBlocks()).ToList();
+        selection.Set(blocks);
+        ShowMessage($"Selected {selection.Count} blocks", Theme.Accent);
+    }
+
+    /// <summary>Removes the selected blocks, after asking when that is a lot of blocks or a whole grid.</summary>
+    private void RequestDelete()
+    {
+        var byGrid = selection.ByGrid();
+        if (byGrid.Count == 0)
+            return;
+
+        var total = selection.Count;
+        var wholeGrids = byGrid.Where(pair => pair.Value.Count >= pair.Key.BlocksCount).Select(pair => pair.Key.DisplayName).ToList();
+        if (total < 100 && wholeGrids.Count == 0)
+        {
+            Delete(byGrid);
+            return;
+        }
+
+        var text = new StringBuilder($"Remove {total} blocks?");
+        if (wholeGrids.Count > 0)
+            text.Append($"\n\nThis removes every block of {string.Join(", ", wholeGrids)}, so the grid will be gone.");
+
+        MyGuiSandbox.AddScreen(MyGuiSandbox.CreateMessageBox(MyMessageBoxStyleEnum.Info, MyMessageBoxButtonsType.YES_NO, text,
+            new StringBuilder("Remove blocks"), callback: result =>
+            {
+                if (result == MyGuiScreenMessageBox.ResultEnum.YES)
+                    Delete(selection.ByGrid());
+            }));
+    }
+
+    private void Delete(Dictionary<MyCubeGrid, List<Sandbox.Game.Entities.Cube.MySlimBlock>> byGrid)
+    {
+        var removed = 0;
+        foreach (var pair in byGrid)
+        {
+            if (pair.Key.MarkedForClose)
+                continue;
+
+            pair.Key.RazeBlocks(pair.Value.Select(block => block.Position).ToList());
+            removed += pair.Value.Count;
+        }
+
+        selection.Clear();
+        ShowMessage($"Removed {removed} blocks", Theme.Accent);
     }
 
     private void BeginDrag(IMyInput input, DragMode mode)
@@ -364,7 +497,8 @@ public sealed class ShipyardScreen : MyModScreen
 
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
-        if (picker.HasBlock && !placing)
+        Overlay.DrawSelection(selection.Blocks);
+        if (picker.HasBlock && !placing && !selectTool.IsBoxing)
             Overlay.DrawHoverHighlight(picker.Block);
 
         if (drag != DragMode.None)
@@ -373,10 +507,12 @@ public sealed class ShipyardScreen : MyModScreen
         var current = placing ? Builder.CurrentBlockDefinition : null;
         DrawToolbar(placing);
         palette.Draw(ui, PaletteArea, current);
+        properties.Draw(ui, PropertiesArea);
         DrawStatusBar(placing);
         toolbar.Draw(ui, IsActiveBlock);
         DrawVariantPane(current);
         DrawMessage(toolbar.Area.Y - ui.Px(48));
+        DrawSelectionBox();
 #if DEBUG
         DrawBuilderDiagnostics();
 #endif
@@ -390,6 +526,21 @@ public sealed class ShipyardScreen : MyModScreen
 
     private RectangleF PaletteArea =>
         new RectangleF(ui.Screen.X, ui.Screen.Y + ToolbarHeight, ui.Px(500), ui.Screen.Height - ToolbarHeight - StatusBarHeight);
+
+    private RectangleF PropertiesArea =>
+        new RectangleF(ui.Screen.Right - ui.Px(400), ui.Screen.Y + ToolbarHeight, ui.Px(400), ui.Screen.Height - ToolbarHeight - StatusBarHeight);
+
+    /// <summary>The box of a box selection: blue for a window (left to right), green for crossing (right to left).</summary>
+    private void DrawSelectionBox()
+    {
+        if (!selectTool.IsBoxing)
+            return;
+
+        var box = selectTool.Box;
+        var color = selectTool.IsCrossing ? new Color(90, 210, 120) : Theme.Accent;
+        ui.Fill(box, color * 0.15f);
+        ui.Outline(box, color);
+    }
 
     private void DrawToolbar(bool placing)
     {
@@ -588,7 +739,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         var hints = placing
             ? "LMB: place   RMB: remove   Ctrl + drag: line   Ctrl + Shift + drag: plane   Ctrl + wheel: variant   PgUp-Del: rotate   Esc: stop"
-            : "MMB: orbit   Shift + MMB: pan   Wheel: zoom   F: frame   1-9: toolbar";
+            : "LMB: select   Shift / Ctrl: add / toggle   Drag: box   Del: remove   MMB: orbit   Shift + MMB: pan   Wheel: zoom   F: frame";
         ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
             MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER, Math.Max(0, rightWidth));
 
