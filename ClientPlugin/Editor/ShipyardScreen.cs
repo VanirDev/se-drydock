@@ -114,11 +114,7 @@ public sealed class ShipyardScreen : MyModScreen
         MyBlockBuilderBase.PlacementProvider = placement;
 
         palette = new PalettePanel(BlockCatalog.Load());
-        palette.SetSize(target?.GridSizeEnum ?? Builder?.CurrentBlockDefinition?.CubeSize ?? MyCubeSize.Large);
-        if (Builder?.IsActivated != true)
-            Builder?.CubeBuilderState?.SetCubeSize(palette.Size);
-        palette.BlockPicked += SelectBlock;
-        palette.SizeChanged += OnPaletteSizeChanged;
+        palette.BlockPicked += PickTile;
 
         toolbar.Open();
     }
@@ -374,10 +370,6 @@ public sealed class ShipyardScreen : MyModScreen
         if (drag != DragMode.None)
             Overlay.DrawPivot(camera);
 
-        // Follow the grid size of the block in hand, it can change through the toolbar
-        if (placing && Builder.CurrentBlockDefinition != null)
-            palette.SetSize(Builder.CurrentBlockDefinition.CubeSize);
-
         var current = placing ? Builder.CurrentBlockDefinition : null;
         DrawToolbar(placing);
         palette.Draw(ui, PaletteArea, current);
@@ -623,6 +615,50 @@ public sealed class ShipyardScreen : MyModScreen
 
     private static MyCubeBuilder Builder => MyCubeBuilder.Static;
 
+    /// <summary>
+    /// A palette tile stands for both sizes of its block. Like the size choice of the G menu's info panel, it gives
+    /// the size the builder is set to. Like a toolbar slot, picking it again while its block is in hand switches size.
+    /// </summary>
+    private void PickTile(MyCubeBlockDefinition tileBlock)
+    {
+        var builder = Builder;
+        var held = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
+
+        MyCubeBlockDefinition block;
+        if (held != null && IsSameTile(held, tileBlock))
+        {
+            // Keep the variant in hand, in the other size if it has one
+            block = InSize(held, held.CubeSize == MyCubeSize.Large ? MyCubeSize.Small : MyCubeSize.Large) ?? held;
+            if (block == held)
+                return;
+        }
+        else
+        {
+            var size = builder?.CubeBuilderState?.CubeSizeMode ?? tileBlock.CubeSize;
+            block = InSize(tileBlock, size) ?? tileBlock;
+        }
+
+        SelectBlock(block);
+    }
+
+    private static bool IsSameTile(MyCubeBlockDefinition held, MyCubeBlockDefinition tileBlock)
+    {
+        if (held == tileBlock || (!string.IsNullOrEmpty(held.BlockPairName) && held.BlockPairName == tileBlock.BlockPairName))
+            return true;
+
+        return tileBlock.BlockVariantsGroup != null && tileBlock.BlockVariantsGroup == held.BlockVariantsGroup;
+    }
+
+    /// <summary>The block of the same pair in the given size, if it exists and can be used.</summary>
+    private static MyCubeBlockDefinition InSize(MyCubeBlockDefinition block, MyCubeSize size)
+    {
+        if (block.CubeSize == size)
+            return block;
+
+        var sized = string.IsNullOrEmpty(block.BlockPairName) ? null : MyDefinitionManager.Static.TryGetDefinitionGroup(block.BlockPairName)?[size];
+        return sized != null && sized.Public && sized.Enabled ? sized : null;
+    }
+
     private void SelectBlock(MyCubeBlockDefinition definition)
     {
         var builder = Builder;
@@ -694,24 +730,6 @@ public sealed class ShipyardScreen : MyModScreen
         }
 
         return result;
-    }
-
-    private void OnPaletteSizeChanged(MyCubeSize size)
-    {
-        var current = Builder?.IsActivated == true ? Builder.CurrentBlockDefinition : null;
-        if (current == null)
-        {
-            // Nothing in hand: the next block taken from the toolbar comes in this size
-            Builder?.CubeBuilderState?.SetCubeSize(size);
-            return;
-        }
-
-        // Keep building with the same block in the other grid size, if there is one
-        var counterpart = MyDefinitionManager.Static.TryGetDefinitionGroup(current.BlockPairName)?[size];
-        if (counterpart != null && counterpart.Public)
-            SelectBlock(counterpart);
-        else
-            BlockInHand.PutAway();
     }
 
 #if DEBUG

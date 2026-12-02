@@ -30,7 +30,7 @@ Early development. Planned order of work:
 | Mouse wheel | Zoom |
 | F | Frame the target grid |
 | Numpad 1 / 3 / 7 / 5 | Front / right / top / isometric view (Ctrl flips to the opposite side) |
-| Click a block in the palette | Start placing that block (Large / Small switches grid size) |
+| Click a block in the palette | Start placing that block in the current grid size; click it again to switch size |
 | Drag a block from the palette onto the toolbar | Put it into that toolbar slot |
 | Click a toolbar slot, or 1-9 | Use the block in that slot (0 puts it away) |
 | Ctrl + 1-9 | Switch toolbar page |

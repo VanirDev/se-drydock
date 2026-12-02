@@ -6,8 +6,8 @@ namespace ClientPlugin.Patches;
 
 /// <summary>
 /// When the block builder's target grid changes, it switches the block in hand to the size of that grid
-/// (the <c>CurrentGrid</c> setter of <c>MyCubeBuilder</c>). In the editor the size is chosen with the palette's
-/// Large / Small buttons and the toolbar, so the grid under the cursor must not change it. Turns off the
+/// (the <c>CurrentGrid</c> setter of <c>MyCubeBuilder</c>). In the editor the size is chosen by the palette tile
+/// or toolbar slot the block was taken from, so the grid under the cursor must not change it. Turns off the
 /// builder's size modes for the duration of that setter only; activating a block keeps its size toggle.
 /// </summary>
 [HarmonyPatch]

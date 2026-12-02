@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Text;
 using ClientPlugin.UI;
 using Sandbox.Definitions;
-using VRage.Game;
 using VRage.Utils;
 using VRageMath;
 
@@ -11,8 +10,7 @@ namespace ClientPlugin.Editor;
 
 /// <summary>
 /// Left side panel with the contents of the game's G menu: Home, the categories in the game's order, and the same
-/// tiles in the same order, ten to a row. Large / Small picks which size of a block pair is taken from a tile, the
-/// way the size buttons of the G menu do. Tiles can be clicked to build with them or dragged onto the toolbar.
+/// tiles in the same order, ten to a row. Tiles can be clicked to build with that block or dragged onto the toolbar.
 /// </summary>
 public sealed class PalettePanel
 {
@@ -27,32 +25,13 @@ public sealed class PalettePanel
     private float blockScroll;
     private bool dirty = true;
 
-    public MyCubeSize Size { get; private set; } = MyCubeSize.Large;
-
-    /// <summary>Raised when a block tile is clicked, with the block in the chosen grid size.</summary>
+    /// <summary>Raised when a block tile is clicked.</summary>
     public event Action<MyCubeBlockDefinition> BlockPicked;
-
-    /// <summary>Raised when the grid size toggle changes.</summary>
-    public event Action<MyCubeSize> SizeChanged;
 
     public PalettePanel(BlockCatalog catalog)
     {
         this.catalog = catalog;
         category = catalog.Categories.Count > 0 ? catalog.Categories[0] : null;
-    }
-
-    public void SetSize(MyCubeSize size)
-    {
-        Size = size;
-    }
-
-    private void ChangeSize(MyCubeSize size)
-    {
-        if (Size == size)
-            return;
-
-        Size = size;
-        SizeChanged?.Invoke(size);
     }
 
     public void Draw(Ui ui, RectangleF area, MyCubeBlockDefinition selected)
@@ -69,13 +48,7 @@ public sealed class PalettePanel
         var width = area.Width - 2 * padding;
         var y = area.Y + padding;
 
-        // Header: title and grid size choice
         ui.Label(new Vector2(x, y + rowHeight / 2), "BLOCKS", Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-        var sizeWidth = ui.ButtonWidth("Small");
-        if (ui.Button(new RectangleF(x + width - sizeWidth, y, sizeWidth, rowHeight), "Small", Size == MyCubeSize.Small, "Build small grid blocks"))
-            ChangeSize(MyCubeSize.Small);
-        if (ui.Button(new RectangleF(x + width - 2 * sizeWidth - gap, y, sizeWidth, rowHeight), "Large", Size == MyCubeSize.Large, "Build large grid blocks"))
-            ChangeSize(MyCubeSize.Large);
         y += rowHeight + gap;
 
         // Search: typing goes back to Home, like the G menu
@@ -176,18 +149,10 @@ public sealed class PalettePanel
                 {
                     entry.NewContent?.MarkAsViewedContent();
                     if (entry.Block != null && entry.Enabled)
-                        BlockPicked?.Invoke(InChosenSize(entry.Block));
+                        BlockPicked?.Invoke(entry.Block);
                 }
             }
         }
-    }
-
-    /// <summary>The block of the tile's pair in the chosen grid size, or the tile's own block if there is none.</summary>
-    private MyCubeBlockDefinition InChosenSize(MyCubeBlockDefinition block)
-    {
-        var pair = string.IsNullOrEmpty(block.BlockPairName) ? null : MyDefinitionManager.Static.TryGetDefinitionGroup(block.BlockPairName);
-        var sized = pair?[Size];
-        return sized != null && sized.Public && sized.Enabled ? sized : block;
     }
 
     private static bool IsSamePair(MyCubeBlockDefinition a, MyCubeBlockDefinition b)
