@@ -5,6 +5,7 @@ using Sandbox.Graphics.GUI;
 using Sandbox.ModAPI;
 using VRage.Game;
 using VRage.Input;
+using VRageMath;
 
 namespace ClientPlugin.Editor;
 
@@ -19,6 +20,12 @@ public static class ShipyardController
 
     /// <summary>Set by the editor while the camera is dragged, read by the builder draw patch.</summary>
     public static bool HideBuilderGhost { get; set; }
+
+    /// <summary>
+    /// The camera mode and spectator view matrix from before the editor opened, while it is open.
+    /// Saves store this instead of the editor's camera.
+    /// </summary>
+    public static (MyCameraControllerEnum Mode, MatrixD SpectatorView)? CameraBeforeEditor { get; set; }
 
     public static void Update()
     {

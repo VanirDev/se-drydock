@@ -64,6 +64,7 @@ public sealed class ShipyardScreen : MyModScreen
         var session = MySession.Static;
         previousCameraMode = session.GetCameraControllerEnum();
         previousSpectatorView = MySpectator.Static.GetViewMatrix();
+        ShipyardController.CameraBeforeEditor = (previousCameraMode, previousSpectatorView);
 
         var gameCamera = MySector.MainCamera;
         var cameraPosition = gameCamera?.Position ?? Vector3D.Zero;
@@ -102,6 +103,7 @@ public sealed class ShipyardScreen : MyModScreen
         EndDrag();
         picker.Clear();
         ShipyardController.HideBuilderGhost = false;
+        ShipyardController.CameraBeforeEditor = null;
 
         if (!isUnloading && Builder?.IsActivated == true)
             Builder.Deactivate();
@@ -471,6 +473,7 @@ public sealed class ShipyardScreen : MyModScreen
         var text = $"builder active={builder.IsActivated} dynamic={builder.DynamicMode} grid={currentGrid?.DisplayName ?? "none"} " +
                    $"provider={(MyBlockBuilderBase.PlacementProvider == placement ? "mouse" : "other")} dist={MyBlockBuilderBase.IntersectionDistance:0.0} " +
                    $"remove={(space.Field("m_removeBlock").GetValue() != null ? "yes" : "no")} start={space.Field("m_startBuild").GetValue() ?? "-"} " +
+                   $"startRemove={space.Field("m_startRemove").GetValue() ?? "-"} " +
                    $"continue={space.Field("m_continueBuild").GetValue() ?? "-"} placementMode={builder.CubePlacementMode}";
 
         var position = new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(8));

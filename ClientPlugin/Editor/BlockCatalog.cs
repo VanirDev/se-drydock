@@ -17,24 +17,30 @@ public sealed class BlockCatalog
     {
         public readonly string Name;
         public readonly string DisplayName;
-        private readonly MyGuiBlockCategoryDefinition definition;
 
-        public Category(string name, string displayName, MyGuiBlockCategoryDefinition definition)
+        // Mods often add their own category under a vanilla name, those are merged into one
+        private readonly List<MyGuiBlockCategoryDefinition> definitions = new List<MyGuiBlockCategoryDefinition>();
+
+        public Category(string name, string displayName)
         {
             Name = name;
             DisplayName = displayName;
-            this.definition = definition;
         }
+
+        public void Add(MyGuiBlockCategoryDefinition definition) => definitions.Add(definition);
 
         public bool Contains(Entry entry)
         {
-            if (definition == null)
+            if (definitions.Count == 0)
                 return true;
 
-            foreach (var key in entry.CategoryKeys)
+            foreach (var definition in definitions)
             {
-                if (definition.HasItem(key))
-                    return true;
+                foreach (var key in entry.CategoryKeys)
+                {
+                    if (definition.HasItem(key))
+                        return true;
+                }
             }
 
             return false;
@@ -88,7 +94,7 @@ public sealed class BlockCatalog
         }
     }
 
-    public static readonly Category All = new Category("", "All blocks", null);
+    public static readonly Category All = new Category("", "All blocks");
 
     private readonly List<Entry> entries = new List<Entry>();
     private readonly List<Category> categories = new List<Category>();
@@ -117,8 +123,19 @@ public sealed class BlockCatalog
             .Where(c => c.Public && c.IsBlockCategory && c.ShowInCreative && !c.IsShipCategory && !c.IsAnimationCategory && !c.IsToolCategory && c.ItemIds.Count > 0)
             .OrderBy(c => c.Name, StringComparer.Ordinal);
 
-        foreach (var category in blockCategories)
-            catalog.categories.Add(new Category(category.Name, category.DisplayNameText ?? category.Name, category));
+        var byDisplayName = new Dictionary<string, Category>(StringComparer.CurrentCultureIgnoreCase);
+        foreach (var definition in blockCategories)
+        {
+            var displayName = definition.DisplayNameText ?? definition.Name;
+            if (!byDisplayName.TryGetValue(displayName, out var category))
+            {
+                category = new Category(definition.Name, displayName);
+                byDisplayName.Add(displayName, category);
+                catalog.categories.Add(category);
+            }
+
+            category.Add(definition);
+        }
 
         return catalog;
     }
