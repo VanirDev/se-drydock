@@ -152,8 +152,10 @@ public static class DragFillPatch
             // Closest points of the ray (origin + t * direction) and the axis line (startCenter + u * axisDirection)
             var cosine = Vector3D.Dot(direction, axisDirection);
             var denominator = 1 - cosine * cosine;
-            if (denominator < 1e-3)
-                continue; // The axis points almost straight at the camera, it can't be aimed along
+            // An axis within about 13 degrees of the view ray can't be aimed along: tiny cursor moves would
+            // send its end far towards or away from the camera
+            if (denominator < 0.05)
+                continue;
 
             var offset = origin - startCenter;
             var rayOffset = Vector3D.Dot(direction, offset);

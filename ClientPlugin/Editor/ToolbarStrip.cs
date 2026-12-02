@@ -1,10 +1,10 @@
+using System;
 using ClientPlugin.UI;
 using Sandbox.Definitions;
 using Sandbox.Game;
 using Sandbox.Game.Entities;
 using Sandbox.Game.GUI;
 using Sandbox.Game.Screens.Helpers;
-using Sandbox.ModAPI;
 using VRage.Audio;
 using VRage.Game;
 using VRage.Input;
@@ -31,6 +31,13 @@ public sealed class ToolbarStrip
         MyControlsSpace.PAGE1, MyControlsSpace.PAGE2, MyControlsSpace.PAGE3, MyControlsSpace.PAGE4, MyControlsSpace.PAGE5,
         MyControlsSpace.PAGE6, MyControlsSpace.PAGE7, MyControlsSpace.PAGE8, MyControlsSpace.PAGE9, MyControlsSpace.PAGE0,
     };
+
+    private readonly Action<string> notify;
+
+    public ToolbarStrip(Action<string> notify)
+    {
+        this.notify = notify;
+    }
 
     private static MyToolbar Toolbar => MyToolbarComponent.CurrentToolbar;
 
@@ -109,7 +116,7 @@ public sealed class ToolbarStrip
         ui.Label(labelCenter, $"{toolbar.CurrentPage + 1}", Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
     }
 
-    private static void DrawSlot(Ui ui, MyToolbar toolbar, int slot, RectangleF rect, MyCubeBlockDefinition placing)
+    private void DrawSlot(Ui ui, MyToolbar toolbar, int slot, RectangleF rect, MyCubeBlockDefinition placing)
     {
         var item = toolbar.GetSlotItem(slot);
         var definition = (item as MyToolbarItemDefinition)?.Definition;
@@ -119,7 +126,8 @@ public sealed class ToolbarStrip
             hint += " (not usable in Shipyard)";
 
         var icon = definition != null ? MyStringId.GetOrCompute(definition.Id.ToString()) : MyStringId.NullOrEmpty;
-        var selected = isBlock && placing != null && definition == placing;
+        // Also highlight while the slot's block is in hand in the other grid size or as another variant
+        var selected = isBlock && placing != null && definition is MyCubeBlockDefinition slotBlock && SameFamily(slotBlock, placing);
 
         if (ui.IconButton(rect, icon, selected, hint, enabled: item == null || isBlock, empty: item == null))
             ActivateSlot(toolbar, slot);
@@ -136,6 +144,15 @@ public sealed class ToolbarStrip
         }
     }
 
+    private static bool SameFamily(MyCubeBlockDefinition a, MyCubeBlockDefinition b)
+    {
+        if (a == b)
+            return true;
+        if (!string.IsNullOrEmpty(a.BlockPairName) && a.BlockPairName == b.BlockPairName)
+            return true;
+        return a.BlockVariantsGroup != null && a.BlockVariantsGroup == b.BlockVariantsGroup;
+    }
+
     private static void SwitchToPage(MyToolbar toolbar, int page)
     {
         if (page < 0 || page >= toolbar.PageCount || page == toolbar.CurrentPage)
@@ -146,21 +163,19 @@ public sealed class ToolbarStrip
     }
 
     /// <summary>Slot 9 is the 0 key: put the block away, like the game does.</summary>
-    private static void ActivateSlot(MyToolbar toolbar, int slot)
+    private void ActivateSlot(MyToolbar toolbar, int slot)
     {
-        var builder = MyCubeBuilder.Static;
         var item = slot < toolbar.SlotCount ? toolbar.GetSlotItem(slot) : null;
 
         if (item == null)
         {
-            if (builder?.IsActivated == true)
-                builder.Deactivate();
+            BlockInHand.PutAway();
             return;
         }
 
         if (item is not MyToolbarItemCubeBlock)
         {
-            MyAPIGateway.Utilities.ShowNotification("Only blocks can be used in Shipyard", 2000, MyFontEnum.Red);
+            notify?.Invoke("Only blocks can be used in Shipyard");
             return;
         }
 

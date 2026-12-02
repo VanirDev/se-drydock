@@ -32,11 +32,17 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly BlockPicker picker = new BlockPicker();
     private readonly Ui ui = new Ui();
     private readonly MouseRayPlacementProvider placement = new MouseRayPlacementProvider();
-    private readonly ToolbarStrip toolbar = new ToolbarStrip();
+    private readonly ToolbarStrip toolbar;
 
     private PalettePanel palette;
     private MyCubeGrid target;
     private float previousIntersectionDistance;
+    private bool placerWasInHand;
+
+    // The game's HUD notifications are not drawn under the editor, so it shows its own messages
+    private string message;
+    private Color messageColor;
+    private int messageUntil;
 
     private MyCameraControllerEnum previousCameraMode;
     private MatrixD previousSpectatorView;
@@ -54,6 +60,7 @@ public sealed class ShipyardScreen : MyModScreen
     public ShipyardScreen()
         : base("Shipyard")
     {
+        toolbar = new ToolbarStrip(text => ShowMessage(text, Color.OrangeRed));
         DrawMouseCursor = true;
         CloseOnEscape = true;
         SkipTransition = true;
@@ -99,6 +106,7 @@ public sealed class ShipyardScreen : MyModScreen
         camera.Apply(MySpectator.Static);
 
         previousIntersectionDistance = MyBlockBuilderBase.IntersectionDistance;
+        placerWasInHand = BlockInHand.IsPlacerEquipped;
         UpdateRay();
         MyBlockBuilderBase.PlacementProvider = placement;
 
@@ -115,8 +123,19 @@ public sealed class ShipyardScreen : MyModScreen
         ShipyardController.HideBuilderGhost = false;
         ShipyardController.CameraBeforeEditor = null;
 
-        if (!isUnloading && Builder?.IsActivated == true)
-            Builder.Deactivate();
+        if (!isUnloading)
+        {
+            // Leave the character's hand as it was before the editor opened
+            if (placerWasInHand)
+            {
+                if (Builder?.IsActivated == true)
+                    Builder.Deactivate();
+            }
+            else
+            {
+                BlockInHand.PutAway();
+            }
+        }
 
         // Back to crosshair aiming
         MyBlockBuilderBase.PlacementProvider = null;
@@ -181,7 +200,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         if (Builder?.IsActivated == true)
         {
-            Builder.Deactivate();
+            BlockInHand.PutAway();
             return false;
         }
 
@@ -355,6 +374,7 @@ public sealed class ShipyardScreen : MyModScreen
         DrawToolbar(placing);
         palette.Draw(ui, PaletteArea, current);
         toolbar.Draw(ui, ui.Screen.Bottom - StatusBarHeight - ui.Px(8), current);
+        DrawMessage(toolbar.Area.Y - ui.Px(10));
         DrawStatusBar(placing);
 #if DEBUG
         DrawBuilderDiagnostics();
@@ -393,7 +413,7 @@ public sealed class ShipyardScreen : MyModScreen
         }
 
         if (ToolbarButton("Select", "Inspect blocks without building (Esc while placing)", !placing) && placing)
-            Builder.Deactivate();
+            BlockInHand.PutAway();
 
         x += gap * 2;
 
@@ -422,6 +442,27 @@ public sealed class ShipyardScreen : MyModScreen
         var closeRect = new RectangleF(bar.Right - closeWidth - ui.Px(14), y, closeWidth, buttonHeight);
         if (ui.Button(closeRect, closeLabel, hint: "Leave the editor (Esc)"))
             Close();
+    }
+
+    public void ShowMessage(string text, Color color, int milliseconds = 2500)
+    {
+        message = text;
+        messageColor = color;
+        messageUntil = Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds + milliseconds;
+    }
+
+    /// <summary>A short message centred above the toolbar, fading out at the end.</summary>
+    private void DrawMessage(float bottom)
+    {
+        var remaining = messageUntil - Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
+        if (message == null || remaining <= 0)
+            return;
+
+        var alpha = Math.Min(1f, remaining / 500f);
+        var size = ui.MeasureText(message) + new Vector2(ui.Px(24), ui.Px(10));
+        var rect = new RectangleF(ui.Screen.Center.X - size.X / 2, bottom - size.Y, size.X, size.Y);
+        ui.Fill(rect, Theme.Tooltip * alpha);
+        ui.Label(rect.Center, message, messageColor * alpha, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
     }
 
     private void DrawStatusBar(bool placing)
@@ -521,7 +562,7 @@ public sealed class ShipyardScreen : MyModScreen
         if (counterpart != null && counterpart.Public)
             SelectBlock(counterpart);
         else
-            Builder.Deactivate();
+            BlockInHand.PutAway();
     }
 
 #if DEBUG
