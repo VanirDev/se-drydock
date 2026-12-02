@@ -30,7 +30,12 @@ Early development. Planned order of work:
 | Mouse wheel | Zoom |
 | F | Frame the target grid |
 | Numpad 1 / 3 / 7 / 5 | Front / right / top / isometric view (Ctrl flips to the opposite side) |
-| Esc | Close the editor |
+| Click a block in the palette | Start placing that block (Large / Small switches grid size) |
+| Left click | Place the block |
+| Right click | Remove the block under the cursor |
+| Ctrl + left drag | Place a line of blocks (vanilla build controls) |
+| PgUp / PgDn / Home / End / Ins / Del | Rotate the block (vanilla rotation keys) |
+| Esc | Leave the search box, stop placing, then close the editor |
 
 ## Building
 

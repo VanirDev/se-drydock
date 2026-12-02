@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ClientPlugin.UI;
+using Sandbox.Definitions;
 using Sandbox.Engine.Physics;
 using Sandbox.Game.Entities;
 using Sandbox.Game.World;
@@ -18,6 +19,7 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// The editor itself: a full screen mod screen that owns keyboard and mouse input while open,
 /// drives the spectator camera as a CAD-style orbit camera and draws the editor UI.
+/// Building goes through the game's own block builder, aimed with the mouse instead of the crosshair.
 /// </summary>
 public sealed class ShipyardScreen : MyModScreen
 {
@@ -26,8 +28,11 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly OrbitCamera camera = new OrbitCamera();
     private readonly BlockPicker picker = new BlockPicker();
     private readonly Ui ui = new Ui();
+    private readonly MouseRayPlacementProvider placement = new MouseRayPlacementProvider();
 
+    private PalettePanel palette;
     private MyCubeGrid target;
+    private float previousIntersectionDistance;
 
     private MyCameraControllerEnum previousCameraMode;
     private MatrixD previousSpectatorView;
@@ -81,12 +86,28 @@ public sealed class ShipyardScreen : MyModScreen
 
         session.SetCameraController(MyCameraControllerEnum.Spectator, null, camera.Position);
         camera.Apply(MySpectator.Static);
+
+        previousIntersectionDistance = MyBlockBuilderBase.IntersectionDistance;
+        UpdateRay();
+        MyBlockBuilderBase.PlacementProvider = placement;
+
+        palette = new PalettePanel(BlockCatalog.Load());
+        palette.SetSize(target?.GridSizeEnum ?? Builder?.CurrentBlockDefinition?.CubeSize ?? MyCubeSize.Large);
+        palette.BlockPicked += SelectBlock;
+        palette.SizeChanged += OnPaletteSizeChanged;
     }
 
     protected override void OnClosed(bool isUnloading)
     {
         EndDrag();
         picker.Clear();
+
+        if (!isUnloading && Builder?.IsActivated == true)
+            Builder.Deactivate();
+
+        // Back to crosshair aiming
+        MyBlockBuilderBase.PlacementProvider = null;
+        MyBlockBuilderBase.IntersectionDistance = previousIntersectionDistance;
 
         if (isUnloading)
             return;
@@ -118,6 +139,35 @@ public sealed class ShipyardScreen : MyModScreen
 
         // Write the camera every frame, nothing else moves the spectator while the editor is open
         camera.Apply(MySpectator.Static);
+
+        // The builder falls back to crosshair aiming whenever it is deactivated
+        if (MyBlockBuilderBase.PlacementProvider != placement)
+            MyBlockBuilderBase.PlacementProvider = placement;
+
+        // Where a block floats when the cursor is over empty space: at the pivot's depth,
+        // or just behind the surface under the cursor so the builder's cell raycasts reach it
+        var distance = picker.Grid != null
+            ? Vector3D.Distance(placement.RayStart, picker.HitPosition) + 3 * picker.Grid.GridSize
+            : camera.Distance;
+        MyBlockBuilderBase.IntersectionDistance = (float)Math.Max(distance, 2.0);
+    }
+
+    protected override bool OnCancelling()
+    {
+        // Esc steps back one level: leave the text box, then stop placing, then close the editor
+        if (ui.KeyboardCaptured)
+        {
+            ui.ClearFocus();
+            return false;
+        }
+
+        if (Builder?.IsActivated == true)
+        {
+            Builder.Deactivate();
+            return false;
+        }
+
+        return true;
     }
 
     #endregion
@@ -128,11 +178,42 @@ public sealed class ShipyardScreen : MyModScreen
     {
         // The editor hotkey is handled by ShipyardController, both for opening and closing
         var input = MyInput.Static;
+        UpdateRay();
         HandleMouse(input);
-        HandleViewKeys(input);
+
+        if (!ui.KeyboardCaptured)
+            HandleViewKeys(input);
+
+        if (CanForwardToBuilder(input))
+            Builder?.HandleGameInput();
 
         // Apply right away, so this frame already renders the new view
         camera.Apply(MySpectator.Static);
+    }
+
+    /// <summary>
+    /// The game's builder reads its controls straight from the input state: left click places,
+    /// right click removes, Ctrl + drag fills lines, the rotation keys rotate, and so on.
+    /// It only gets input while the mouse is over the world and nothing else claimed it.
+    /// </summary>
+    private bool CanForwardToBuilder(IMyInput input)
+    {
+        return drag == DragMode.None
+               && !ui.MouseOverUi
+               && !ui.KeyboardCaptured
+               && !input.IsMiddleMousePressed()
+               && !input.IsNewKeyPressed(MyKeys.Escape)
+               // The wheel zooms the camera, the builder would also cycle block variants with it
+               && input.DeltaMouseScrollWheelValue() == 0;
+    }
+
+    private void UpdateRay()
+    {
+        if (drag != DragMode.None || !MyScreenSpace.TryGetCursorPositionPixels(out var cursor))
+            return;
+
+        if (BlockPicker.TryGetRay(cursor, out var from, out var to))
+            placement.SetRay(from, Vector3D.Normalize(to - from));
     }
 
     private void HandleMouse(IMyInput input)
@@ -224,24 +305,34 @@ public sealed class ShipyardScreen : MyModScreen
 
         if (drag == DragMode.None && ui.HasMouse && !ui.MouseOverUi)
             picker.Update(ui.Mouse);
-        else if (drag != DragMode.None)
+        else
             picker.Clear();
 
-        if (picker.HasBlock)
+        // While placing, the builder draws its own ghost block and removal highlight
+        var placing = Builder?.IsActivated == true;
+        if (picker.HasBlock && !placing)
             Overlay.DrawHoverHighlight(picker.Block);
 
         if (drag != DragMode.None)
             Overlay.DrawPivot(camera);
 
-        DrawToolbar();
-        DrawStatusBar();
+        DrawToolbar(placing);
+        palette.Draw(ui, PaletteArea, placing ? Builder.CurrentBlockDefinition : null);
+        DrawStatusBar(placing);
 
         ui.End();
     }
 
-    private void DrawToolbar()
+    private float ToolbarHeight => ui.Px(40);
+
+    private float StatusBarHeight => ui.Px(28);
+
+    private RectangleF PaletteArea =>
+        new RectangleF(ui.Screen.X, ui.Screen.Y + ToolbarHeight, ui.Px(340), ui.Screen.Height - ToolbarHeight - StatusBarHeight);
+
+    private void DrawToolbar(bool placing)
     {
-        var height = ui.Px(40);
+        var height = ToolbarHeight;
         var bar = new RectangleF(ui.Screen.X, ui.Screen.Y, ui.Screen.Width, height);
         ui.Panel(bar);
 
@@ -253,13 +344,18 @@ public sealed class ShipyardScreen : MyModScreen
         ui.Label(new Vector2(x, bar.Center.Y), "SHIPYARD", Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         x += ui.MeasureText("SHIPYARD").X + ui.Px(24);
 
-        bool ToolbarButton(string label, string hint)
+        bool ToolbarButton(string label, string hint, bool active = false)
         {
             var width = ui.ButtonWidth(label);
-            var clicked = ui.Button(new RectangleF(x, y, width, buttonHeight), label, hint: hint);
+            var clicked = ui.Button(new RectangleF(x, y, width, buttonHeight), label, active, hint);
             x += width + gap;
             return clicked;
         }
+
+        if (ToolbarButton("Select", "Inspect blocks without building (Esc while placing)", !placing) && placing)
+            Builder.Deactivate();
+
+        x += gap * 2;
 
         if (ToolbarButton("Frame", "Fit the target grid in view (F)"))
             FrameTarget();
@@ -288,19 +384,21 @@ public sealed class ShipyardScreen : MyModScreen
             Close();
     }
 
-    private void DrawStatusBar()
+    private void DrawStatusBar(bool placing)
     {
-        var height = ui.Px(28);
+        var height = StatusBarHeight;
         var bar = new RectangleF(ui.Screen.X, ui.Screen.Bottom - height, ui.Screen.Width, height);
         ui.Panel(bar);
 
         var padding = ui.Px(14);
-        var hints = "Middle drag: orbit   Shift + middle drag: pan   Wheel: zoom   F: frame";
+        var hints = placing
+            ? "Left click: place   Right click: remove   Ctrl + drag: line   PgUp PgDn Home End Ins Del: rotate   Esc: stop"
+            : "Middle drag: orbit   Shift + middle drag: pan   Wheel: zoom   F: frame";
         var hintsWidth = ui.MeasureText(hints).X;
         ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
             MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
 
-        var info = DescribeHover();
+        var info = placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : DescribeHover();
         ui.Label(new Vector2(bar.X + padding, bar.Center.Y), info, Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, bar.Width - hintsWidth - 3 * padding));
     }
@@ -315,6 +413,41 @@ public sealed class ShipyardScreen : MyModScreen
         var size = picker.Grid.GridSizeEnum == VRage.Game.MyCubeSize.Large ? "Large" : "Small";
         var position = block.Position;
         return $"{name}   {size} grid \"{picker.Grid.DisplayName}\"   ({position.X}, {position.Y}, {position.Z})";
+    }
+
+    #endregion
+
+    #region Building
+
+    private static MyCubeBuilder Builder => MyCubeBuilder.Static;
+
+    private void SelectBlock(MyCubeBlockDefinition definition)
+    {
+        var builder = Builder;
+        if (builder == null || (builder.IsActivated && builder.CurrentBlockDefinition == definition))
+            return;
+
+        // Activating the block that is already selected makes the builder switch grid size,
+        // so always start from a deactivated builder to get exactly the block that was picked
+        if (builder.IsActivated)
+            builder.Deactivate();
+
+        builder.Activate(definition.Id);
+        MyBlockBuilderBase.PlacementProvider = placement;
+    }
+
+    private void OnPaletteSizeChanged(MyCubeSize size)
+    {
+        var current = Builder?.IsActivated == true ? Builder.CurrentBlockDefinition : null;
+        if (current == null)
+            return;
+
+        // Keep building with the same block in the other grid size, if there is one
+        var counterpart = MyDefinitionManager.Static.TryGetDefinitionGroup(current.BlockPairName)?[size];
+        if (counterpart != null && counterpart.Public)
+            SelectBlock(counterpart);
+        else
+            Builder.Deactivate();
     }
 
     #endregion
