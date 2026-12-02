@@ -1,4 +1,5 @@
 ﻿using System.Reflection;
+using ClientPlugin.Editor;
 using ClientPlugin.Settings;
 using ClientPlugin.Settings.Layouts;
 using HarmonyLib;
@@ -28,14 +29,12 @@ public class Plugin : IPlugin
         Instance = this;
         Instance.settingsGenerator = new SettingsGenerator();
 
-        // TODO: Put your one time initialization code here.
         var harmony = new Harmony(Name);
         harmony.PatchAll(Assembly.GetExecutingAssembly());
     }
 
     public void Dispose()
     {
-        // TODO: Save state and close resources here, called when the game exits (not guaranteed!)
         // IMPORTANT: Do NOT call harmony.UnpatchAll() here! It may break other plugins.
 
         Instance = null;
@@ -43,7 +42,7 @@ public class Plugin : IPlugin
 
     public void Update()
     {
-        // TODO: Put your update code here. It is called on every simulation frame!
+        ShipyardController.Update();
     }
 
     // ReSharper disable once UnusedMember.Global
@@ -52,10 +51,4 @@ public class Plugin : IPlugin
         Instance.settingsGenerator.SetLayout<Simple>();
         MyGuiSandbox.AddScreen(Instance.settingsGenerator.Dialog);
     }
-
-    //TODO: Uncomment and use this method to load asset files
-    /*public void LoadAssets(string folder)
-    {
-
-    }*/
 }

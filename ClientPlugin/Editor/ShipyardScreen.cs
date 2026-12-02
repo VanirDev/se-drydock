@@ -1,0 +1,380 @@
+using System;
+using System.Collections.Generic;
+using ClientPlugin.UI;
+using Sandbox.Engine.Physics;
+using Sandbox.Game.Entities;
+using Sandbox.Game.World;
+using Sandbox.ModAPI;
+using VRage;
+using VRage.Game;
+using VRage.Game.Entity;
+using VRage.Game.Utils;
+using VRage.Input;
+using VRage.Utils;
+using VRageMath;
+
+namespace ClientPlugin.Editor;
+
+/// <summary>
+/// The editor itself: a full screen mod screen that owns keyboard and mouse input while open,
+/// drives the spectator camera as a CAD-style orbit camera and draws the editor UI.
+/// </summary>
+public sealed class ShipyardScreen : MyModScreen
+{
+    private const double TargetSearchRange = 1000;
+
+    private readonly OrbitCamera camera = new OrbitCamera();
+    private readonly BlockPicker picker = new BlockPicker();
+    private readonly Ui ui = new Ui();
+
+    private MyCubeGrid target;
+
+    private MyCameraControllerEnum previousCameraMode;
+    private MatrixD previousSpectatorView;
+
+    private DragMode drag;
+    private Vector2 dragAnchor;
+
+    private enum DragMode
+    {
+        None,
+        Orbit,
+        Pan,
+    }
+
+    public ShipyardScreen()
+        : base("Shipyard")
+    {
+        DrawMouseCursor = true;
+        CloseOnEscape = true;
+        SkipTransition = true;
+        EnabledBackgroundFade = false;
+        PausesGameInSinglePlayer = false;
+    }
+
+    #region Lifecycle
+
+    protected override void OnOpened()
+    {
+        var session = MySession.Static;
+        previousCameraMode = session.GetCameraControllerEnum();
+        previousSpectatorView = MySpectator.Static.GetViewMatrix();
+
+        var gameCamera = MySector.MainCamera;
+        var cameraPosition = gameCamera?.Position ?? Vector3D.Zero;
+
+        target = FindTargetGrid();
+        if (target != null)
+        {
+            camera.SetFrame(target.WorldMatrix);
+            camera.Pivot = target.PositionComp.WorldAABB.Center;
+            camera.LookFrom(cameraPosition);
+            camera.FrameBox(target.PositionComp.WorldAABB, VerticalFov);
+        }
+        else
+        {
+            var view = gameCamera?.WorldMatrix ?? MatrixD.Identity;
+            camera.SetFrame(view);
+            camera.Pivot = cameraPosition + view.Forward * 20;
+            camera.LookFrom(cameraPosition);
+        }
+
+        session.SetCameraController(MyCameraControllerEnum.Spectator, null, camera.Position);
+        camera.Apply(MySpectator.Static);
+    }
+
+    protected override void OnClosed(bool isUnloading)
+    {
+        EndDrag();
+        picker.Clear();
+
+        if (isUnloading)
+            return;
+
+        var session = MySession.Static;
+        if (session == null)
+            return;
+
+        var controlled = session.ControlledEntity?.Entity;
+        if (previousCameraMode == MyCameraControllerEnum.Entity && controlled != null)
+        {
+            session.SetCameraController(MyCameraControllerEnum.Entity, controlled);
+        }
+        else if (previousCameraMode == MyCameraControllerEnum.ThirdPersonSpectator && controlled != null)
+        {
+            session.SetCameraController(MyCameraControllerEnum.ThirdPersonSpectator, controlled);
+        }
+        else
+        {
+            session.SetCameraController(MyCameraControllerEnum.Spectator);
+            MySpectator.Static.SetViewMatrix(previousSpectatorView);
+        }
+    }
+
+    protected override void OnUpdate(bool hasFocus)
+    {
+        if (target != null && target.MarkedForClose)
+            target = null;
+
+        // Write the camera every frame, nothing else moves the spectator while the editor is open
+        camera.Apply(MySpectator.Static);
+    }
+
+    #endregion
+
+    #region Input
+
+    protected override void OnHandleInput()
+    {
+        // The editor hotkey is handled by ShipyardController, both for opening and closing
+        var input = MyInput.Static;
+        HandleMouse(input);
+        HandleViewKeys(input);
+
+        // Apply right away, so this frame already renders the new view
+        camera.Apply(MySpectator.Static);
+    }
+
+    private void HandleMouse(IMyInput input)
+    {
+        if (drag != DragMode.None)
+        {
+            if (!input.IsMiddleMousePressed())
+            {
+                EndDrag();
+                return;
+            }
+
+            ContinueDrag(input);
+            return;
+        }
+
+        if (ui.MouseOverUi)
+            return;
+
+        if (input.IsNewMiddleMousePressed())
+        {
+            BeginDrag(input, input.IsAnyShiftKeyPressed() ? DragMode.Pan : DragMode.Orbit);
+            return;
+        }
+
+        var wheel = input.DeltaMouseScrollWheelValue();
+        if (wheel != 0)
+            camera.Zoom(wheel / 120f, Config.Current.ZoomStep);
+    }
+
+    private void BeginDrag(IMyInput input, DragMode mode)
+    {
+        drag = mode;
+        dragAnchor = input.GetMousePosition();
+        DrawMouseCursor = false;
+    }
+
+    private void ContinueDrag(IMyInput input)
+    {
+        var delta = input.GetMousePosition() - dragAnchor;
+        if (delta == Vector2.Zero)
+            return;
+
+        var config = Config.Current;
+        if (drag == DragMode.Orbit)
+            camera.Orbit(delta, config.OrbitSensitivity, config.InvertOrbitY);
+        else
+            camera.Pan(delta, ViewportHeight, VerticalFov, config.PanSensitivity);
+
+        // Keep the hidden cursor where the drag started, so the drag never runs into the screen edge
+        input.SetMousePosition((int)dragAnchor.X, (int)dragAnchor.Y);
+    }
+
+    private void EndDrag()
+    {
+        if (drag == DragMode.None)
+            return;
+
+        drag = DragMode.None;
+        DrawMouseCursor = true;
+    }
+
+    private void HandleViewKeys(IMyInput input)
+    {
+        if (input.IsNewKeyPressed(MyKeys.F) && !input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed())
+        {
+            FrameTarget();
+            return;
+        }
+
+        var opposite = input.IsAnyCtrlKeyPressed();
+        if (input.IsNewKeyPressed(MyKeys.NumPad1))
+            camera.SetView(opposite ? ViewPreset.Back : ViewPreset.Front);
+        else if (input.IsNewKeyPressed(MyKeys.NumPad3))
+            camera.SetView(opposite ? ViewPreset.Left : ViewPreset.Right);
+        else if (input.IsNewKeyPressed(MyKeys.NumPad7))
+            camera.SetView(opposite ? ViewPreset.Bottom : ViewPreset.Top);
+        else if (input.IsNewKeyPressed(MyKeys.NumPad5))
+            camera.SetView(ViewPreset.Isometric);
+    }
+
+    #endregion
+
+    #region Drawing
+
+    protected override void OnDraw(float transitionAlpha)
+    {
+        ui.Begin();
+
+        if (drag == DragMode.None && ui.HasMouse && !ui.MouseOverUi)
+            picker.Update(ui.Mouse);
+        else if (drag != DragMode.None)
+            picker.Clear();
+
+        if (picker.HasBlock)
+            Overlay.DrawBlockBox(picker.Block, Overlay.HoverColor);
+
+        if (drag != DragMode.None)
+            Overlay.DrawPivot(camera);
+
+        DrawToolbar();
+        DrawStatusBar();
+
+        ui.End();
+    }
+
+    private void DrawToolbar()
+    {
+        var height = ui.Px(40);
+        var bar = new RectangleF(ui.Screen.X, ui.Screen.Y, ui.Screen.Width, height);
+        ui.Panel(bar);
+
+        var gap = ui.Px(6);
+        var buttonHeight = height - 2 * gap;
+        var x = bar.X + ui.Px(14);
+        var y = bar.Y + gap;
+
+        ui.Label(new Vector2(x, bar.Center.Y), "SHIPYARD", Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+        x += ui.MeasureText("SHIPYARD").X + ui.Px(24);
+
+        bool ToolbarButton(string label, string hint)
+        {
+            var width = ui.ButtonWidth(label);
+            var clicked = ui.Button(new RectangleF(x, y, width, buttonHeight), label, hint: hint);
+            x += width + gap;
+            return clicked;
+        }
+
+        if (ToolbarButton("Frame", "Fit the target grid in view (F)"))
+            FrameTarget();
+
+        x += gap * 2;
+
+        if (ToolbarButton("Front", "Front view (Numpad 1)"))
+            camera.SetView(ViewPreset.Front);
+        if (ToolbarButton("Back", "Back view (Ctrl + Numpad 1)"))
+            camera.SetView(ViewPreset.Back);
+        if (ToolbarButton("Right", "Right view (Numpad 3)"))
+            camera.SetView(ViewPreset.Right);
+        if (ToolbarButton("Left", "Left view (Ctrl + Numpad 3)"))
+            camera.SetView(ViewPreset.Left);
+        if (ToolbarButton("Top", "Top view (Numpad 7)"))
+            camera.SetView(ViewPreset.Top);
+        if (ToolbarButton("Bottom", "Bottom view (Ctrl + Numpad 7)"))
+            camera.SetView(ViewPreset.Bottom);
+        if (ToolbarButton("Iso", "Isometric view (Numpad 5)"))
+            camera.SetView(ViewPreset.Isometric);
+
+        const string closeLabel = "Close";
+        var closeWidth = ui.ButtonWidth(closeLabel);
+        var closeRect = new RectangleF(bar.Right - closeWidth - ui.Px(14), y, closeWidth, buttonHeight);
+        if (ui.Button(closeRect, closeLabel, hint: "Leave the editor (Esc)"))
+            Close();
+    }
+
+    private void DrawStatusBar()
+    {
+        var height = ui.Px(28);
+        var bar = new RectangleF(ui.Screen.X, ui.Screen.Bottom - height, ui.Screen.Width, height);
+        ui.Panel(bar);
+
+        var padding = ui.Px(14);
+        var hints = "Middle drag: orbit   Shift + middle drag: pan   Wheel: zoom   F: frame";
+        var hintsWidth = ui.MeasureText(hints).X;
+        ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
+            MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+
+        var info = DescribeHover();
+        ui.Label(new Vector2(bar.X + padding, bar.Center.Y), info, Theme.Text,
+            MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, bar.Width - hintsWidth - 3 * padding));
+    }
+
+    private string DescribeHover()
+    {
+        if (!picker.HasBlock)
+            return target != null ? $"Target: {target.DisplayName}" : "No grid in view";
+
+        var block = picker.Block;
+        var name = block.BlockDefinition.DisplayNameText;
+        var size = picker.Grid.GridSizeEnum == VRage.Game.MyCubeSize.Large ? "Large" : "Small";
+        var position = block.Position;
+        return $"{name}   {size} grid \"{picker.Grid.DisplayName}\"   ({position.X}, {position.Y}, {position.Z})";
+    }
+
+    #endregion
+
+    #region Targeting
+
+    private void FrameTarget()
+    {
+        // Prefer the grid under the cursor, so F also works to switch the target
+        if (picker.Grid != null)
+            target = picker.Grid;
+
+        if (target == null)
+            return;
+
+        camera.SetFrame(target.WorldMatrix);
+        camera.FrameBox(target.PositionComp.WorldAABB, VerticalFov);
+    }
+
+    /// <summary>The grid at the screen centre, or failing that the closest grid in range.</summary>
+    private static MyCubeGrid FindTargetGrid()
+    {
+        var gameCamera = MySector.MainCamera;
+        if (gameCamera == null)
+            return null;
+
+        var from = gameCamera.Position;
+        var to = from + gameCamera.WorldMatrix.Forward * TargetSearchRange;
+        var hits = new List<MyPhysics.HitInfo>();
+        MyPhysics.CastRay(from, to, hits, MyPhysics.CollisionLayers.CollisionLayerWithoutCharacter);
+        hits.Sort((a, b) => a.HkHitInfo.HitFraction.CompareTo(b.HkHitInfo.HitFraction));
+
+        foreach (var hit in hits)
+        {
+            var entity = hit.HkHitInfo.GetHitEntity() as MyEntity;
+            if (entity?.GetTopMostParent() is MyCubeGrid aimed)
+                return aimed;
+        }
+
+        MyCubeGrid closest = null;
+        var closestDistance = TargetSearchRange;
+        foreach (var entity in MyEntities.GetEntities())
+        {
+            if (entity is not MyCubeGrid grid || grid.IsPreview || grid.Physics == null || grid.MarkedForClose)
+                continue;
+
+            var distance = grid.PositionComp.WorldAABB.Distance(from);
+            if (distance < closestDistance)
+            {
+                closest = grid;
+                closestDistance = distance;
+            }
+        }
+
+        return closest;
+    }
+
+    #endregion
+
+    private static float VerticalFov => MySector.MainCamera?.FieldOfView ?? MathHelper.ToRadians(70);
+
+    private static float ViewportHeight => MySector.MainCamera?.Viewport.Height ?? 1080f;
+}
