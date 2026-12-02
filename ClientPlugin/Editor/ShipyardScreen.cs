@@ -75,6 +75,7 @@ public sealed class ShipyardScreen : MyModScreen
         properties = new PropertiesPanel(selection);
         properties.DeleteRequested += RequestDelete;
         properties.PaintRequested += PaintSelection;
+        properties.CopyRequested += () => CopySelection();
         DrawMouseCursor = true;
         CloseOnEscape = true;
         SkipTransition = true;
@@ -136,6 +137,7 @@ public sealed class ShipyardScreen : MyModScreen
         picker.Clear();
         selectTool.Cancel();
         selection.Clear();
+        CopyPaste.Cancel();
         toolbar.Close();
         ShipyardController.HideBuilderGhost = false;
         ShipyardController.CameraBeforeEditor = null;
@@ -187,6 +189,10 @@ public sealed class ShipyardScreen : MyModScreen
 
         selection.Prune();
 
+        // Taking a block from the toolbar ends pasting, like in the game
+        if (CopyPaste.IsPasting && Builder?.IsActivated == true)
+            CopyPaste.Cancel();
+
         // Write the camera every frame, nothing else moves the spectator while the editor is open
         camera.Apply(MySpectator.Static);
 
@@ -209,6 +215,12 @@ public sealed class ShipyardScreen : MyModScreen
         if (selectTool.IsActive)
         {
             selectTool.Cancel();
+            return false;
+        }
+
+        if (CopyPaste.IsPasting)
+        {
+            CopyPaste.Cancel();
             return false;
         }
 
@@ -244,6 +256,9 @@ public sealed class ShipyardScreen : MyModScreen
         UpdateRay();
         HandleMouse(input);
 
+        if (CopyPaste.IsPasting && !ui.KeyboardCaptured && !CopyPaste.HandleInput(IsMouseOverWorld))
+            ShowMessage("The copy can't be pasted here", Color.OrangeRed);
+
         if (!ui.KeyboardCaptured)
         {
             HandleViewKeys(input);
@@ -267,6 +282,7 @@ public sealed class ShipyardScreen : MyModScreen
     {
         return IsMouseOverWorld
                && !selectTool.IsActive
+               && !CopyPaste.IsPasting
                && !ui.KeyboardCaptured
                && !input.IsMiddleMousePressed()
                && !input.IsNewKeyPressed(MyKeys.Escape)
@@ -326,6 +342,10 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
+        // Ctrl + wheel moves the paste preview closer or further (CopyPaste.HandleInput)
+        if (wheel != 0 && input.IsAnyCtrlKeyPressed() && CopyPaste.IsPasting)
+            return;
+
         if (ui.MouseOverUi)
             return;
 
@@ -336,7 +356,7 @@ public sealed class ShipyardScreen : MyModScreen
         }
 
         // With nothing in hand the left button selects
-        if (input.IsNewLeftMousePressed() && Builder?.IsActivated != true && !ui.IsDragging && TryGetCursor(out var cursor))
+        if (input.IsNewLeftMousePressed() && Builder?.IsActivated != true && !CopyPaste.IsPasting && !ui.IsDragging && TryGetCursor(out var cursor))
         {
             selectTool.Press(cursor, picker.Block);
             return;
@@ -358,7 +378,33 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
-        if (Builder?.IsActivated == true || selectTool.IsActive)
+        if (selectTool.IsActive)
+            return;
+
+        // Copy, cut and paste, also while a block is in hand
+        if (input.IsAnyCtrlKeyPressed() && !input.IsAnyShiftKeyPressed() && !input.IsAnyAltKeyPressed())
+        {
+            if (input.IsNewKeyPressed(MyKeys.C))
+            {
+                CopySelection();
+                return;
+            }
+
+            if (input.IsNewKeyPressed(MyKeys.X))
+            {
+                if (CopySelection())
+                    RequestDelete();
+                return;
+            }
+
+            if (input.IsNewKeyPressed(MyKeys.V))
+            {
+                Paste();
+                return;
+            }
+        }
+
+        if (Builder?.IsActivated == true || CopyPaste.IsPasting)
             return;
 
         if (input.IsNewKeyPressed(MyKeys.Delete))
@@ -383,6 +429,35 @@ public sealed class ShipyardScreen : MyModScreen
             grids.Add(block.CubeGrid);
 
         return grids;
+    }
+
+    /// <summary>Copies the selection and shows its paste preview, hanging from the selected block under the cursor if there is one.</summary>
+    private bool CopySelection()
+    {
+        if (selection.IsEmpty)
+        {
+            ShowMessage("Select blocks to copy first", Color.OrangeRed);
+            return false;
+        }
+
+        BlockInHand.PutAway();
+        if (!CopyPaste.Copy(selection, picker.Block, placement.RayStart))
+            return false;
+
+        ShowMessage($"Copied {selection.Count} blocks: click to paste, Esc to stop", Theme.Accent);
+        return true;
+    }
+
+    private void Paste()
+    {
+        if (!CopyPaste.HasCopy)
+        {
+            ShowMessage("Nothing copied yet", Color.OrangeRed);
+            return;
+        }
+
+        BlockInHand.PutAway();
+        CopyPaste.StartPaste();
     }
 
     private void PaintSelection()
@@ -761,13 +836,15 @@ public sealed class ShipyardScreen : MyModScreen
         var leftWidth = (hasToolbar ? toolbarArea.X : bar.Right) - bar.X - 2 * padding;
         var rightWidth = bar.Right - (hasToolbar ? toolbarArea.Right : bar.X) - 2 * padding;
 
-        var hints = placing
+        var hints = CopyPaste.IsPasting
+            ? "LMB: paste   PgUp-Del: rotate   Ctrl + wheel: closer / further   Esc: stop pasting"
+            : placing
             ? "LMB: place   RMB: remove   Ctrl + drag: line   Ctrl + Shift + drag: plane   Ctrl + wheel: variant   PgUp-Del: rotate   Esc: stop"
             : "LMB: select   Shift / Ctrl: add / toggle   Drag: box   Del: remove   MMB: orbit   Shift + MMB: pan   Wheel: zoom   F: frame";
         ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
             MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER, Math.Max(0, rightWidth));
 
-        var info = placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : DescribeHover();
+        var info = CopyPaste.IsPasting ? "Pasting" : placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : DescribeHover();
         ui.Label(new Vector2(bar.X + padding, bar.Center.Y), info, Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, leftWidth));
     }
@@ -836,6 +913,7 @@ public sealed class ShipyardScreen : MyModScreen
 
     private void SelectBlock(MyCubeBlockDefinition definition)
     {
+        CopyPaste.Cancel();
         var builder = Builder;
         if (builder == null || (builder.IsActivated && builder.CurrentBlockDefinition == definition))
             return;

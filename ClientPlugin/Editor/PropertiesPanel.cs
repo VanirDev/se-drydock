@@ -36,6 +36,8 @@ public sealed class PropertiesPanel
 
     public event Action PaintRequested;
 
+    public event Action CopyRequested;
+
     public void Draw(Ui ui, RectangleF area)
     {
         if (selection.IsEmpty)
@@ -78,6 +80,8 @@ public sealed class PropertiesPanel
         ui.Label(new Vector2(paintRect.X + ui.Px(30), paintRect.Center.Y), paintLabel, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         bx += paintWidth + gap;
 
+        if (ActionButton("Copy", "Copy the selection and paste it with the mouse (Ctrl + C, Ctrl + V pastes again)"))
+            CopyRequested?.Invoke();
         if (ActionButton("Delete", "Remove the selected blocks (Del)"))
             DeleteRequested?.Invoke();
         if (ActionButton("Clear", "Clear the selection (Esc)"))

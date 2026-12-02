@@ -47,6 +47,10 @@ Early development. Planned order of work:
 | Delete | Remove the selected blocks (asks first for 100 or more, or a whole grid) |
 | Paint (properties panel) | Paint the selection with the colour and skin from the colour picker |
 | P, or Colors in the toolbar | Open the game's colour picker |
+| Ctrl + C | Copy the selection and show its paste preview at the mouse |
+| Ctrl + X | Copy the selection, then remove it |
+| Ctrl + V | Paste what was copied last again |
+| While pasting | Left click pastes (snapping to and merging into a grid like the game's paste), rotation keys rotate, Ctrl + wheel moves the preview closer or further, Esc stops |
 | Esc | Cancel a box, leave the search box, stop placing, clear the selection, then close the editor |
 
 ## Building
