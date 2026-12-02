@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
 using ClientPlugin.UI;
+using Sandbox.Definitions;
 using Sandbox.Engine.Physics;
+using Sandbox.Engine.Utils;
 using Sandbox.Game.Entities;
+using Sandbox.Game.Multiplayer;
+using Sandbox.Game.SessionComponents;
 using Sandbox.Game.World;
 using Sandbox.ModAPI;
 using VRage;
@@ -18,6 +22,7 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// The editor itself: a full screen mod screen that owns keyboard and mouse input while open,
 /// drives the spectator camera as a CAD-style orbit camera and draws the editor UI.
+/// Building goes through the game's own block builder, aimed with the mouse instead of the crosshair.
 /// </summary>
 public sealed class ShipyardScreen : MyModScreen
 {
@@ -26,8 +31,21 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly OrbitCamera camera = new OrbitCamera();
     private readonly BlockPicker picker = new BlockPicker();
     private readonly Ui ui = new Ui();
+    private readonly MouseRayPlacementProvider placement = new MouseRayPlacementProvider();
+    private readonly ToolbarStrip toolbar;
 
+    private PalettePanel palette;
     private MyCubeGrid target;
+    private float previousIntersectionDistance;
+    private bool placerWasInHand;
+
+    // The game's HUD notifications are not drawn under the editor, so it shows its own messages
+    private const int VariantPaneMilliseconds = 2500;
+    private int variantPaneUntil;
+
+    private string message;
+    private Color messageColor;
+    private int messageUntil;
 
     private MyCameraControllerEnum previousCameraMode;
     private MatrixD previousSpectatorView;
@@ -45,6 +63,7 @@ public sealed class ShipyardScreen : MyModScreen
     public ShipyardScreen()
         : base("Shipyard")
     {
+        toolbar = new ToolbarStrip(text => ShowMessage(text, Color.OrangeRed));
         DrawMouseCursor = true;
         CloseOnEscape = true;
         SkipTransition = true;
@@ -59,6 +78,13 @@ public sealed class ShipyardScreen : MyModScreen
         var session = MySession.Static;
         previousCameraMode = session.GetCameraControllerEnum();
         previousSpectatorView = MySpectator.Static.GetViewMatrix();
+        ShipyardController.CameraBeforeEditor = (previousCameraMode, previousSpectatorView);
+
+        // Third person movement leaves a pending "save camera settings" request that is only processed while
+        // the camera is not first person. The editor's camera would process it and store third person for the
+        // character, so the next load would start in third person. In first person nothing should be stored.
+        if (previousCameraMode == MyCameraControllerEnum.Entity)
+            ThirdPersonSaveSettingsPending(MyThirdPersonSpectator.Static) = false;
 
         var gameCamera = MySector.MainCamera;
         var cameraPosition = gameCamera?.Position ?? Vector3D.Zero;
@@ -81,12 +107,41 @@ public sealed class ShipyardScreen : MyModScreen
 
         session.SetCameraController(MyCameraControllerEnum.Spectator, null, camera.Position);
         camera.Apply(MySpectator.Static);
+
+        previousIntersectionDistance = MyBlockBuilderBase.IntersectionDistance;
+        placerWasInHand = BlockInHand.IsPlacerEquipped;
+        UpdateRay();
+        MyBlockBuilderBase.PlacementProvider = placement;
+
+        palette = new PalettePanel(BlockCatalog.Load());
+        palette.SetSize(target?.GridSizeEnum ?? Builder?.CurrentBlockDefinition?.CubeSize ?? MyCubeSize.Large);
+        if (Builder?.IsActivated != true)
+            Builder?.CubeBuilderState?.SetCubeSize(palette.Size);
+        palette.BlockPicked += SelectBlock;
+        palette.SizeChanged += OnPaletteSizeChanged;
+
+        toolbar.Open();
     }
 
     protected override void OnClosed(bool isUnloading)
     {
         EndDrag();
         picker.Clear();
+        toolbar.Close();
+        ShipyardController.HideBuilderGhost = false;
+        ShipyardController.CameraBeforeEditor = null;
+
+        if (!isUnloading)
+        {
+            // Leave the character's hand as it was before the editor opened: a block that was in hand stays in
+            // hand (the builder goes back to crosshair aiming below), otherwise the hand is emptied
+            if (!placerWasInHand)
+                BlockInHand.PutAway();
+        }
+
+        // Back to crosshair aiming
+        MyBlockBuilderBase.PlacementProvider = null;
+        MyBlockBuilderBase.IntersectionDistance = previousIntersectionDistance;
 
         if (isUnloading)
             return;
@@ -99,6 +154,9 @@ public sealed class ShipyardScreen : MyModScreen
         if (previousCameraMode == MyCameraControllerEnum.Entity && controlled != null)
         {
             session.SetCameraController(MyCameraControllerEnum.Entity, controlled);
+
+            // The per-entity camera setting the game saves with the world, in case anything stored third person meanwhile
+            session.SaveControlledEntityCameraSettings(isFirstPerson: true);
         }
         else if (previousCameraMode == MyCameraControllerEnum.ThirdPersonSpectator && controlled != null)
         {
@@ -107,8 +165,10 @@ public sealed class ShipyardScreen : MyModScreen
         else
         {
             session.SetCameraController(MyCameraControllerEnum.Spectator);
-            MySpectator.Static.SetViewMatrix(previousSpectatorView);
         }
+
+        // Put the spectator back where it was in every mode, so it doesn't start from the editor's view later
+        MySpectator.Static.SetViewMatrix(previousSpectatorView);
     }
 
     protected override void OnUpdate(bool hasFocus)
@@ -118,6 +178,35 @@ public sealed class ShipyardScreen : MyModScreen
 
         // Write the camera every frame, nothing else moves the spectator while the editor is open
         camera.Apply(MySpectator.Static);
+
+        // The builder falls back to crosshair aiming whenever it is deactivated
+        if (MyBlockBuilderBase.PlacementProvider != placement)
+            MyBlockBuilderBase.PlacementProvider = placement;
+
+        // Where a block floats when the cursor is over empty space: at the pivot's depth,
+        // or just behind the surface under the cursor so the builder's cell raycasts reach it
+        var distance = picker.Grid != null
+            ? Vector3D.Distance(placement.RayStart, picker.HitPosition) + 3 * picker.Grid.GridSize
+            : camera.Distance;
+        MyBlockBuilderBase.IntersectionDistance = (float)Math.Max(distance, 2.0);
+    }
+
+    protected override bool OnCancelling()
+    {
+        // Esc steps back one level: leave the text box, then stop placing, then close the editor
+        if (ui.KeyboardCaptured)
+        {
+            ui.ClearFocus();
+            return false;
+        }
+
+        if (Builder?.IsActivated == true)
+        {
+            BlockInHand.PutAway();
+            return false;
+        }
+
+        return true;
     }
 
     #endregion
@@ -128,11 +217,46 @@ public sealed class ShipyardScreen : MyModScreen
     {
         // The editor hotkey is handled by ShipyardController, both for opening and closing
         var input = MyInput.Static;
+        UpdateRay();
         HandleMouse(input);
-        HandleViewKeys(input);
+
+        if (!ui.KeyboardCaptured)
+        {
+            HandleViewKeys(input);
+            toolbar.HandleKeys(input);
+        }
+
+        if (CanForwardToBuilder(input))
+            Builder?.HandleGameInput();
 
         // Apply right away, so this frame already renders the new view
         camera.Apply(MySpectator.Static);
+    }
+
+    /// <summary>
+    /// The game's builder reads its controls straight from the input state: left click places,
+    /// right click removes, Ctrl + drag fills lines, the rotation keys rotate, and so on.
+    /// It only gets input while the mouse is over the world and nothing else claimed it.
+    /// </summary>
+    private bool CanForwardToBuilder(IMyInput input)
+    {
+        return IsMouseOverWorld
+               && !ui.KeyboardCaptured
+               && !input.IsMiddleMousePressed()
+               && !input.IsNewKeyPressed(MyKeys.Escape)
+               // The wheel zooms the camera, the builder would also cycle block variants with it
+               && input.DeltaMouseScrollWheelValue() == 0;
+    }
+
+    private bool IsMouseOverWorld => drag == DragMode.None && !ui.MouseOverUi;
+
+    private void UpdateRay()
+    {
+        if (drag != DragMode.None || !MyScreenSpace.TryGetCursorPositionPixels(out var cursor))
+            return;
+
+        if (BlockPicker.TryGetRay(cursor, out var from, out var to))
+            placement.SetRay(from, Vector3D.Normalize(to - from));
     }
 
     private void HandleMouse(IMyInput input)
@@ -149,6 +273,16 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
+        // Ctrl + wheel steps through the variants of the block in hand wherever the cursor is, including over
+        // the variant pane, which can be clicked and so counts as UI
+        var wheel = Ui.WheelNotches;
+        if (wheel != 0 && input.IsAnyCtrlKeyPressed() && Builder?.IsActivated == true)
+        {
+            CycleVariant(wheel > 0 ? -1 : 1);
+            variantPaneUntil = Now + VariantPaneMilliseconds;
+            return;
+        }
+
         if (ui.MouseOverUi)
             return;
 
@@ -158,9 +292,9 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
-        var wheel = input.DeltaMouseScrollWheelValue();
+        // The plain wheel zooms (the game would step through block variants with it)
         if (wheel != 0)
-            camera.Zoom(wheel / 120f, Config.Current.ZoomStep);
+            camera.Zoom(wheel, Config.Current.ZoomStep);
     }
 
     private void BeginDrag(IMyInput input, DragMode mode)
@@ -168,6 +302,7 @@ public sealed class ShipyardScreen : MyModScreen
         drag = mode;
         dragAnchor = input.GetMousePosition();
         DrawMouseCursor = false;
+        ShipyardController.HideBuilderGhost = true;
     }
 
     private void ContinueDrag(IMyInput input)
@@ -193,6 +328,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         drag = DragMode.None;
         DrawMouseCursor = true;
+        ShipyardController.HideBuilderGhost = false;
     }
 
     private void HandleViewKeys(IMyInput input)
@@ -222,26 +358,50 @@ public sealed class ShipyardScreen : MyModScreen
     {
         ui.Begin();
 
+        // The ghost block follows the cursor, hide it while the cursor is over the editor's panels and toolbar
+        ShipyardController.HideBuilderGhost = drag != DragMode.None || ui.MouseOverUi;
+
         if (drag == DragMode.None && ui.HasMouse && !ui.MouseOverUi)
             picker.Update(ui.Mouse);
-        else if (drag != DragMode.None)
+        else
             picker.Clear();
 
-        if (picker.HasBlock)
+        // While placing, the builder draws its own ghost block and removal highlight
+        var placing = Builder?.IsActivated == true;
+        if (picker.HasBlock && !placing)
             Overlay.DrawHoverHighlight(picker.Block);
 
         if (drag != DragMode.None)
             Overlay.DrawPivot(camera);
 
-        DrawToolbar();
-        DrawStatusBar();
+        // Follow the grid size of the block in hand, it can change through the toolbar
+        if (placing && Builder.CurrentBlockDefinition != null)
+            palette.SetSize(Builder.CurrentBlockDefinition.CubeSize);
+
+        var current = placing ? Builder.CurrentBlockDefinition : null;
+        DrawToolbar(placing);
+        palette.Draw(ui, PaletteArea, current);
+        DrawStatusBar(placing);
+        toolbar.Draw(ui, IsActiveBlock);
+        DrawVariantPane(current);
+        DrawMessage(toolbar.Area.Y - ui.Px(48));
+#if DEBUG
+        DrawBuilderDiagnostics();
+#endif
 
         ui.End();
     }
 
-    private void DrawToolbar()
+    private float ToolbarHeight => ui.Px(40);
+
+    private float StatusBarHeight => ui.Px(28);
+
+    private RectangleF PaletteArea =>
+        new RectangleF(ui.Screen.X, ui.Screen.Y + ToolbarHeight, ui.Px(500), ui.Screen.Height - ToolbarHeight - StatusBarHeight);
+
+    private void DrawToolbar(bool placing)
     {
-        var height = ui.Px(40);
+        var height = ToolbarHeight;
         var bar = new RectangleF(ui.Screen.X, ui.Screen.Y, ui.Screen.Width, height);
         ui.Panel(bar);
 
@@ -253,13 +413,18 @@ public sealed class ShipyardScreen : MyModScreen
         ui.Label(new Vector2(x, bar.Center.Y), "SHIPYARD", Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         x += ui.MeasureText("SHIPYARD").X + ui.Px(24);
 
-        bool ToolbarButton(string label, string hint)
+        bool ToolbarButton(string label, string hint, bool active = false)
         {
             var width = ui.ButtonWidth(label);
-            var clicked = ui.Button(new RectangleF(x, y, width, buttonHeight), label, hint: hint);
+            var clicked = ui.Button(new RectangleF(x, y, width, buttonHeight), label, active, hint);
             x += width + gap;
             return clicked;
         }
+
+        if (ToolbarButton("Select", "Inspect blocks without building (Esc while placing)", !placing) && placing)
+            BlockInHand.PutAway();
+
+        x += gap * 2;
 
         if (ToolbarButton("Frame", "Fit the target grid in view (F)"))
             FrameTarget();
@@ -288,21 +453,156 @@ public sealed class ShipyardScreen : MyModScreen
             Close();
     }
 
-    private void DrawStatusBar()
+    private static int Now => Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
+
+    /// <summary>
+    /// While Ctrl + wheel steps through variants: the whole variant group as a grid of icons above the active toolbar
+    /// slot, with the block in hand highlighted. A variant can be clicked to take it. Shown from the first wheel step
+    /// until a few seconds after the last one (kept open while the cursor is over it), and hidden as soon as Ctrl is
+    /// released.
+    /// </summary>
+    private void DrawVariantPane(MyCubeBlockDefinition current)
     {
-        var height = ui.Px(28);
+        if (!MyInput.Static.IsAnyCtrlKeyPressed())
+            variantPaneUntil = 0;
+
+        if (current == null || Now >= variantPaneUntil)
+            return;
+
+        var variants = GetVariants();
+        var index = variants.IndexOf(current);
+        if (variants.Count < 2 || index < 0)
+            return;
+
+        // Grows sideways up to 5 tiles, then adds rows. Very large groups show a window of rows around the block in hand.
+        const int maxColumns = 5;
+        const int maxRows = 8;
+        var columns = Math.Min(variants.Count, maxColumns);
+        var totalRows = (variants.Count + columns - 1) / columns;
+        var rows = Math.Min(totalRows, maxRows);
+        var firstRow = MathHelper.Clamp(index / columns - rows / 2, 0, totalRows - rows);
+
+        var padding = ui.Px(6);
+        var gap = ui.Px(4);
+        var tile = ui.Px(56);
+        var width = 2 * padding + columns * tile + (columns - 1) * gap;
+        var height = 2 * padding + rows * tile + (rows - 1) * gap;
+        var centerX = toolbar.ActiveSlotRect?.Center.X ?? toolbar.Area.Center.X;
+        var x = MathHelper.Clamp(centerX - width / 2, ui.Screen.X + padding, ui.Screen.Right - width - padding);
+        var pane = new RectangleF(x, toolbar.Area.Y - ui.Px(48) - height, width, height);
+
+        ui.Panel(pane);
+        ui.Outline(pane, Theme.Border);
+        if (ui.IsHovered(pane))
+            variantPaneUntil = Math.Max(variantPaneUntil, Now + VariantPaneMilliseconds);
+
+        for (var row = 0; row < rows; row++)
+        {
+            for (var column = 0; column < columns; column++)
+            {
+                var i = (firstRow + row) * columns + column;
+                if (i >= variants.Count)
+                    break;
+
+                var variant = variants[i];
+                var rect = new RectangleF(pane.X + padding + column * (tile + gap), pane.Y + padding + row * (tile + gap), tile, tile);
+                var icon = MyStringId.GetOrCompute(variant.Id.ToString());
+                if (ui.IconButton(rect, icon, i == index, variant.DisplayNameText) && i != index)
+                    SetVariant(variant);
+            }
+        }
+
+        // More variants above or below the visible rows
+        if (firstRow > 0)
+            ui.Label(new Vector2(pane.Right - padding, pane.Y), "...", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_BOTTOM);
+        if (firstRow + rows < totalRows)
+            ui.Label(new Vector2(pane.Right - padding, pane.Bottom), "...", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
+    }
+
+    /// <summary>A toolbar slot's block is "in hand" if it is the block in hand, its other size, or another variant of it.</summary>
+    private static bool IsActiveBlock(MyCubeBlockDefinition slotBlock)
+    {
+        var current = Builder?.IsActivated == true ? Builder.CurrentBlockDefinition : null;
+        if (current == null || slotBlock == null)
+            return false;
+
+        if (slotBlock == current || SamePair(slotBlock, current))
+            return true;
+        if (slotBlock.BlockVariantsGroup != null && slotBlock.BlockVariantsGroup == current.BlockVariantsGroup)
+            return true;
+
+        // The variants the builder steps through for the block in hand
+        var variants = Builder.CubeBuilderState?.CurrentBlockDefinitionStages;
+        if (variants == null)
+            return false;
+
+        foreach (var variant in variants)
+        {
+            if (variant == slotBlock || SamePair(variant, slotBlock))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool SamePair(MyCubeBlockDefinition a, MyCubeBlockDefinition b)
+    {
+        return !string.IsNullOrEmpty(a.BlockPairName) && a.BlockPairName == b.BlockPairName;
+    }
+
+    public void ShowMessage(string text, Color color, int milliseconds = 2500)
+    {
+        message = text;
+        messageColor = color;
+        messageUntil = Now + milliseconds;
+    }
+
+    /// <summary>A short message centred above the toolbar, fading out at the end.</summary>
+    private void DrawMessage(float bottom)
+    {
+        var remaining = messageUntil - Now;
+        if (message == null || remaining <= 0)
+            return;
+
+        var alpha = Math.Min(1f, remaining / 500f);
+        var size = ui.MeasureText(message) + new Vector2(ui.Px(24), ui.Px(10));
+        var rect = new RectangleF(ui.Screen.Center.X - size.X / 2, bottom - size.Y, size.X, size.Y);
+        ui.Fill(rect, Theme.Tooltip * alpha);
+        ui.Label(rect.Center, message, messageColor * alpha, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
+    }
+
+    private void DrawStatusBar(bool placing)
+    {
+        var height = StatusBarHeight;
         var bar = new RectangleF(ui.Screen.X, ui.Screen.Bottom - height, ui.Screen.Width, height);
-        ui.Panel(bar);
 
+        // The toolbar sits on top of the middle of the bar, the bar is split around it
         var padding = ui.Px(14);
-        var hints = "Middle drag: orbit   Shift + middle drag: pan   Wheel: zoom   F: frame";
-        var hintsWidth = ui.MeasureText(hints).X;
-        ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
-            MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+        var toolbarArea = toolbar.Area;
+        var hasToolbar = toolbarArea.Width > 0;
+        if (hasToolbar)
+        {
+            var gap = ui.Px(8);
+            ui.Panel(new RectangleF(bar.X, bar.Y, Math.Max(0, toolbarArea.X - gap - bar.X), bar.Height));
+            ui.Panel(new RectangleF(toolbarArea.Right + gap, bar.Y, Math.Max(0, bar.Right - toolbarArea.Right - gap), bar.Height));
+        }
+        else
+        {
+            ui.Panel(bar);
+        }
 
-        var info = DescribeHover();
+        var leftWidth = (hasToolbar ? toolbarArea.X : bar.Right) - bar.X - 2 * padding;
+        var rightWidth = bar.Right - (hasToolbar ? toolbarArea.Right : bar.X) - 2 * padding;
+
+        var hints = placing
+            ? "LMB: place   RMB: remove   Ctrl + drag: line   Ctrl + Shift + drag: plane   Ctrl + wheel: variant   PgUp-Del: rotate   Esc: stop"
+            : "MMB: orbit   Shift + MMB: pan   Wheel: zoom   F: frame   1-9: toolbar";
+        ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
+            MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER, Math.Max(0, rightWidth));
+
+        var info = placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : DescribeHover();
         ui.Label(new Vector2(bar.X + padding, bar.Center.Y), info, Theme.Text,
-            MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, bar.Width - hintsWidth - 3 * padding));
+            MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, leftWidth));
     }
 
     private string DescribeHover()
@@ -316,6 +616,125 @@ public sealed class ShipyardScreen : MyModScreen
         var position = block.Position;
         return $"{name}   {size} grid \"{picker.Grid.DisplayName}\"   ({position.X}, {position.Y}, {position.Z})";
     }
+
+    #endregion
+
+    #region Building
+
+    private static MyCubeBuilder Builder => MyCubeBuilder.Static;
+
+    private void SelectBlock(MyCubeBlockDefinition definition)
+    {
+        var builder = Builder;
+        if (builder == null || (builder.IsActivated && builder.CurrentBlockDefinition == definition))
+            return;
+
+        // Activating the block that is already selected makes the builder switch grid size,
+        // so always start from a deactivated builder to get exactly the block that was picked
+        if (builder.IsActivated)
+            builder.Deactivate();
+
+        // With nothing in hand the builder activates the block in its current size mode (a small block turns into
+        // its large counterpart), so switch the size mode first, and make sure the exact variant picked is in hand
+        builder.CubeBuilderState?.SetCubeSize(definition.CubeSize);
+        builder.Activate(definition.Id);
+        if (builder.IsActivated && builder.CurrentBlockDefinition != definition)
+            UpdateCubeBlockStageDefinition(builder, definition);
+
+        MyBlockBuilderBase.PlacementProvider = placement;
+    }
+
+    private static readonly Action<MyCubeBuilder, MyCubeBlockDefinition> UpdateCubeBlockStageDefinition =
+        HarmonyLib.AccessTools.MethodDelegate<Action<MyCubeBuilder, MyCubeBlockDefinition>>(
+            HarmonyLib.AccessTools.Method(typeof(MyCubeBuilder), "UpdateCubeBlockStageDefinition"));
+
+    /// <summary>
+    /// Steps through the variants of the block in hand, the same list and filters the game uses for its mouse wheel
+    /// (MyCubeBuilder.HandleBlockVariantsInput). The rotation of each variant is remembered by the game.
+    /// </summary>
+    private static void CycleVariant(int direction)
+    {
+        var builder = Builder;
+        var current = builder?.CurrentBlockDefinition;
+        var variants = GetVariants();
+        if (current == null || variants.Count < 2)
+            return;
+
+        if (MyInput.Static.GetMouseScrollBlockSelectionInversion())
+            direction = -direction;
+
+        var index = Math.Max(0, variants.IndexOf(current));
+        SetVariant(variants[((index + direction) % variants.Count + variants.Count) % variants.Count]);
+    }
+
+    /// <summary>Switches the block in hand to another variant of its group, as the game's mouse wheel does.</summary>
+    private static void SetVariant(MyCubeBlockDefinition variant)
+    {
+        var builder = Builder;
+        if (builder?.CubeBuilderState == null)
+            return;
+
+        UpdateCubeBlockStageDefinition(builder, variant);
+        builder.CubeBuilderState.SetCurrentBlockForBlockVariantGroup(MyDefinitionManager.Static.GetDefinitionGroup(variant.BlockPairName));
+    }
+
+    /// <summary>The variants of the block in hand that can be used, with the game's own filters for its mouse wheel.</summary>
+    private static List<MyCubeBlockDefinition> GetVariants()
+    {
+        var result = new List<MyCubeBlockDefinition>();
+        var stages = Builder?.CubeBuilderState?.CurrentBlockDefinitionStages;
+        if (stages == null)
+            return result;
+
+        var dlc = MySession.Static.GetComponent<MySessionComponentDLC>();
+        foreach (var candidate in stages)
+        {
+            if (candidate.Public && !candidate.IsInventoryItem && (dlc == null || dlc.HasDefinitionDLC(candidate, Sync.MyId)))
+                result.Add(candidate);
+        }
+
+        return result;
+    }
+
+    private void OnPaletteSizeChanged(MyCubeSize size)
+    {
+        var current = Builder?.IsActivated == true ? Builder.CurrentBlockDefinition : null;
+        if (current == null)
+        {
+            // Nothing in hand: the next block taken from the toolbar comes in this size
+            Builder?.CubeBuilderState?.SetCubeSize(size);
+            return;
+        }
+
+        // Keep building with the same block in the other grid size, if there is one
+        var counterpart = MyDefinitionManager.Static.TryGetDefinitionGroup(current.BlockPairName)?[size];
+        if (counterpart != null && counterpart.Public)
+            SelectBlock(counterpart);
+        else
+            BlockInHand.PutAway();
+    }
+
+#if DEBUG
+    /// <summary>Builder state, to diagnose placement problems in debug builds.</summary>
+    private void DrawBuilderDiagnostics()
+    {
+        var builder = Builder;
+        if (builder == null)
+            return;
+
+        var state = HarmonyLib.Traverse.Create(builder);
+        var space = state.Field("m_gizmo").Property("SpaceDefault");
+        var currentGrid = state.Property("CurrentGrid").GetValue<MyCubeGrid>();
+        var text = $"builder active={builder.IsActivated} dynamic={builder.DynamicMode} grid={currentGrid?.DisplayName ?? "none"} " +
+                   $"provider={(MyBlockBuilderBase.PlacementProvider == placement ? "mouse" : "other")} dist={MyBlockBuilderBase.IntersectionDistance:0.0} " +
+                   $"remove={(space.Field("m_removeBlock").GetValue() != null ? "yes" : "no")} start={space.Field("m_startBuild").GetValue() ?? "-"} " +
+                   $"startRemove={space.Field("m_startRemove").GetValue() ?? "-"} " +
+                   $"continue={space.Field("m_continueBuild").GetValue() ?? "-"} placementMode={builder.CubePlacementMode}";
+
+        var position = new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(8));
+        ui.Label(position, text, Theme.Accent);
+    }
+#endif
 
     #endregion
 
@@ -373,6 +792,9 @@ public sealed class ShipyardScreen : MyModScreen
     }
 
     #endregion
+
+    private static readonly HarmonyLib.AccessTools.FieldRef<MyThirdPersonSpectator, bool> ThirdPersonSaveSettingsPending =
+        HarmonyLib.AccessTools.FieldRefAccess<MyThirdPersonSpectator, bool>("m_saveSettings");
 
     private static float VerticalFov => MySector.MainCamera?.FieldOfView ?? MathHelper.ToRadians(70);
 

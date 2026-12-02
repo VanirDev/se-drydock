@@ -14,6 +14,7 @@ public static class Theme
     public static readonly Color Button = new Color(36, 46, 58, 235);
     public static readonly Color ButtonHover = new Color(52, 68, 86, 245);
     public static readonly Color ButtonPressed = new Color(28, 36, 46, 245);
+    public static readonly Color ButtonNew = new Color(58, 80, 98, 245);
     public static readonly Color ButtonActive = new Color(40, 110, 160, 245);
 
     public static readonly Color Text = new Color(190, 205, 215);
