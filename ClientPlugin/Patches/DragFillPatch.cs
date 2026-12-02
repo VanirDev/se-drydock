@@ -162,7 +162,10 @@ public static class DragFillPatch
             var axisOffset = Vector3D.Dot(axisDirection, offset);
             var t = (cosine * axisOffset - rayOffset) / denominator;
             var u = (axisOffset - cosine * rayOffset) / denominator;
-            if (t <= 0)
+
+            // The closest point has to be out near the start cell. When the camera sits on the axis line, the
+            // ray always meets that axis right at the camera, which would send the line towards the camera.
+            if (t < 0.5 * offset.Length())
                 continue;
 
             var gap = (origin + direction * t - (startCenter + axisDirection * u)).Length();

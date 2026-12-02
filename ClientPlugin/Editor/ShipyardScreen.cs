@@ -125,16 +125,10 @@ public sealed class ShipyardScreen : MyModScreen
 
         if (!isUnloading)
         {
-            // Leave the character's hand as it was before the editor opened
-            if (placerWasInHand)
-            {
-                if (Builder?.IsActivated == true)
-                    Builder.Deactivate();
-            }
-            else
-            {
+            // Leave the character's hand as it was before the editor opened: a block that was in hand stays in
+            // hand (the builder goes back to crosshair aiming below), otherwise the hand is emptied
+            if (!placerWasInHand)
                 BlockInHand.PutAway();
-            }
         }
 
         // Back to crosshair aiming
