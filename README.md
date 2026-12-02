@@ -1,0 +1,58 @@
+# Shipyard
+
+A [Pulsar](https://github.com/SpaceGT/Pulsar) client plugin that adds a CAD-style ship editor to
+Space Engineers. Instead of flying around in first person and aiming at blocks, you orbit, pan and
+zoom around the ship with the mouse and work from on-screen panels, closer to Fusion 360 or
+SOLIDWORKS than to a shooter.
+
+Shipyard is a design tool. It runs in **offline single player creative** worlds: build the ship
+there, save it as a blueprint (Ctrl+B) and build it in survival with a projector.
+
+**Requires Space Engineers 1.211 or newer.** The UI is drawn with the screen-space drawing API
+added to the game in 1.211.
+
+## Status
+
+Early development. Planned order of work:
+
+1. Editor mode: orbit camera, cursor, snap views, toolbar, block under the cursor highlighted
+2. Placing and removing blocks with the mouse, block palette
+3. Selection: click and box select, delete, paint, copy, properties panel
+4. Undo and redo, mirror planes, measuring, ship statistics
+
+## Building
+
+Prerequisites:
+
+- [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0), plus the
+  [.NET Framework 4.8.1 Developer Pack](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net481)
+  on Windows
+- A Space Engineers 1.211+ install (only its `Bin64` folder is needed to compile)
+
+The game is located automatically through Steam. To point the build at a different `Bin64`
+folder, create `Directory.Build.props.user` in the repository root (it is not committed):
+
+```xml
+<Project>
+  <PropertyGroup>
+    <Bin64>C:\path\to\SpaceEngineers\Bin64</Bin64>
+    <!-- Optional: deploy each build into Pulsar's Local plugin folder -->
+    <Pulsar>$(APPDATA)\Pulsar</Pulsar>
+  </PropertyGroup>
+</Project>
+```
+
+Then run `dotnet build`. On Windows this builds both `net48` (Pulsar `Legacy`) and `net10.0`
+(Pulsar `Interim`); elsewhere it builds `net10.0` only.
+
+To test exactly what players get, start Pulsar with `-sources`, add this repository as a
+development folder in the Sources dialog and enable it in the plugin list.
+
+## Reporting bugs
+
+Open an issue on [GitHub](https://github.com/VanirDev/se-shipyard/issues) with the Pulsar log
+(`%AppData%\Pulsar\Legacy\info.log`) and the game log attached.
+
+## License
+
+[MIT](LICENSE)
