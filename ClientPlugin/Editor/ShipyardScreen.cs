@@ -131,8 +131,10 @@ public sealed class ShipyardScreen : MyModScreen
         else
         {
             session.SetCameraController(MyCameraControllerEnum.Spectator);
-            MySpectator.Static.SetViewMatrix(previousSpectatorView);
         }
+
+        // Put the spectator back where it was in every mode, so it doesn't start from the editor's view later
+        MySpectator.Static.SetViewMatrix(previousSpectatorView);
     }
 
     protected override void OnUpdate(bool hasFocus)
