@@ -10,8 +10,7 @@ namespace ClientPlugin.Editor;
 
 /// <summary>
 /// Left side panel with the contents of the game's G menu: Home, the categories in the game's order, and the same
-/// tiles in the same order, ten to a row. Tiles can be clicked to build with that block, in the tile's own grid size,
-/// or dragged onto the toolbar.
+/// tiles in the same order, ten to a row. Tiles can be clicked to build with that block or dragged onto the toolbar.
 /// </summary>
 public sealed class PalettePanel
 {

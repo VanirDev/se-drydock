@@ -114,7 +114,7 @@ public sealed class ShipyardScreen : MyModScreen
         MyBlockBuilderBase.PlacementProvider = placement;
 
         palette = new PalettePanel(BlockCatalog.Load());
-        palette.BlockPicked += SelectBlock;
+        palette.BlockPicked += PickTile;
 
         toolbar.Open();
     }
@@ -614,6 +614,50 @@ public sealed class ShipyardScreen : MyModScreen
     #region Building
 
     private static MyCubeBuilder Builder => MyCubeBuilder.Static;
+
+    /// <summary>
+    /// A palette tile stands for both sizes of its block. Like the size choice of the G menu's info panel, it gives
+    /// the size the builder is set to. Like a toolbar slot, picking it again while its block is in hand switches size.
+    /// </summary>
+    private void PickTile(MyCubeBlockDefinition tileBlock)
+    {
+        var builder = Builder;
+        var held = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
+
+        MyCubeBlockDefinition block;
+        if (held != null && IsSameTile(held, tileBlock))
+        {
+            // Keep the variant in hand, in the other size if it has one
+            block = InSize(held, held.CubeSize == MyCubeSize.Large ? MyCubeSize.Small : MyCubeSize.Large) ?? held;
+            if (block == held)
+                return;
+        }
+        else
+        {
+            var size = builder?.CubeBuilderState?.CubeSizeMode ?? tileBlock.CubeSize;
+            block = InSize(tileBlock, size) ?? tileBlock;
+        }
+
+        SelectBlock(block);
+    }
+
+    private static bool IsSameTile(MyCubeBlockDefinition held, MyCubeBlockDefinition tileBlock)
+    {
+        if (held == tileBlock || (!string.IsNullOrEmpty(held.BlockPairName) && held.BlockPairName == tileBlock.BlockPairName))
+            return true;
+
+        return tileBlock.BlockVariantsGroup != null && tileBlock.BlockVariantsGroup == held.BlockVariantsGroup;
+    }
+
+    /// <summary>The block of the same pair in the given size, if it exists and can be used.</summary>
+    private static MyCubeBlockDefinition InSize(MyCubeBlockDefinition block, MyCubeSize size)
+    {
+        if (block.CubeSize == size)
+            return block;
+
+        var sized = string.IsNullOrEmpty(block.BlockPairName) ? null : MyDefinitionManager.Static.TryGetDefinitionGroup(block.BlockPairName)?[size];
+        return sized != null && sized.Public && sized.Enabled ? sized : null;
+    }
 
     private void SelectBlock(MyCubeBlockDefinition definition)
     {
