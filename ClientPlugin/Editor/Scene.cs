@@ -58,8 +58,8 @@ public static class Scene
                 data.Skybox = skybox;
                 data.SkyboxOrientation = Quaternion.Identity;
 
-                // No sun disc on a plain backdrop. Tone mapping compresses the sky's brightness, so it's raised to
-                // reach a mid grey and a near white on screen.
+                // No sun disc on a plain backdrop. The exposure is fixed then (BackdropExposurePatch), the brightness
+                // is tuned for a mid grey and a near white on screen.
                 light.SunDiscIntensity = 0f;
                 light.SkyboxBrightness *= brightness;
             }
@@ -84,8 +84,8 @@ public static class Scene
             byte shade;
             (shade, brightness) = background switch
             {
-                SceneBackground.Grey => ((byte)128, 2.5f),
-                SceneBackground.White => ((byte)255, 6f),
+                SceneBackground.Grey => ((byte)128, 2f),
+                SceneBackground.White => ((byte)255, 2.6f),
                 _ => ((byte)0, 1f),
             };
 

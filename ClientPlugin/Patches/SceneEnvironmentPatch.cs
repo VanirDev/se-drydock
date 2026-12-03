@@ -54,3 +54,33 @@ public static class SunFlarePatch
         flare.UpdateLight();
     }
 }
+
+/// <summary>
+/// Eye adaptation exposes for the average brightness on screen, which pulls a white backdrop down to grey and the
+/// ship with it. On a plain backdrop the editor uses a fixed exposure instead. The game's own settings are passed by
+/// reference and kept, so an adjusted copy is sent right after them; the renderer applies the last one.
+/// </summary>
+[HarmonyPatch(typeof(MyRenderProxy), nameof(MyRenderProxy.SwitchPostprocessSettings))]
+public static class BackdropExposurePatch
+{
+    private static bool sending;
+
+    // ReSharper disable once UnusedMember.Local
+    private static void Postfix(ref MyPostprocessSettings settings)
+    {
+        if (sending || !ShipyardController.IsOpen || Config.Current.Background == SceneBackground.World || !settings.EnableEyeAdaptation)
+            return;
+
+        var copy = settings;
+        copy.EnableEyeAdaptation = false;
+        sending = true;
+        try
+        {
+            MyRenderProxy.SwitchPostprocessSettings(ref copy);
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+}
