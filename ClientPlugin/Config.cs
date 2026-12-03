@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using ClientPlugin.Editor;
 using ClientPlugin.Settings;
 using ClientPlugin.Settings.Elements;
 using ClientPlugin.Settings.Tools;
@@ -17,6 +18,13 @@ public class Config : INotifyPropertyChanged
     private float panSensitivity = 1f;
     private float zoomStep = 0.15f;
     private bool invertOrbitY;
+    private CameraUp cameraUp = CameraUp.Up;
+    private SceneBackground background = SceneBackground.World;
+    private bool customLight;
+    private float lightAzimuth = 35f;
+    private float lightElevation = 40f;
+    private bool lightFollowsCamera = true;
+    private float ambientIntensity = 1f;
 
     #endregion
 
@@ -59,6 +67,56 @@ public class Config : INotifyPropertyChanged
     {
         get => invertOrbitY;
         set => SetField(ref invertOrbitY, value);
+    }
+
+    [Dropdown(description: "The grid direction the orbit camera treats as up")]
+    public CameraUp CameraUp
+    {
+        get => cameraUp;
+        set => SetField(ref cameraUp, value);
+    }
+
+    [Separator("Scene")]
+    [Dropdown(description: "What the editor shows behind the ship: the world's sky, or a plain grey or white backdrop")]
+    public SceneBackground Background
+    {
+        get => background;
+        set => SetField(ref background, value);
+    }
+
+    [Checkbox(description: "Light the scene from a direction of your choice instead of the world's sun")]
+    public bool CustomLight
+    {
+        get => customLight;
+        set => SetField(ref customLight, value);
+    }
+
+    [Slider(-180f, 180f, 5f, SliderAttribute.SliderType.Float, description: "Direction the light comes from, around the up axis (0 = from behind the camera when it follows the camera)")]
+    public float LightAzimuth
+    {
+        get => lightAzimuth;
+        set => SetField(ref lightAzimuth, value);
+    }
+
+    [Slider(-90f, 90f, 5f, SliderAttribute.SliderType.Float, description: "Height of the light above the horizon")]
+    public float LightElevation
+    {
+        get => lightElevation;
+        set => SetField(ref lightElevation, value);
+    }
+
+    [Checkbox(description: "Keep the light at the same angle to the camera while orbiting")]
+    public bool LightFollowsCamera
+    {
+        get => lightFollowsCamera;
+        set => SetField(ref lightFollowsCamera, value);
+    }
+
+    [Slider(0f, 4f, 0.1f, SliderAttribute.SliderType.Float, description: "Strength of the ambient (indirect) light")]
+    public float AmbientIntensity
+    {
+        get => ambientIntensity;
+        set => SetField(ref ambientIntensity, value);
     }
 
     #endregion

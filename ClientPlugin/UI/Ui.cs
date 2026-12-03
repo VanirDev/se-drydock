@@ -28,6 +28,15 @@ public sealed class Ui
     private readonly System.Collections.Generic.Dictionary<string, TextFieldState> textFields = new System.Collections.Generic.Dictionary<string, TextFieldState>();
     private RectangleF? clip;
 
+    // Popups (menus) are drawn after everything else, so the area they covered last frame is kept out of reach of
+    // the widgets drawn before them
+    private RectangleF? popupLastFrame;
+    private RectangleF? popupThisFrame;
+    private bool drawingPopup;
+
+    // The slider being dragged
+    private string activeSlider;
+
     // Drag and drop: a widget offers a payload on mouse down, it becomes a drag once the mouse moves
     private object dragPayload;
     private string[] dragIcons;
@@ -65,6 +74,12 @@ public sealed class Ui
         overUiThisFrame = false;
         tooltip = null;
         clip = null;
+        popupLastFrame = popupThisFrame;
+        popupThisFrame = null;
+        drawingPopup = false;
+
+        if (activeSlider != null && !MyInput.Static.IsLeftMousePressed())
+            activeSlider = null;
 
         UpdateDrag();
     }
@@ -104,7 +119,47 @@ public sealed class Ui
         }
     }
 
-    public bool IsHovered(RectangleF rect) => HasMouse && rect.Contains(Mouse) && (!clip.HasValue || clip.Value.Contains(Mouse));
+    public bool IsHovered(RectangleF rect) =>
+        HasMouse && rect.Contains(Mouse) && (!clip.HasValue || clip.Value.Contains(Mouse)) &&
+        (drawingPopup || !popupLastFrame.HasValue || !popupLastFrame.Value.Contains(Mouse));
+
+    /// <summary>True if the cursor is over a popup drawn this frame or the last one.</summary>
+    public bool IsOverPopup => HasMouse && ((popupThisFrame?.Contains(Mouse) ?? false) || (popupLastFrame?.Contains(Mouse) ?? false));
+
+    /// <summary>
+    /// Starts drawing a popup panel on top of everything drawn so far. Widgets drawn before it in later frames don't
+    /// react where it covers them. Dispose the result when the popup's widgets are drawn.
+    /// </summary>
+    public PopupScope Popup(RectangleF rect)
+    {
+        drawingPopup = true;
+        popupThisFrame = popupThisFrame.HasValue ? Union(popupThisFrame.Value, rect) : rect;
+        Panel(rect, Theme.Tooltip);
+        Outline(rect, Theme.Border);
+        return new PopupScope(this);
+    }
+
+    public readonly struct PopupScope : IDisposable
+    {
+        private readonly Ui ui;
+
+        public PopupScope(Ui ui)
+        {
+            this.ui = ui;
+        }
+
+        public void Dispose()
+        {
+            ui.drawingPopup = false;
+        }
+    }
+
+    private static RectangleF Union(RectangleF a, RectangleF b)
+    {
+        var left = Math.Min(a.X, b.X);
+        var top = Math.Min(a.Y, b.Y);
+        return new RectangleF(left, top, Math.Max(a.Right, b.Right) - left, Math.Max(a.Bottom, b.Bottom) - top);
+    }
 
     public void ClearFocus() => focusedId = null;
 
@@ -300,6 +355,53 @@ public sealed class Ui
             MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
 
         return hovered && MyInput.Static.IsNewLeftMousePressed();
+    }
+
+    /// <summary>
+    /// A horizontal slider with its label on the left and the value on the right. Click or drag on the track to set
+    /// it. Returns the new value.
+    /// </summary>
+    public float Slider(string id, RectangleF rect, string label, float value, float min, float max, string format, string hint = null)
+    {
+        var labelWidth = Px(90);
+        var valueWidth = Px(56);
+        Label(new Vector2(rect.X, rect.Center.Y), label, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+
+        var track = new RectangleF(rect.X + labelWidth, rect.Y, rect.Width - labelWidth - valueWidth, rect.Height);
+        var hovered = Interact(track, hint);
+        if (hovered && MyInput.Static.IsNewLeftMousePressed())
+            activeSlider = id;
+
+        if (activeSlider == id && HasMouse && track.Width > 0)
+            value = min + MathHelper.Clamp((Mouse.X - track.X) / track.Width, 0f, 1f) * (max - min);
+
+        var fraction = max > min ? MathHelper.Clamp((value - min) / (max - min), 0f, 1f) : 0f;
+        var bar = new RectangleF(track.X, track.Center.Y - Px(2), track.Width, Px(4));
+        Fill(bar, Theme.Button);
+        Fill(new RectangleF(bar.X, bar.Y, bar.Width * fraction, bar.Height), Theme.Accent * 0.8f);
+        var knob = Px(12);
+        Fill(new RectangleF(bar.X + bar.Width * fraction - knob / 2, track.Center.Y - knob / 2, knob, knob),
+            hovered || activeSlider == id ? Theme.TextBright : Theme.Text);
+
+        Label(new Vector2(rect.Right, rect.Center.Y), value.ToString(format), Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+        return value;
+    }
+
+    /// <summary>A check box with a label. Returns the new value.</summary>
+    public bool Checkbox(RectangleF rect, string label, bool value, string hint = null)
+    {
+        var hovered = Interact(rect, hint);
+        var box = Px(14);
+        var boxRect = new RectangleF(rect.X, rect.Center.Y - box / 2, box, box);
+        Fill(boxRect, hovered ? Theme.ButtonHover : Theme.Button);
+        Outline(boxRect, Theme.Border);
+        if (value)
+            Fill(new RectangleF(boxRect.X + Px(3), boxRect.Y + Px(3), box - Px(6), box - Px(6)), Theme.Accent);
+
+        Label(new Vector2(boxRect.Right + Px(8), rect.Center.Y), label, hovered ? Theme.TextBright : Theme.Text,
+            MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+
+        return hovered && MyInput.Static.IsNewLeftMousePressed() ? !value : value;
     }
 
     /// <summary>A list row with a left aligned label, optionally with the game's "new content" marker. Returns true when clicked.</summary>

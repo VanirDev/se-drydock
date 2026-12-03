@@ -60,6 +60,18 @@ public sealed class ShipyardScreen : MyModScreen
     private DragMode drag;
     private Vector2 dragAnchor;
 
+    // The toolbar's dropdown menus, and where their buttons were drawn
+    private Menu openMenu;
+    private RectangleF viewMenuButton;
+    private RectangleF sceneMenuButton;
+
+    private enum Menu
+    {
+        None,
+        View,
+        Scene,
+    }
+
     private enum DragMode
     {
         None,
@@ -117,6 +129,10 @@ public sealed class ShipyardScreen : MyModScreen
             camera.LookFrom(cameraPosition);
         }
 
+        // The chosen up direction, keeping the view the editor opened with
+        camera.SetUp(Config.Current.CameraUp);
+        MySector.ResetEyeAdaptation = true;
+
         session.SetCameraController(MyCameraControllerEnum.Spectator, null, camera.Position);
         camera.Apply(MySpectator.Static);
 
@@ -141,6 +157,19 @@ public sealed class ShipyardScreen : MyModScreen
         toolbar.Close();
         ShipyardController.HideBuilderGhost = false;
         ShipyardController.CameraBeforeEditor = null;
+        openMenu = Menu.None;
+        Scene.LightDirection = null;
+        MySector.ResetEyeAdaptation = true;
+
+        // Scene and camera choices made in the editor are kept
+        try
+        {
+            Settings.ConfigStorage.Save(Config.Current);
+        }
+        catch (Exception e)
+        {
+            MyLog.Default.WriteLine($"{Plugin.Name}: could not save the settings: {e}");
+        }
 
         if (!isUnloading)
         {
@@ -197,6 +226,9 @@ public sealed class ShipyardScreen : MyModScreen
         // Write the camera every frame, nothing else moves the spectator while the editor is open
         camera.Apply(MySpectator.Static);
 
+        // The light of the scene settings follows the camera's frame (and its yaw when set to follow the camera)
+        Scene.LightDirection = Config.Current.CustomLight ? Scene.ComputeLightDirection(camera, Config.Current) : null;
+
         // The builder falls back to crosshair aiming whenever it is deactivated
         if (MyBlockBuilderBase.PlacementProvider != placement)
             MyBlockBuilderBase.PlacementProvider = placement;
@@ -211,8 +243,14 @@ public sealed class ShipyardScreen : MyModScreen
 
     protected override bool OnCancelling()
     {
-        // Esc steps back one level: cancel a box selection, leave the text box, stop placing, clear the selection,
-        // then close the editor
+        // Esc steps back one level: close a menu, cancel a box selection, leave the text box, stop placing, clear the
+        // selection, then close the editor
+        if (openMenu != Menu.None)
+        {
+            openMenu = Menu.None;
+            return false;
+        }
+
         if (selectTool.IsActive)
         {
             selectTool.Cancel();
@@ -282,6 +320,7 @@ public sealed class ShipyardScreen : MyModScreen
     private bool CanForwardToBuilder(IMyInput input)
     {
         return IsMouseOverWorld
+               && openMenu == Menu.None
                && !selectTool.IsActive
                && !CopyPaste.IsPasting
                && !ui.KeyboardCaptured
@@ -353,6 +392,13 @@ public sealed class ShipyardScreen : MyModScreen
         if (input.IsNewMiddleMousePressed())
         {
             BeginDrag(input, input.IsAnyShiftKeyPressed() ? DragMode.Pan : DragMode.Orbit);
+            return;
+        }
+
+        // A click in the world while a menu is open only closes the menu
+        if (openMenu != Menu.None && (input.IsNewLeftMousePressed() || input.IsNewRightMousePressed()))
+        {
+            openMenu = Menu.None;
             return;
         }
 
@@ -604,6 +650,10 @@ public sealed class ShipyardScreen : MyModScreen
         if (drag != DragMode.None)
             Overlay.DrawPivot(camera);
 
+        // While the scene menu is open, show where the light comes from
+        if (openMenu == Menu.Scene && Scene.LightDirection.HasValue)
+            Overlay.DrawLightDirection(camera, Scene.LightDirection.Value);
+
         var current = placing ? Builder.CurrentBlockDefinition : null;
         DrawToolbar(placing);
         palette.Draw(ui, PaletteArea, current);
@@ -613,6 +663,7 @@ public sealed class ShipyardScreen : MyModScreen
         DrawVariantPane(current);
         DrawMessage(toolbar.Area.Y - ui.Px(48));
         DrawSelectionBox();
+        DrawMenus();
 #if DEBUG
         DrawBuilderDiagnostics();
 #endif
@@ -675,22 +726,19 @@ public sealed class ShipyardScreen : MyModScreen
         if (ToolbarButton("Frame", "Fit the target grid in view (F)"))
             FrameTarget();
 
-        x += gap * 2;
+        bool MenuButton(string label, string hint, Menu menu, out RectangleF rect)
+        {
+            var text = label + "  v";
+            var width = ui.ButtonWidth(text);
+            rect = new RectangleF(x, y, width, buttonHeight);
+            x += width + gap;
+            return ui.Button(rect, text, openMenu == menu, hint);
+        }
 
-        if (ToolbarButton("Front", "Front view (Numpad 1)"))
-            camera.SetView(ViewPreset.Front);
-        if (ToolbarButton("Back", "Back view (Ctrl + Numpad 1)"))
-            camera.SetView(ViewPreset.Back);
-        if (ToolbarButton("Right", "Right view (Numpad 3)"))
-            camera.SetView(ViewPreset.Right);
-        if (ToolbarButton("Left", "Left view (Ctrl + Numpad 3)"))
-            camera.SetView(ViewPreset.Left);
-        if (ToolbarButton("Top", "Top view (Numpad 7)"))
-            camera.SetView(ViewPreset.Top);
-        if (ToolbarButton("Bottom", "Bottom view (Ctrl + Numpad 7)"))
-            camera.SetView(ViewPreset.Bottom);
-        if (ToolbarButton("Iso", "Isometric view (Numpad 5)"))
-            camera.SetView(ViewPreset.Isometric);
+        if (MenuButton("View", "Standard views and the camera's up direction", Menu.View, out viewMenuButton))
+            openMenu = openMenu == Menu.View ? Menu.None : Menu.View;
+        if (MenuButton("Scene", "Backdrop, light direction and ambient light", Menu.Scene, out sceneMenuButton))
+            openMenu = openMenu == Menu.Scene ? Menu.None : Menu.Scene;
 
         const string closeLabel = "Close";
         var closeWidth = ui.ButtonWidth(closeLabel);
@@ -700,6 +748,145 @@ public sealed class ShipyardScreen : MyModScreen
     }
 
     private static int Now => Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
+
+    private void DrawMenus()
+    {
+        if (openMenu == Menu.None)
+            return;
+
+        var anchor = openMenu == Menu.View ? viewMenuButton : sceneMenuButton;
+        var width = ui.Px(openMenu == Menu.View ? 280 : 340);
+        var rowHeight = ui.Px(26);
+        var padding = ui.Px(8);
+        var rows = openMenu == Menu.View ? 7 + 1 + 2 : 1 + 1 + 1 + 4 + 1 + 1 + 1;
+        var height = 2 * padding + rows * rowHeight + ui.Px(16);
+        var rect = new RectangleF(anchor.X, anchor.Bottom + ui.Px(4), width, height);
+
+        // A click outside the menu and its button closes it
+        var clickedOutside = MyInput.Static.IsNewLeftMousePressed() && ui.HasMouse && !rect.Contains(ui.Mouse) && !anchor.Contains(ui.Mouse);
+
+        using (ui.Popup(rect))
+        {
+            var inner = new RectangleF(rect.X + padding, rect.Y + padding, rect.Width - 2 * padding, rect.Height - 2 * padding);
+            if (openMenu == Menu.View)
+                DrawViewMenu(inner, rowHeight);
+            else
+                DrawSceneMenu(inner, rowHeight);
+        }
+
+        if (clickedOutside)
+            openMenu = Menu.None;
+    }
+
+    private void DrawViewMenu(RectangleF area, float rowHeight)
+    {
+        var y = area.Y;
+
+        void ViewItem(string label, string shortcut, ViewPreset view)
+        {
+            var row = new RectangleF(area.X, y, area.Width, rowHeight);
+            y += rowHeight;
+            if (ui.ListItem(row, label, false))
+            {
+                camera.SetView(view);
+                openMenu = Menu.None;
+            }
+
+            ui.Label(new Vector2(row.Right - ui.Px(8), row.Center.Y), shortcut, Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+        }
+
+        ViewItem("Front", "Numpad 1", ViewPreset.Front);
+        ViewItem("Back", "Ctrl + Numpad 1", ViewPreset.Back);
+        ViewItem("Right", "Numpad 3", ViewPreset.Right);
+        ViewItem("Left", "Ctrl + Numpad 3", ViewPreset.Left);
+        ViewItem("Top", "Numpad 7", ViewPreset.Top);
+        ViewItem("Bottom", "Ctrl + Numpad 7", ViewPreset.Bottom);
+        ViewItem("Isometric", "Numpad 5", ViewPreset.Isometric);
+
+        // Which side of the grid is up for the orbit camera
+        y += ui.Px(8);
+        ui.Label(new Vector2(area.X, y + rowHeight / 2), "Up direction (grid)", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+        y += rowHeight;
+
+        var choices = new[] { CameraUp.Up, CameraUp.Forward, CameraUp.Right, CameraUp.Down, CameraUp.Backward, CameraUp.Left };
+        var gap = ui.Px(4);
+        var buttonWidth = (area.Width - 2 * gap) / 3;
+        for (var i = 0; i < choices.Length; i++)
+        {
+            var choice = choices[i];
+            var button = new RectangleF(area.X + (i % 3) * (buttonWidth + gap), y + (i / 3) * (rowHeight + gap), buttonWidth, rowHeight);
+            if (ui.Button(button, choice.ToString(), camera.UpAxis == choice, $"Orbit with the grid's {choice.ToString().ToLowerInvariant()} side up"))
+            {
+                camera.SetUp(choice);
+                Config.Current.CameraUp = choice;
+            }
+        }
+    }
+
+    private void DrawSceneMenu(RectangleF area, float rowHeight)
+    {
+        var config = Config.Current;
+        var y = area.Y;
+        var gap = ui.Px(4);
+
+        RectangleF Row()
+        {
+            var row = new RectangleF(area.X, y, area.Width, rowHeight);
+            y += rowHeight;
+            return row;
+        }
+
+        // Backdrop
+        var backgroundRow = Row();
+        ui.Label(new Vector2(backgroundRow.X, backgroundRow.Center.Y), "Backdrop", Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+        var choices = new[] { SceneBackground.World, SceneBackground.Grey, SceneBackground.White };
+        var labelWidth = ui.Px(90);
+        var buttonWidth = (backgroundRow.Width - labelWidth - 2 * gap) / choices.Length;
+        for (var i = 0; i < choices.Length; i++)
+        {
+            var button = new RectangleF(backgroundRow.X + labelWidth + i * (buttonWidth + gap), backgroundRow.Y + ui.Px(1), buttonWidth, rowHeight - ui.Px(2));
+            var hint = choices[i] == SceneBackground.World ? "The world's sky" : $"A plain {choices[i].ToString().ToLowerInvariant()} backdrop";
+            if (ui.Button(button, choices[i] == SceneBackground.World ? "Sky" : choices[i].ToString(), config.Background == choices[i], hint))
+                config.Background = choices[i];
+        }
+
+        y += ui.Px(8);
+
+        // Light
+        config.CustomLight = ui.Checkbox(Row(), "Custom light direction", config.CustomLight, "Light the ship from a direction of your choice instead of the sun");
+        if (config.CustomLight)
+        {
+            config.LightAzimuth = (float)Math.Round(ui.Slider("scene.azimuth", Row(), "Around", config.LightAzimuth, -180f, 180f, "0'°'",
+                "Angle around the up axis the light comes from"));
+            config.LightElevation = (float)Math.Round(ui.Slider("scene.elevation", Row(), "Height", config.LightElevation, -90f, 90f, "0'°'",
+                "Angle of the light above the horizon"));
+            config.LightFollowsCamera = ui.Checkbox(Row(), "Follows the camera", config.LightFollowsCamera,
+                "Keep the light at the same angle to the camera while orbiting (0° is from behind the camera)");
+        }
+        else
+        {
+            ui.Label(new Vector2(area.X, y + rowHeight / 2), "Lit by the world's sun", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+            y += 3 * rowHeight;
+        }
+
+        y += ui.Px(8);
+
+        // Ambient
+        config.AmbientIntensity = (float)Math.Round(ui.Slider("scene.ambient", Row(), "Ambient", config.AmbientIntensity, 0f, 4f, "0.0",
+            "Strength of the ambient (indirect) light, 1 is the game's"), 1);
+
+        y += ui.Px(4);
+        var reset = new RectangleF(area.X, y, ui.ButtonWidth("Reset"), rowHeight);
+        if (ui.Button(reset, "Reset", hint: "Back to the world's sky, sun and ambient light"))
+        {
+            config.Background = Config.Default.Background;
+            config.CustomLight = Config.Default.CustomLight;
+            config.LightAzimuth = Config.Default.LightAzimuth;
+            config.LightElevation = Config.Default.LightElevation;
+            config.LightFollowsCamera = Config.Default.LightFollowsCamera;
+            config.AmbientIntensity = Config.Default.AmbientIntensity;
+        }
+    }
 
     /// <summary>
     /// While Ctrl + wheel steps through variants: the whole variant group as a grid of icons above the active toolbar

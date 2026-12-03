@@ -4,6 +4,17 @@ using VRageMath;
 
 namespace ClientPlugin.Editor;
 
+/// <summary>The grid direction the orbit camera treats as up.</summary>
+public enum CameraUp
+{
+    Up,
+    Down,
+    Forward,
+    Backward,
+    Left,
+    Right,
+}
+
 public enum ViewPreset
 {
     Front,
@@ -38,8 +49,13 @@ public sealed class OrbitCamera
     /// <summary>Elevation above the frame's horizontal plane, -90 to +90 degrees.</summary>
     public double Pitch;
 
-    /// <summary>Reference orientation, the translation is ignored.</summary>
+    /// <summary>Reference orientation: the grid's, turned so <see cref="UpAxis"/> is up. The translation is ignored.</summary>
     public MatrixD Frame = MatrixD.Identity;
+
+    /// <summary>The grid's orientation, the views are relative to it.</summary>
+    public MatrixD GridFrame { get; private set; } = MatrixD.Identity;
+
+    public CameraUp UpAxis { get; private set; } = CameraUp.Up;
 
     /// <summary>Unit vector from the pivot towards the camera, in world space.</summary>
     public Vector3D Offset => Vector3D.TransformNormal(LocalOffset(), Frame);
@@ -53,9 +69,38 @@ public sealed class OrbitCamera
 
     public Vector3D Up => Vector3D.Cross(Right, Forward);
 
-    public void SetFrame(MatrixD frame)
+    public void SetFrame(MatrixD gridFrame)
     {
-        Frame = frame.GetOrientation();
+        GridFrame = gridFrame.GetOrientation();
+        Frame = UpRotation(UpAxis) * GridFrame;
+    }
+
+    /// <summary>Makes another grid direction the up axis, keeping the camera where it is.</summary>
+    public void SetUp(CameraUp up)
+    {
+        if (up == UpAxis)
+            return;
+
+        var position = Position;
+        UpAxis = up;
+        Frame = UpRotation(up) * GridFrame;
+        LookFrom(position);
+    }
+
+    /// <summary>The orbit frame in grid space: its up is the chosen grid direction, "behind" is a sensible neighbour.</summary>
+    private static MatrixD UpRotation(CameraUp up)
+    {
+        var (upVector, back) = up switch
+        {
+            CameraUp.Down => (Vector3D.Down, Vector3D.Backward),
+            CameraUp.Forward => (Vector3D.Forward, Vector3D.Up),
+            CameraUp.Backward => (Vector3D.Backward, Vector3D.Up),
+            CameraUp.Left => (Vector3D.Left, Vector3D.Backward),
+            CameraUp.Right => (Vector3D.Right, Vector3D.Backward),
+            _ => (Vector3D.Up, Vector3D.Backward),
+        };
+
+        return MatrixD.CreateWorld(Vector3D.Zero, -back, upVector);
     }
 
     /// <summary>Points the camera from where it is now, so entering the editor does not jump the view.</summary>
@@ -107,20 +152,28 @@ public sealed class OrbitCamera
         Distance = MathHelper.Clamp(radius / Math.Sin(verticalFov / 2.0) * 1.1, MinDistance, MaxDistance);
     }
 
+    /// <summary>Looks at the grid from one of its sides. The sides are the grid's, whichever direction is up.</summary>
     public void SetView(ViewPreset view)
     {
-        (Yaw, Pitch) = view switch
+        // Direction from the pivot to the camera, in grid space
+        var gridOffset = view switch
         {
-            ViewPreset.Front => (Math.PI, 0.0),
-            ViewPreset.Back => (0.0, 0.0),
-            ViewPreset.Right => (Math.PI / 2, 0.0),
-            ViewPreset.Left => (-Math.PI / 2, 0.0),
-            // Yaw 0 keeps the bow at the top of the screen when looking straight down or up
-            ViewPreset.Top => (0.0, MaxPitch),
-            ViewPreset.Bottom => (0.0, -MaxPitch),
-            ViewPreset.Isometric => (Math.PI * 0.75, IsoPitch),
-            _ => (Yaw, Pitch),
+            ViewPreset.Front => Vector3D.Forward,
+            ViewPreset.Back => Vector3D.Backward,
+            ViewPreset.Right => Vector3D.Right,
+            ViewPreset.Left => Vector3D.Left,
+            ViewPreset.Top => Vector3D.Up,
+            ViewPreset.Bottom => Vector3D.Down,
+            ViewPreset.Isometric => new Vector3D(Math.Sin(Math.PI * 0.75) * Math.Cos(IsoPitch), Math.Sin(IsoPitch), Math.Cos(Math.PI * 0.75) * Math.Cos(IsoPitch)),
+            _ => Offset,
         };
+
+        var world = Vector3D.TransformNormal(gridOffset, GridFrame);
+        var local = Vector3D.TransformNormal(world, MatrixD.Transpose(Frame));
+        Pitch = Math.Asin(MathHelper.Clamp(local.Y, -1, 1));
+
+        // Looking straight along the up axis, yaw 0 keeps the frame's forward at the top of the screen
+        Yaw = Math.Abs(local.Y) > 0.999 ? 0.0 : Math.Atan2(local.X, local.Z);
     }
 
     /// <summary>Writes the camera into the game's spectator, call it every frame while the editor is open.</summary>
