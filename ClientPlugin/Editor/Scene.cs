@@ -45,14 +45,11 @@ public static class Scene
             light.SunLightDirection = -(Vector3)LightDirection.Value;
 
         var ambient = Math.Max(0f, config.AmbientIntensity);
-        light.AmbientDiffuseFactor *= ambient;
-        light.AmbientSpecularFactor *= ambient;
-        light.AmbientForwardPass *= ambient;
-
         var background = config.Background;
         if (background != SceneBackground.World)
         {
-            var skybox = Backdrop.GetPath(background, out var brightness);
+            var skybox = Backdrop.GetPath(background, out var brightness, out var backdropAmbient);
+            ambient *= backdropAmbient;
             if (skybox != null)
             {
                 data.Skybox = skybox;
@@ -64,6 +61,10 @@ public static class Scene
                 light.SkyboxBrightness *= brightness;
             }
         }
+
+        light.AmbientDiffuseFactor *= ambient;
+        light.AmbientSpecularFactor *= ambient;
+        light.AmbientForwardPass *= ambient;
 
         data.EnvironmentLight = light;
 
@@ -79,14 +80,20 @@ public static class Scene
     /// </summary>
     private static class Backdrop
     {
-        public static string GetPath(SceneBackground background, out float brightness)
+        /// <param name="background">A plain backdrop.</param>
+        /// <param name="brightness">Sky brightness factor that gives a mid grey or a near white on screen.</param>
+        /// <param name="ambient">
+        /// Ambient light factor. The backdrop lights the ship as ambient light, a white one so much that the ship
+        /// looks hazy, so it's turned down to look like it does on grey.
+        /// </param>
+        public static string GetPath(SceneBackground background, out float brightness, out float ambient)
         {
             byte shade;
-            (shade, brightness) = background switch
+            (shade, brightness, ambient) = background switch
             {
-                SceneBackground.Grey => ((byte)128, 2f),
-                SceneBackground.White => ((byte)255, 2.6f),
-                _ => ((byte)0, 1f),
+                SceneBackground.Grey => ((byte)128, 1.65f, 1f),
+                SceneBackground.White => ((byte)255, 2.9f, 0.12f),
+                _ => ((byte)0, 1f, 1f),
             };
 
             if (shade == 0)
