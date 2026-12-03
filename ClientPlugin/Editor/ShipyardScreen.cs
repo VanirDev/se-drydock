@@ -60,8 +60,9 @@ public sealed class ShipyardScreen : MyModScreen
     private DragMode drag;
     private Vector2 dragAnchor;
 
-    // The toolbar's dropdown menus, and where their buttons were drawn
+    // The toolbar's dropdown menus, and where their buttons were drawn. A click that closes a menu does nothing else.
     private Menu openMenu;
+    private bool menuClosedThisFrame;
     private RectangleF viewMenuButton;
     private RectangleF sceneMenuButton;
 
@@ -292,6 +293,7 @@ public sealed class ShipyardScreen : MyModScreen
     {
         // The editor hotkey is handled by ShipyardController, both for opening and closing
         var input = MyInput.Static;
+        menuClosedThisFrame = false;
         UpdateRay();
         HandleMouse(input);
 
@@ -321,6 +323,7 @@ public sealed class ShipyardScreen : MyModScreen
     {
         return IsMouseOverWorld
                && openMenu == Menu.None
+               && !menuClosedThisFrame
                && !selectTool.IsActive
                && !CopyPaste.IsPasting
                && !ui.KeyboardCaptured
@@ -399,6 +402,7 @@ public sealed class ShipyardScreen : MyModScreen
         if (openMenu != Menu.None && (input.IsNewLeftMousePressed() || input.IsNewRightMousePressed()))
         {
             openMenu = Menu.None;
+            menuClosedThisFrame = true;
             return;
         }
 
@@ -663,10 +667,10 @@ public sealed class ShipyardScreen : MyModScreen
         DrawVariantPane(current);
         DrawMessage(toolbar.Area.Y - ui.Px(48));
         DrawSelectionBox();
-        DrawMenus();
 #if DEBUG
         DrawBuilderDiagnostics();
 #endif
+        DrawMenus();
 
         ui.End();
     }
@@ -732,7 +736,8 @@ public sealed class ShipyardScreen : MyModScreen
             var width = ui.ButtonWidth(text);
             rect = new RectangleF(x, y, width, buttonHeight);
             x += width + gap;
-            return ui.Button(rect, text, openMenu == menu, hint);
+            // No tooltip over the open menu
+            return ui.Button(rect, text, openMenu == menu, openMenu == menu ? null : hint);
         }
 
         if (MenuButton("View", "Standard views and the camera's up direction", Menu.View, out viewMenuButton))
@@ -860,8 +865,16 @@ public sealed class ShipyardScreen : MyModScreen
                 "Angle around the up axis the light comes from"));
             config.LightElevation = (float)Math.Round(ui.Slider("scene.elevation", Row(), "Height", config.LightElevation, -90f, 90f, "0'°'",
                 "Angle of the light above the horizon"));
-            config.LightFollowsCamera = ui.Checkbox(Row(), "Follows the camera", config.LightFollowsCamera,
+            var follows = ui.Checkbox(Row(), "Follows the camera", config.LightFollowsCamera,
                 "Keep the light at the same angle to the camera while orbiting (0° is from behind the camera)");
+            if (follows != config.LightFollowsCamera)
+            {
+                // Keep the light where it is: Around is measured from the camera when following, from the grid otherwise
+                var yaw = MathHelper.ToDegrees((float)camera.Yaw);
+                var azimuth = config.LightAzimuth + (follows ? -yaw : yaw);
+                config.LightAzimuth = (float)Math.Round(MathHelper.WrapAngle(MathHelper.ToRadians(azimuth)) * 180f / Math.PI);
+                config.LightFollowsCamera = follows;
+            }
         }
         else
         {

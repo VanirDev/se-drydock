@@ -58,8 +58,10 @@ public static class Scene
                 data.Skybox = skybox;
                 data.SkyboxOrientation = Quaternion.Identity;
 
-                // No sun disc on a plain backdrop
+                // No sun disc on a plain backdrop. The sky is drawn at about half its texture's brightness, so it's
+                // doubled to make the white backdrop white.
                 light.SunDiscIntensity = 0f;
+                light.SkyboxBrightness *= 2f;
             }
         }
 

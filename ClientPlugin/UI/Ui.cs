@@ -134,7 +134,7 @@ public sealed class Ui
     {
         drawingPopup = true;
         popupThisFrame = popupThisFrame.HasValue ? Union(popupThisFrame.Value, rect) : rect;
-        Panel(rect, Theme.Tooltip);
+        Panel(rect, Theme.Menu);
         Outline(rect, Theme.Border);
         return new PopupScope(this);
     }
