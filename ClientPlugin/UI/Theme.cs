@@ -10,6 +10,7 @@ public static class Theme
     public static readonly Color Panel = new Color(18, 24, 31, 225);
     public static readonly Color Border = new Color(70, 90, 110);
     public static readonly Color Tooltip = new Color(10, 14, 18, 240);
+    public static readonly Color Menu = new Color(16, 21, 27, 255);
 
     public static readonly Color Button = new Color(36, 46, 58, 235);
     public static readonly Color ButtonHover = new Color(52, 68, 86, 245);
