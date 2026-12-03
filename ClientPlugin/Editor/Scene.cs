@@ -52,16 +52,16 @@ public static class Scene
         var background = config.Background;
         if (background != SceneBackground.World)
         {
-            var skybox = Backdrop.GetPath(background);
+            var skybox = Backdrop.GetPath(background, out var brightness);
             if (skybox != null)
             {
                 data.Skybox = skybox;
                 data.SkyboxOrientation = Quaternion.Identity;
 
-                // No sun disc on a plain backdrop. The sky is drawn at about half its texture's brightness, so it's
-                // doubled to make the white backdrop white.
+                // No sun disc on a plain backdrop. Tone mapping compresses the sky's brightness, so it's raised to
+                // reach a mid grey and a near white on screen.
                 light.SunDiscIntensity = 0f;
-                light.SkyboxBrightness *= 2f;
+                light.SkyboxBrightness *= brightness;
             }
         }
 
@@ -79,17 +79,21 @@ public static class Scene
     /// </summary>
     private static class Backdrop
     {
-        public static string GetPath(SceneBackground background)
+        public static string GetPath(SceneBackground background, out float brightness)
         {
-            var (name, shade) = background switch
+            byte shade;
+            (shade, brightness) = background switch
             {
-                SceneBackground.Grey => ("ShipyardGrey", (byte)110),
-                SceneBackground.White => ("ShipyardWhite", (byte)225),
-                _ => (null, (byte)0),
+                SceneBackground.Grey => ((byte)128, 2.5f),
+                SceneBackground.White => ((byte)255, 6f),
+                _ => ((byte)0, 1f),
             };
 
-            if (name == null)
+            if (shade == 0)
                 return null;
+
+            // The shade is part of the name, the renderer keeps textures by path
+            var name = $"Shipyard{background}{shade}";
 
             try
             {
