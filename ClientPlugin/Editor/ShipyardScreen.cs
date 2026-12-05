@@ -491,6 +491,8 @@ public sealed class ShipyardScreen : MyModScreen
             camera.Zoom(wheel, Config.Current.ZoomStep);
     }
 
+    private static string Capitalize(string text) => string.IsNullOrEmpty(text) ? text : char.ToUpperInvariant(text[0]) + text.Substring(1);
+
     private static string Blocks(int count) => count == 1 ? "1 block" : $"{count:N0} blocks";
 
     private static bool TryGetCursor(out Vector2 cursor) => MyScreenSpace.TryGetCursorPositionPixels(out cursor);
@@ -1448,8 +1450,8 @@ public sealed class ShipyardScreen : MyModScreen
 
         if (!move.HasChange)
             CancelMove();
-        else if (move.IsBlocked)
-            ShowMessage($"{Blocks(move.Obstructions.Count)} in the way: move on, or Esc to cancel", Color.OrangeRed, 4000);
+        else if (!move.CanApply)
+            ShowMessage($"{Capitalize(move.Status)}: move on, or Esc to cancel", Color.OrangeRed, 4000);
         else if (move.Splits)
             ShowMessage("This would split the grid: Enter applies, or move on, or Esc to cancel", Color.Orange, 4000);
         else
@@ -1472,9 +1474,9 @@ public sealed class ShipyardScreen : MyModScreen
         if (move == null)
             return;
 
-        if (move.IsBlocked)
+        if (!move.CanApply)
         {
-            ShowMessage($"Can't apply: {Blocks(move.Obstructions.Count)} in the way", Color.OrangeRed);
+            ShowMessage($"Can't apply: {move.Status}", Color.OrangeRed);
             return;
         }
 
@@ -1515,7 +1517,7 @@ public sealed class ShipyardScreen : MyModScreen
         if (Builder?.IsActivated == true || CopyPaste.IsPasting)
         {
             gizmo.EndDrag();
-            if (move.HasChange && !move.IsBlocked)
+            if (move.HasChange && move.CanApply)
                 ApplyMove();
             else
                 CancelMove();
@@ -1529,9 +1531,7 @@ public sealed class ShipyardScreen : MyModScreen
     {
         var target = move.TargetBounds;
         var offset = target.Min - move.Bounds.Min;
-        var status = move.IsBlocked ? $"{Blocks(move.Obstructions.Count)} in the way"
-            : move.Splits ? $"would split the grid into {move.PiecesAfter} pieces"
-            : move.HasChange ? "free" : "not moved yet";
+        var status = move.Status;
         return $"Moving {Blocks(move.Blocks.Count)}   offset ({offset.X}, {offset.Y}, {offset.Z})   {status}";
     }
 
@@ -1566,7 +1566,7 @@ public sealed class ShipyardScreen : MyModScreen
         var size = grid.GridSize;
         var target = move.TargetBounds;
         var local = new BoundingBoxD((Vector3D)target.Min * size - size / 2, (Vector3D)target.Max * size + size / 2);
-        var color = move.IsBlocked ? new Color(255, 70, 60) : move.Splits ? new Color(255, 160, 40) : new Color(90, 220, 110);
+        var color = !move.CanApply ? new Color(255, 70, 60) : move.Splits ? new Color(255, 160, 40) : new Color(90, 220, 110);
         Screen3D.Box(ui, grid.WorldMatrix, local, color, Math.Max(1f, 1.5f * ui.Scale));
 
         var shown = 0;
@@ -1584,9 +1584,7 @@ public sealed class ShipyardScreen : MyModScreen
         if (move == null || gizmo.IsDragging)
             return;
 
-        var status = move.IsBlocked ? $"{Blocks(move.Obstructions.Count)} in the way"
-            : move.Splits ? $"Splits the grid into {move.PiecesAfter} pieces"
-            : move.HasChange ? "Free" : "Drag a handle to move";
+        var status = move.HasChange ? Capitalize(move.Status) : "Drag a handle to move";
         var text = $"Moving {Blocks(move.Blocks.Count)}:  {status}";
 
         var padding = ui.Px(8);
@@ -1598,7 +1596,7 @@ public sealed class ShipyardScreen : MyModScreen
         var width = 2 * padding + textWidth + ui.Px(16) + applyWidth + gap + cancelWidth;
         var rect = new RectangleF(ui.Screen.Center.X - width / 2, ui.Screen.Y + ToolbarHeight + ui.Px(8), width, rowHeight + 2 * padding);
         ui.Panel(rect, Theme.Menu);
-        var statusColor = move.IsBlocked ? new Color(255, 110, 90) : move.Splits ? new Color(255, 170, 70) : Theme.Text;
+        var statusColor = !move.CanApply ? new Color(255, 110, 90) : move.Splits ? new Color(255, 170, 70) : Theme.Text;
         ui.Label(new Vector2(rect.X + padding, rect.Center.Y), text, statusColor, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
         var x = rect.X + padding + textWidth + ui.Px(16);

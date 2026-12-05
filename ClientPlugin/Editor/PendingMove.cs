@@ -51,6 +51,7 @@ public sealed class PendingMove : IDisposable
 
     private readonly HashSet<MySlimBlock> moving;
     private readonly int piecesBefore;
+    private readonly int lostBefore;
     private MyCubeGrid ghost;
     private bool disposed;
 
@@ -60,7 +61,7 @@ public sealed class PendingMove : IDisposable
         Blocks = blocks;
         moving = new HashSet<MySlimBlock>(blocks);
         Bounds = BoundsOf(blocks);
-        piecesBefore = CountPieces(CellTransform.Identity);
+        piecesBefore = CountPieces(CellTransform.Identity, out lostBefore);
         Transform = CellTransform.Identity;
     }
 
@@ -85,7 +86,24 @@ public sealed class PendingMove : IDisposable
 
     public int PiecesAfter { get; private set; }
 
+    /// <summary>
+    /// Blocks that would end up in a loose piece without any block that can stand alone (lights, panels and the
+    /// like that hang on other blocks). The game removes such pieces, so the move can't be applied.
+    /// </summary>
+    public int LostBlocks { get; private set; }
+
     public bool IsBlocked => Obstructions.Count > 0;
+
+    public bool CanApply => !IsBlocked && LostBlocks == 0;
+
+    /// <summary>What applying the move now would do, in a few words.</summary>
+    public string Status =>
+        IsBlocked ? $"{Count(Obstructions.Count)} in the way"
+        : LostBlocks > 0 ? $"{Count(LostBlocks)} would hang on nothing and be removed"
+        : Splits ? $"splits the grid into {PiecesAfter} pieces"
+        : HasChange ? "free" : "not moved yet";
+
+    private static string Count(int blocks) => blocks == 1 ? "1 block" : $"{blocks:N0} blocks";
 
     public bool IsAlive => !disposed && !Grid.MarkedForClose && !Grid.Closed && Blocks.All(block => block.CubeGrid == Grid && Grid.GetCubeBlock(block.Position) == block);
 
@@ -139,6 +157,7 @@ public sealed class PendingMove : IDisposable
     {
         Obstructions.Clear();
         Splits = false;
+        LostBlocks = 0;
         PiecesAfter = piecesBefore;
         if (!HasChange)
             return;
@@ -159,8 +178,9 @@ public sealed class PendingMove : IDisposable
         if (Obstructions.Count > 0)
             return;
 
-        PiecesAfter = CountPieces(transform);
+        PiecesAfter = CountPieces(transform, out var lost);
         Splits = PiecesAfter > piecesBefore;
+        LostBlocks = Math.Max(0, lost - lostBefore);
     }
 
     private static IEnumerable<Vector3I> Cells(BoundingBoxI box)
@@ -172,26 +192,17 @@ public sealed class PendingMove : IDisposable
     }
 
     /// <summary>
-    /// How many separate pieces the grid has with the moved blocks at the transform. Blocks count as connected when
-    /// they share a face of their cells (the game also checks mount points, so it may split off a little more).
+    /// How many separate pieces the grid has with the moved blocks at the transform, connected the way the game
+    /// connects blocks: through mount points on the faces they share. Blocks that keep their places relative to each
+    /// other keep the connections the game already found; only moved blocks against blocks that stay are checked.
+    /// <paramref name="lost"/> counts the blocks in pieces without any block that can stand alone, which the game removes.
     /// </summary>
-    private int CountPieces(MatrixI transform)
+    private int CountPieces(MatrixI transform, out int lost)
     {
         var all = Grid.GetBlocks().ToList();
         var index = new Dictionary<MySlimBlock, int>(all.Count);
         for (var i = 0; i < all.Count; i++)
             index[all[i]] = i;
-
-        var owner = new Dictionary<Vector3I, int>();
-        for (var i = 0; i < all.Count; i++)
-        {
-            var block = all[i];
-            var box = new BoundingBoxI(block.Min, block.Max);
-            if (moving.Contains(block))
-                box = CellTransform.Apply(transform, box);
-            foreach (var cell in Cells(box))
-                owner[cell] = i;
-        }
 
         var parent = new int[all.Count];
         for (var i = 0; i < parent.Length; i++)
@@ -204,24 +215,79 @@ public sealed class PendingMove : IDisposable
             return i;
         }
 
-        var steps = new[] { Vector3I.Right, Vector3I.Up, Vector3I.Backward };
-        foreach (var pair in owner)
+        void Union(int a, int b) => parent[Find(a)] = Find(b);
+
+        for (var i = 0; i < all.Count; i++)
         {
-            foreach (var step in steps)
+            var block = all[i];
+            var moved = moving.Contains(block);
+            foreach (var neighbour in block.Neighbours)
             {
-                if (owner.TryGetValue(pair.Key + step, out var other) && other != pair.Value)
-                    parent[Find(pair.Value)] = Find(other);
+                if (moving.Contains(neighbour) == moved && index.TryGetValue(neighbour, out var j))
+                    Union(i, j);
+            }
+        }
+
+        var directions = new[] { Vector3I.Right, Vector3I.Left, Vector3I.Up, Vector3I.Down, Vector3I.Backward, Vector3I.Forward };
+        foreach (var block in Blocks)
+        {
+            var definition = block.BlockDefinition;
+            var mountPoints = definition.GetBuildProgressModelMountPoints(block.BuildLevelRatio);
+            var orientation = MatrixI.Transform(ref block.Orientation, ref transform);
+            var position = Vector3I.Transform(block.Position, transform);
+            var box = CellTransform.Apply(transform, new BoundingBoxI(block.Min, block.Max));
+            var self = index[block];
+
+            foreach (var direction in directions)
+            {
+                var normal = direction;
+                foreach (var cell in FaceCells(box, direction))
+                {
+                    var other = Grid.GetCubeBlock(cell + direction);
+                    if (other == null || moving.Contains(other) || Find(index[other]) == Find(self))
+                        continue;
+
+                    var otherMountPoints = other.BlockDefinition.GetBuildProgressModelMountPoints(other.BuildLevelRatio);
+                    if (MyCubeGrid.CheckMountPointsForSide(definition, mountPoints, ref orientation, ref position, ref normal,
+                            other.BlockDefinition, otherMountPoints, ref other.Orientation, ref other.Position))
+                        Union(self, index[other]);
+                }
             }
         }
 
         var pieces = 0;
-        for (var i = 0; i < parent.Length; i++)
+        var standAlone = new HashSet<int>();
+        for (var i = 0; i < all.Count; i++)
         {
-            if (Find(i) == i)
+            var root = Find(i);
+            if (root == i)
                 pieces++;
+            if (all[i].BlockDefinition.IsStandAlone)
+                standAlone.Add(root);
+        }
+
+        lost = 0;
+        for (var i = 0; i < all.Count; i++)
+        {
+            if (!standAlone.Contains(Find(i)))
+                lost++;
         }
 
         return pieces;
+    }
+
+    /// <summary>The cells of the box on its side facing <paramref name="direction"/>.</summary>
+    private static IEnumerable<Vector3I> FaceCells(BoundingBoxI box, Vector3I direction)
+    {
+        var min = box.Min;
+        var max = box.Max;
+        if (direction.X > 0) min.X = max.X;
+        else if (direction.X < 0) max.X = min.X;
+        else if (direction.Y > 0) min.Y = max.Y;
+        else if (direction.Y < 0) max.Y = min.Y;
+        else if (direction.Z > 0) min.Z = max.Z;
+        else max.Z = min.Z;
+        return Cells(new BoundingBoxI(min, max));
     }
 
     private static BoundingBoxI BoundsOf(List<MySlimBlock> blocks)
@@ -247,7 +313,7 @@ public sealed class PendingMove : IDisposable
     /// </summary>
     public bool Apply()
     {
-        if (disposed || IsBlocked || !IsAlive)
+        if (disposed || !CanApply || !IsAlive)
             return false;
 
         if (!HasChange)
