@@ -150,7 +150,7 @@ public sealed class SelectTool
         for (var i = 0; i < 8; i++)
         {
             var local = new Vector3D((i & 1) == 0 ? min.X : max.X, (i & 2) == 0 ? min.Y : max.Y, (i & 4) == 0 ? min.Z : max.Z);
-            if (TryProject(Vector3D.Transform(local, world), out var pixel))
+            if (Screen3D.TryProject(Vector3D.Transform(local, world), out var pixel))
                 projected.Add(pixel);
             else
                 allInFront = false;
@@ -184,7 +184,4 @@ public sealed class SelectTool
 
         return low.X <= box.Right && high.X >= box.X && low.Y <= box.Bottom && high.Y >= box.Y;
     }
-
-    /// <summary>Screen pixel of a world position, the inverse of <c>MyCamera.WorldLineFromScreen</c>.</summary>
-    public static bool TryProject(Vector3D world, out Vector2 pixel) => Screen3D.TryProject(world, out pixel);
 }

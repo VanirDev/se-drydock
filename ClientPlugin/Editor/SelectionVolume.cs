@@ -18,9 +18,6 @@ public sealed class SelectionVolume
     private const float HandleOffsetPixels = 22f;
     private const float PickPixels = 12f;
 
-    private static readonly Color BoxColor = new Color(80, 190, 255);
-    private static readonly Color HoverColor = new Color(255, 220, 80);
-
     private readonly Selection selection;
     private int version = -1;
     private float scale = 1f;
@@ -75,13 +72,11 @@ public sealed class SelectionVolume
     private Vector3D FaceCenter(int face, out Vector3D normal)
     {
         var world = Grid.WorldMatrix;
-        var size = Grid.GridSize;
-        var center = ((Vector3D)Box.Min + (Vector3D)Box.Max) / 2 * size;
-        var half = ((Vector3D)(Box.Max - Box.Min) + Vector3D.One) / 2 * size;
-        var local = Vector3D.Zero;
-        local.SetDim(Axis(face), Sign(face));
-        normal = Vector3D.Normalize(Vector3D.TransformNormal(local, world));
-        var faceLocal = center + local * half.GetDim(Axis(face));
+        var local = CellBox.ToLocal(Box, Grid.GridSize);
+        var direction = Vector3D.Zero;
+        direction.SetDim(Axis(face), Sign(face));
+        normal = Vector3D.Normalize(Vector3D.TransformNormal(direction, world));
+        var faceLocal = local.Center + direction * local.HalfExtents.GetDim(Axis(face));
         return Vector3D.Transform(faceLocal, world);
     }
 
@@ -189,13 +184,13 @@ public sealed class SelectionVolume
         var result = new List<MySlimBlock>();
         foreach (var block in Grid.GetBlocks())
         {
-            var blockBox = new BoundingBoxI(block.Min, block.Max);
-            if (!Overlaps(blockBox, Box))
+            var blockBox = CellBox.Of(block);
+            if (!blockBox.Intersects(Box))
                 continue;
 
             // Kept if it was selected, added if the box grew over it
-            var inside = Intersection(blockBox, Box);
-            if (dragBase.Contains(block) || !Contains(dragStartBox, inside))
+            var inside = blockBox.Intersect(Box);
+            if (dragBase.Contains(block) || dragStartBox.Contains(inside) != ContainmentType.Contains)
                 result.Add(block);
         }
 
@@ -203,32 +198,14 @@ public sealed class SelectionVolume
         version = selection.Version;
     }
 
-    private static bool Overlaps(BoundingBoxI a, BoundingBoxI b)
-    {
-        return a.Min.X <= b.Max.X && a.Max.X >= b.Min.X && a.Min.Y <= b.Max.Y && a.Max.Y >= b.Min.Y && a.Min.Z <= b.Max.Z && a.Max.Z >= b.Min.Z;
-    }
-
-    private static bool Contains(BoundingBoxI outer, BoundingBoxI inner)
-    {
-        return inner.Min.X >= outer.Min.X && inner.Min.Y >= outer.Min.Y && inner.Min.Z >= outer.Min.Z &&
-               inner.Max.X <= outer.Max.X && inner.Max.Y <= outer.Max.Y && inner.Max.Z <= outer.Max.Z;
-    }
-
-    private static BoundingBoxI Intersection(BoundingBoxI a, BoundingBoxI b)
-    {
-        return new BoundingBoxI(Vector3I.Max(a.Min, b.Min), Vector3I.Min(a.Max, b.Max));
-    }
-
     public void Draw(Ui ui)
     {
         if (!IsVisible)
             return;
 
-        var size = Grid.GridSize;
-        var margin = 0.04 * size;
-        var local = new BoundingBoxD((Vector3D)Box.Min * size - size / 2 - margin, (Vector3D)Box.Max * size + size / 2 + margin);
+        var local = CellBox.ToLocal(Box, Grid.GridSize, margin: 0.04 * Grid.GridSize);
         var thickness = Math.Max(1f, 1.5f * scale);
-        Screen3D.Box(ui, Grid.WorldMatrix, local, BoxColor * (IsDragging ? 1f : 0.7f), thickness);
+        Screen3D.Box(ui, Grid.WorldMatrix, local, Theme.Accent * (IsDragging ? 1f : 0.7f), thickness);
 
         for (var face = 0; face < 6; face++)
         {
@@ -238,7 +215,7 @@ public sealed class SelectionVolume
             var handle = HandlePosition(face, out _);
             var faceCenter = FaceCenter(face, out _);
             var active = face == dragFace || (!IsDragging && face == HoveredFace);
-            var color = active ? HoverColor : TransformGizmo.AxisColors[Axis(face)];
+            var color = active ? Theme.HandleActive : Theme.AxisColors[Axis(face)];
             if (IsDragging && !active)
                 color *= 0.4f;
 
@@ -250,7 +227,7 @@ public sealed class SelectionVolume
         if (IsDragging && Screen3D.TryProject(HandlePosition(dragFace, out _), out var labelAt))
         {
             var cells = Box.Max - Box.Min + Vector3I.One;
-            ui.Label(labelAt + new Vector2(14, -14) * scale, $"{cells.X} x {cells.Y} x {cells.Z}", HoverColor);
+            ui.Label(labelAt + new Vector2(14, -14) * scale, $"{cells.X} x {cells.Y} x {cells.Z}", Theme.HandleActive);
         }
     }
 }

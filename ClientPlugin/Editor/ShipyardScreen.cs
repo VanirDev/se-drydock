@@ -40,14 +40,7 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly Selection selection = new Selection();
     private readonly SelectTool selectTool;
     private readonly PropertiesPanel properties;
-    private readonly SelectionVolume volume;
-    private readonly TransformGizmo gizmo = new TransformGizmo();
-
-    // Moving and turning the selection: the tool, the move waiting to be applied, and where the current gizmo drag started
-    private EditTool tool = EditTool.Select;
-    private PendingMove move;
-    private MatrixI dragBaseTransform;
-    private BoundingBoxI dragBaseBounds;
+    private readonly TransformTool transform;
 
     private PalettePanel palette;
     private MyCubeGrid target;
@@ -81,13 +74,6 @@ public sealed class ShipyardScreen : MyModScreen
         Scene,
     }
 
-    private enum EditTool
-    {
-        Select,
-        Move,
-        Rotate,
-    }
-
     private enum DragMode
     {
         None,
@@ -101,7 +87,7 @@ public sealed class ShipyardScreen : MyModScreen
         toolbar = new ToolbarStrip(text => ShowMessage(text, Color.OrangeRed));
         selectTool = new SelectTool(selection);
         properties = new PropertiesPanel(selection);
-        volume = new SelectionVolume(selection);
+        transform = new TransformTool(selection, ui, ShowMessage);
         properties.DeleteRequested += RequestDelete;
         properties.PaintRequested += PaintSelection;
         properties.CopyRequested += () => CopySelection();
@@ -169,9 +155,7 @@ public sealed class ShipyardScreen : MyModScreen
         EndDrag();
         picker.Clear();
         selectTool.Cancel();
-        gizmo.EndDrag();
-        volume.Reset();
-        CancelMove();
+        transform.Close();
         selection.Clear();
         CopyPaste.Cancel();
         toolbar.Close();
@@ -238,8 +222,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         selection.Prune();
         CopyPaste.Update();
-        volume.Update();
-        UpdateMove();
+        transform.Update();
 
         // Taking a block from the toolbar ends pasting, like in the game
         if (CopyPaste.IsPasting && Builder?.IsActivated == true)
@@ -265,8 +248,8 @@ public sealed class ShipyardScreen : MyModScreen
 
     protected override bool OnCancelling()
     {
-        // Esc steps back one level: close a menu, cancel a box selection, leave the text box, stop placing, clear the
-        // selection, then close the editor
+        // Esc steps back one level: close a menu, cancel a box selection, a handle drag or a waiting move, stop
+        // pasting, leave the text box, stop placing, clear the selection, then close the editor
         if (openMenu != Menu.None)
         {
             openMenu = Menu.None;
@@ -279,24 +262,8 @@ public sealed class ShipyardScreen : MyModScreen
             return false;
         }
 
-        if (gizmo.IsDragging)
-        {
-            CancelGizmoDrag();
+        if (transform.TryCancel())
             return false;
-        }
-
-        if (volume.IsDragging)
-        {
-            volume.CancelDrag();
-            return false;
-        }
-
-        if (move != null)
-        {
-            CancelMove();
-            ShowMessage("Move cancelled", Theme.Accent);
-            return false;
-        }
 
         if (CopyPaste.IsPasting)
         {
@@ -335,6 +302,7 @@ public sealed class ShipyardScreen : MyModScreen
         var input = MyInput.Static;
         menuClosedThisFrame = false;
         UpdateRay();
+        transform.UpdateHover(IsMouseOverWorld && !selectTool.IsActive && openMenu == Menu.None);
         HandleMouse(input);
 
         if (CopyPaste.IsPasting && !ui.KeyboardCaptured && !CopyPaste.HandleInput(IsMouseOverWorld))
@@ -365,8 +333,7 @@ public sealed class ShipyardScreen : MyModScreen
                && openMenu == Menu.None
                && !menuClosedThisFrame
                && !selectTool.IsActive
-               && !gizmo.IsDragging
-               && !volume.IsDragging
+               && !transform.CapturesMouse
                && !CopyPaste.IsPasting
                && !ui.KeyboardCaptured
                && !input.IsMiddleMousePressed()
@@ -418,20 +385,8 @@ public sealed class ShipyardScreen : MyModScreen
         }
 
         // Handle drags follow the mouse anywhere, also over the panels
-        if (gizmo.IsDragging)
-        {
-            ContinueGizmoDrag(input);
+        if (transform.ContinueDrag(input))
             return;
-        }
-
-        if (volume.IsDragging)
-        {
-            if (!input.IsLeftMousePressed())
-                volume.EndDrag();
-            else if (TryGetCursorRay(out var volumeRay))
-                volume.UpdateDrag(volumeRay);
-            return;
-        }
 
         // Ctrl + wheel steps through the variants of the block in hand wherever the cursor is, including over
         // the variant pane, which can be clicked and so counts as UI
@@ -467,22 +422,8 @@ public sealed class ShipyardScreen : MyModScreen
         // With nothing in hand the left button drags a handle under the cursor, or selects
         if (input.IsNewLeftMousePressed() && Builder?.IsActivated != true && !CopyPaste.IsPasting && !ui.IsDragging && TryGetCursor(out var cursor))
         {
-            if (IsGizmoShown && gizmo.Hovered != TransformGizmo.Handle.None && TryGetCursorRay(out var ray))
-            {
-                BeginGizmoDrag(ray);
-                return;
-            }
-
-            if (IsVolumeShown && volume.HoveredFace >= 0 && TryGetCursorRay(out var faceRay) && volume.BeginDrag(faceRay))
-                return;
-
-            if (move != null)
-            {
-                ShowMessage("Apply the move first (Enter), or cancel it (Esc)", Color.OrangeRed);
-                return;
-            }
-
-            selectTool.Press(cursor, picker.Block);
+            if (!transform.TryPress())
+                selectTool.Press(cursor, picker.Block);
             return;
         }
 
@@ -491,17 +432,7 @@ public sealed class ShipyardScreen : MyModScreen
             camera.Zoom(wheel, Config.Current.ZoomStep);
     }
 
-    private static string Capitalize(string text) => string.IsNullOrEmpty(text) ? text : char.ToUpperInvariant(text[0]) + text.Substring(1);
-
-    private static string Blocks(int count) => count == 1 ? "1 block" : $"{count:N0} blocks";
-
     private static bool TryGetCursor(out Vector2 cursor) => MyScreenSpace.TryGetCursorPositionPixels(out cursor);
-
-    private static bool TryGetCursorRay(out RayD ray)
-    {
-        ray = default;
-        return TryGetCursor(out var cursor) && Screen3D.TryGetRay(cursor, out ray);
-    }
 
     private void HandleSelectionKeys(IMyInput input)
     {
@@ -512,27 +443,12 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
-        if (selectTool.IsActive || gizmo.IsDragging || volume.IsDragging)
+        if (selectTool.IsActive || transform.CapturesMouse)
             return;
 
-        // Tools
-        if (!input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed())
-        {
-            if (input.IsNewKeyPressed(MyKeys.Q))
-                SetTool(EditTool.Select);
-            else if (input.IsNewKeyPressed(MyKeys.W))
-                SetTool(EditTool.Move);
-            else if (input.IsNewKeyPressed(MyKeys.E))
-                SetTool(EditTool.Rotate);
-        }
-
-        // While a move waits, Enter applies it and the other selection keys wait
-        if (move != null)
-        {
-            if (input.IsNewKeyPressed(MyKeys.Enter))
-                ApplyMove();
+        // The tool keys, and Enter for a waiting move. While a move waits, the other selection keys wait.
+        if (transform.HandleKeys(input))
             return;
-        }
 
         // Copy, cut and paste, also while a block is in hand
         if (input.IsAnyCtrlKeyPressed() && !input.IsAnyShiftKeyPressed() && !input.IsAnyAltKeyPressed())
@@ -597,7 +513,7 @@ public sealed class ShipyardScreen : MyModScreen
         if (!CopyPaste.Copy(selection, picker.Block, placement.RayStart))
             return false;
 
-        ShowMessage($"Copied {Blocks(selection.Count)}: click to paste, Esc to stop", Theme.Accent);
+        ShowMessage($"Copied {Counts.Blocks(selection.Count)}: click to paste, Esc to stop", Theme.Accent);
         return true;
     }
 
@@ -622,14 +538,14 @@ public sealed class ShipyardScreen : MyModScreen
         if (painted == 0)
             ShowMessage("The colour picker applies neither colour nor skin", Color.OrangeRed);
         else
-            ShowMessage($"Painted {Blocks(painted)}", Theme.Accent);
+            ShowMessage($"Painted {Counts.Blocks(painted)}", Theme.Accent);
     }
 
     private void SelectAll()
     {
         var blocks = SelectableGrids().SelectMany(grid => grid.GetBlocks()).ToList();
         selection.Set(blocks);
-        ShowMessage($"Selected {Blocks(selection.Count)}", Theme.Accent);
+        ShowMessage($"Selected {Counts.Blocks(selection.Count)}", Theme.Accent);
     }
 
     /// <summary>Removes the selected blocks, after asking when that is a lot of blocks or a whole grid.</summary>
@@ -647,7 +563,7 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
-        var text = new StringBuilder($"Remove {Blocks(total)}?");
+        var text = new StringBuilder($"Remove {Counts.Blocks(total)}?");
         if (wholeGrids.Count > 0)
             text.Append($"\n\nThis removes every block of {string.Join(", ", wholeGrids)}, so the grid will be gone.");
 
@@ -673,7 +589,7 @@ public sealed class ShipyardScreen : MyModScreen
         }
 
         selection.Clear();
-        ShowMessage($"Removed {Blocks(removed)}", Theme.Accent);
+        ShowMessage($"Removed {Counts.Blocks(removed)}", Theme.Accent);
     }
 
     private void BeginDrag(IMyInput input, DragMode mode)
@@ -748,9 +664,8 @@ public sealed class ShipyardScreen : MyModScreen
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
         Overlay.DrawSelection(selection.Blocks);
-        var mouseInWorld = drag == DragMode.None && ui.HasMouse && !ui.MouseOverUi && !selectTool.IsActive && openMenu == Menu.None;
-        DrawHandles(mouseInWorld);
-        if (picker.HasBlock && !placing && !selectTool.IsBoxing && !IsOverHandle)
+        transform.Draw();
+        if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle)
             Overlay.DrawHoverHighlight(picker.Block);
 
         if (drag != DragMode.None)
@@ -764,7 +679,7 @@ public sealed class ShipyardScreen : MyModScreen
         DrawToolbar(placing);
         palette.Draw(ui, PaletteArea, current);
         properties.Draw(ui, PropertiesArea);
-        DrawMoveBar();
+        transform.DrawMoveBar(ui.Screen.Y + ToolbarHeight + ui.Px(36));
         DrawStatusBar(placing);
         toolbar.Draw(ui, IsActiveBlock);
         DrawVariantPane(current);
@@ -822,12 +737,12 @@ public sealed class ShipyardScreen : MyModScreen
             return clicked;
         }
 
-        if (ToolbarButton("Select", "Select blocks, drag the box's face handles to grow the selection (Q)", !placing && tool == EditTool.Select))
-            SetTool(EditTool.Select);
-        if (ToolbarButton("Move", "Move the selection along the grid's axes (W)", !placing && tool == EditTool.Move))
-            SetTool(EditTool.Move);
-        if (ToolbarButton("Rotate", "Turn the selection in quarter turns (E)", !placing && tool == EditTool.Rotate))
-            SetTool(EditTool.Rotate);
+        if (ToolbarButton("Select", "Select blocks, drag the box's face handles to grow the selection (Q)", !placing && transform.Tool == EditTool.Select))
+            transform.SetTool(EditTool.Select);
+        if (ToolbarButton("Move", "Move the selection along the grid's axes (W)", !placing && transform.Tool == EditTool.Move))
+            transform.SetTool(EditTool.Move);
+        if (ToolbarButton("Rotate", "Turn the selection in quarter turns (E)", !placing && transform.Tool == EditTool.Rotate))
+            transform.SetTool(EditTool.Rotate);
 
         x += gap * 2;
 
@@ -1153,15 +1068,11 @@ public sealed class ShipyardScreen : MyModScreen
             ? "LMB: paste   PgUp-Del: rotate   Ctrl + wheel: closer / further   Esc: stop pasting"
             : placing
             ? "LMB: place   RMB: remove   Ctrl + drag: line   Ctrl + Shift + drag: plane   Ctrl + wheel: variant   PgUp-Del: rotate   Esc: stop"
-            : tool == EditTool.Move
-            ? "Drag an arrow: move along an axis   Drag a square: move in a plane   Enter: apply   Esc: cancel   MMB: orbit   Wheel: zoom"
-            : tool == EditTool.Rotate
-            ? "Drag a ring: turn in quarter turns   Enter: apply   Esc: cancel   MMB: orbit   Wheel: zoom"
-            : "LMB: select   Shift / Ctrl: add / toggle   Drag: box   Drag a face handle: grow / shrink   Del: remove   MMB: orbit   Wheel: zoom";
+            : transform.Hints;
         ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
             MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER, Math.Max(0, rightWidth));
 
-        var info = CopyPaste.IsPasting ? "Pasting" : placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : move != null ? DescribeMove() : DescribeHover();
+        var info = CopyPaste.IsPasting ? "Pasting" : placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : transform.Status ?? DescribeHover();
         ui.Label(new Vector2(bar.X + padding, bar.Center.Y), info, Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, leftWidth));
     }
@@ -1348,267 +1259,6 @@ public sealed class ShipyardScreen : MyModScreen
         ui.Label(position, text, Theme.Accent);
     }
 #endif
-
-    #endregion
-
-    #region Moving
-
-    private bool IsGizmoShown => tool != EditTool.Select && Builder?.IsActivated != true && !CopyPaste.IsPasting && GizmoTarget(out _, out _);
-
-    private bool IsVolumeShown => tool == EditTool.Select && move == null && Builder?.IsActivated != true && !CopyPaste.IsPasting && volume.IsVisible;
-
-    private GizmoMode GizmoMode => tool == EditTool.Rotate ? GizmoMode.Rotate : GizmoMode.Move;
-
-    /// <summary>The cursor is over a gizmo or volume handle, or one is being dragged.</summary>
-    private bool IsOverHandle =>
-        gizmo.IsDragging || volume.IsDragging ||
-        (IsGizmoShown && gizmo.Hovered != TransformGizmo.Handle.None) ||
-        (IsVolumeShown && volume.HoveredFace >= 0);
-
-    /// <summary>Where the gizmo sits: on the moved blocks while a move waits, otherwise on the selection.</summary>
-    private bool GizmoTarget(out MyCubeGrid grid, out BoundingBoxI box)
-    {
-        if (move != null)
-        {
-            grid = move.Grid;
-            box = move.TargetBounds;
-            return true;
-        }
-
-        return selection.TryGetBounds(out grid, out box);
-    }
-
-    private void SetTool(EditTool value)
-    {
-        if (Builder?.IsActivated == true)
-            BlockInHand.PutAway();
-        CopyPaste.Cancel();
-        tool = value;
-    }
-
-    private void BeginGizmoDrag(RayD ray)
-    {
-        if (move == null)
-        {
-            move = PendingMove.Start(selection.Blocks);
-            if (move == null)
-            {
-                ShowMessage("Select blocks on one grid to move them", Color.OrangeRed);
-                return;
-            }
-        }
-
-        if (!gizmo.BeginDrag(ray))
-        {
-            if (!move.HasChange)
-                CancelMove();
-            return;
-        }
-
-        dragBaseTransform = move.Transform;
-        dragBaseBounds = move.TargetBounds;
-    }
-
-    private void ContinueGizmoDrag(IMyInput input)
-    {
-        if (move == null)
-        {
-            gizmo.EndDrag();
-            return;
-        }
-
-        if (!input.IsLeftMousePressed())
-        {
-            gizmo.EndDrag();
-            FinishGizmoDrag();
-            return;
-        }
-
-        if (!TryGetCursorRay(out var ray))
-            return;
-
-        if (gizmo.Dragging >= TransformGizmo.Handle.RingX)
-        {
-            var turns = gizmo.DragTurns(ray, out var axis);
-            move.SetTransform(CellTransform.Then(dragBaseTransform, CellTransform.Rotation(axis, turns, dragBaseBounds)));
-        }
-        else
-        {
-            var cells = gizmo.DragCells(ray);
-            move.SetTransform(CellTransform.Then(dragBaseTransform, CellTransform.Translation(cells)));
-        }
-    }
-
-    /// <summary>
-    /// A move that ends somewhere free and keeps the grid in one piece is applied right away. Otherwise it waits, so
-    /// it can be moved on from there, applied anyway with Enter (when only splitting), or cancelled.
-    /// </summary>
-    private void FinishGizmoDrag()
-    {
-        if (move == null)
-            return;
-
-        if (!move.HasChange)
-            CancelMove();
-        else if (!move.CanApply)
-            ShowMessage($"{Capitalize(move.Status)}: move on, or Esc to cancel", Color.OrangeRed, 4000);
-        else if (move.Splits)
-            ShowMessage("This would split the grid: Enter applies, or move on, or Esc to cancel", Color.Orange, 4000);
-        else
-            ApplyMove();
-    }
-
-    private void CancelGizmoDrag()
-    {
-        gizmo.EndDrag();
-        if (move == null)
-            return;
-
-        move.SetTransform(dragBaseTransform);
-        if (!move.HasChange)
-            CancelMove();
-    }
-
-    private void ApplyMove()
-    {
-        if (move == null)
-            return;
-
-        if (!move.CanApply)
-        {
-            ShowMessage($"Can't apply: {move.Status}", Color.OrangeRed);
-            return;
-        }
-
-        var count = move.Blocks.Count;
-        var splits = move.Splits;
-        var changed = move.HasChange;
-        var applied = move.Apply();
-        move = null;
-        selection.Touch();
-        volume.Reset();
-
-        if (!applied)
-            ShowMessage("The blocks could not be moved", Color.OrangeRed);
-        else if (changed)
-            ShowMessage(splits ? $"Moved {Blocks(count)}, the grid split" : $"Moved {Blocks(count)}", Theme.Accent);
-    }
-
-    private void CancelMove()
-    {
-        move?.Dispose();
-        move = null;
-    }
-
-    private void UpdateMove()
-    {
-        if (move == null)
-            return;
-
-        if (!move.IsAlive)
-        {
-            gizmo.EndDrag();
-            CancelMove();
-            ShowMessage("The blocks being moved changed, the move was cancelled", Color.OrangeRed);
-            return;
-        }
-
-        // Taking a block or pasting ends the move: applied if it can be, otherwise cancelled
-        if (Builder?.IsActivated == true || CopyPaste.IsPasting)
-        {
-            gizmo.EndDrag();
-            if (move.HasChange && move.CanApply)
-                ApplyMove();
-            else
-                CancelMove();
-            return;
-        }
-
-        move.Update();
-    }
-
-    private string DescribeMove()
-    {
-        var target = move.TargetBounds;
-        var offset = target.Min - move.Bounds.Min;
-        var status = move.Status;
-        return $"Moving {Blocks(move.Blocks.Count)}   offset ({offset.X}, {offset.Y}, {offset.Z})   {status}";
-    }
-
-    /// <summary>The selection box and the gizmo in screen space, and the target of a waiting move.</summary>
-    private void DrawHandles(bool mouseInWorld)
-    {
-        if (move != null)
-            DrawMoveTarget();
-
-        if (IsVolumeShown)
-        {
-            volume.UpdateHover(ui.Mouse, mouseInWorld, ui.Scale);
-            volume.Draw(ui);
-        }
-
-        if (IsGizmoShown && GizmoTarget(out var grid, out var box))
-        {
-            var center = Vector3D.Transform(((Vector3D)box.Min + (Vector3D)box.Max) / 2 * grid.GridSize, grid.WorldMatrix);
-            gizmo.Layout(center, grid.WorldMatrix, grid.GridSize, ui.Scale);
-            gizmo.UpdateHover(GizmoMode, ui.Mouse, mouseInWorld);
-            gizmo.Draw(ui, GizmoMode);
-        }
-    }
-
-    /// <summary>Box around where the blocks go: green when free, orange when it splits the grid, red when blocked.</summary>
-    private void DrawMoveTarget()
-    {
-        if (!move.HasChange)
-            return;
-
-        var grid = move.Grid;
-        var size = grid.GridSize;
-        var target = move.TargetBounds;
-        var local = new BoundingBoxD((Vector3D)target.Min * size - size / 2, (Vector3D)target.Max * size + size / 2);
-        var color = !move.CanApply ? new Color(255, 70, 60) : move.Splits ? new Color(255, 160, 40) : new Color(90, 220, 110);
-        Screen3D.Box(ui, grid.WorldMatrix, local, color, Math.Max(1f, 1.5f * ui.Scale));
-
-        var shown = 0;
-        foreach (var block in move.Obstructions)
-        {
-            Overlay.DrawObstruction(block);
-            if (++shown >= 200)
-                break;
-        }
-    }
-
-    /// <summary>While a move waits: what it would do, with Apply and Cancel.</summary>
-    private void DrawMoveBar()
-    {
-        if (move == null || gizmo.IsDragging)
-            return;
-
-        var status = move.HasChange ? Capitalize(move.Status) : "Drag a handle to move";
-        var text = $"Moving {Blocks(move.Blocks.Count)}:  {status}";
-
-        var padding = ui.Px(8);
-        var rowHeight = ui.Px(28);
-        var gap = ui.Px(6);
-        var applyWidth = ui.ButtonWidth("Apply");
-        var cancelWidth = ui.ButtonWidth("Cancel");
-        var textWidth = ui.MeasureText(text).X;
-        var width = 2 * padding + textWidth + ui.Px(16) + applyWidth + gap + cancelWidth;
-        var rect = new RectangleF(ui.Screen.Center.X - width / 2, ui.Screen.Y + ToolbarHeight + ui.Px(36), width, rowHeight + 2 * padding);
-        ui.Panel(rect, Theme.Menu);
-        var statusColor = !move.CanApply ? new Color(255, 110, 90) : move.Splits ? new Color(255, 170, 70) : Theme.Text;
-        ui.Label(new Vector2(rect.X + padding, rect.Center.Y), text, statusColor, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-
-        var x = rect.X + padding + textWidth + ui.Px(16);
-        if (ui.Button(new RectangleF(x, rect.Y + padding, applyWidth, rowHeight), "Apply", hint: "Move the blocks there (Enter)"))
-            ApplyMove();
-        x += applyWidth + gap;
-        if (ui.Button(new RectangleF(x, rect.Y + padding, cancelWidth, rowHeight), "Cancel", hint: "Leave the blocks where they are (Esc)"))
-        {
-            CancelMove();
-            ShowMessage("Move cancelled", Theme.Accent);
-        }
-    }
 
     #endregion
 

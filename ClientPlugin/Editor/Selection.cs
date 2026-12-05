@@ -103,22 +103,19 @@ public sealed class Selection
             boundsGrid = null;
             foreach (var block in blocks)
             {
-                var blockBox = new BoundingBoxI(block.Min, block.Max);
                 if (boundsGrid == null)
                 {
                     boundsGrid = block.CubeGrid;
-                    bounds = blockBox;
                 }
                 else if (block.CubeGrid != boundsGrid)
                 {
                     boundsGrid = null;
                     break;
                 }
-                else
-                {
-                    bounds.Include(ref blockBox);
-                }
             }
+
+            if (boundsGrid != null)
+                bounds = CellBox.Of(blocks);
         }
 
         grid = boundsGrid;

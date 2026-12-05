@@ -25,13 +25,12 @@ public static class CellTransform
         return result;
     }
 
-    public static bool IsIdentity(MatrixI transform)
+    public static bool Equals(MatrixI a, MatrixI b)
     {
-        return transform.Translation == Vector3I.Zero
-               && transform.Right == Base6Directions.Direction.Right
-               && transform.Up == Base6Directions.Direction.Up
-               && transform.Backward == Base6Directions.Direction.Backward;
+        return a.Translation == b.Translation && a.Right == b.Right && a.Up == b.Up && a.Backward == b.Backward;
     }
+
+    public static bool IsIdentity(MatrixI transform) => Equals(transform, Identity);
 
     /// <summary>
     /// Quarter turns around one of the grid's axes (0 X, 1 Y, 2 Z), turning the cells of <paramref name="box"/> into

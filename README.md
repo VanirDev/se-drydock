@@ -50,7 +50,7 @@ Early development. Planned order of work:
 | Drag a face handle of the selection box (Select) | Grow or shrink the box one cell at a time: blocks it grows over are selected, blocks it leaves are deselected |
 | Drag an arrow or a plane square (Move) | Move the selection in whole cells along the grid's axes |
 | Drag a ring (Rotate) | Turn the selection in quarter turns around its centre |
-| Releasing a move or turn | Applied right away when the blocks end up free and the grid stays in one piece. Otherwise the move waits as a see-through preview: keep dragging, Enter applies (also when it splits the grid), Esc cancels |
+| Releasing a move or turn | Applied right away when the blocks end up free and the grid stays in one piece. Otherwise the move waits as a see-through preview: keep dragging, Enter applies (also when it splits the grid), Esc cancels. Taking a block or pasting cancels it too |
 | Ctrl + A | Select every block of the target grid and its subgrids |
 | Delete | Remove the selected blocks (asks first for 100 or more, or a whole grid) |
 | Paint (properties panel) | Paint the selection with the colour and skin from the colour picker |
