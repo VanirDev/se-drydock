@@ -195,10 +195,14 @@ public sealed class Ui
     public static bool IsSpriteAvailable(MyStringId material) => MyScreenSpaceSprite.IsMaterialAvailable(material);
 
     /// <summary>A straight line between two points, <paramref name="thickness"/> in pixels (not scaled).</summary>
-    public void Line(Vector2 from, Vector2 to, Color color, float thickness)
+    public void Line(Vector2 from, Vector2 to, Color color, float thickness, bool joined = false)
     {
         var delta = to - from;
         var length = delta.Length();
+
+        // Segments of a curve overlap a little, so their square ends leave no gaps where they meet at an angle
+        if (joined)
+            length += thickness;
         if (!(length >= 0.5f) || float.IsInfinity(length))
             return;
 

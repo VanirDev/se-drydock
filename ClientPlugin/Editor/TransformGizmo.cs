@@ -371,7 +371,7 @@ public sealed class TransformGizmo
                 // The back half of the ring is fainter
                 var behind = Screen3D.Depth(world) > Screen3D.Depth(origin) + ringRadius * 0.05;
                 if (previous.HasValue)
-                    ui.Line(previous.Value, point, behind && dragHandle == Handle.None ? color * 0.45f : color, thickness);
+                    ui.Line(previous.Value, point, behind && dragHandle == Handle.None ? color * 0.45f : color, thickness, joined: true);
                 previous = point;
             }
         }
@@ -383,7 +383,7 @@ public sealed class TransformGizmo
             var start = Vector3D.Normalize(dragRingStart);
             var rotation = MatrixD.CreateFromAxisAngle(axes[axis], lastTurns * MathHelper.PiOver2);
             var now = Vector3D.TransformNormal(start, rotation);
-            Screen3D.Line(ui, origin, origin + start * ringRadius, Color.White * 0.5f, 1.5f);
+            Screen3D.Line(ui, origin, origin + start * ringRadius, Color.White * 0.85f, Math.Max(1.5f, thickness * 0.75f));
             Screen3D.Line(ui, origin, origin + now * ringRadius, HoverColor, thickness);
             if (Screen3D.TryProject(origin + now * ringRadius * 1.25, out var label))
                 ui.Label(label, $"{lastTurns * 90}°", HoverColor, VRage.Utils.MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
