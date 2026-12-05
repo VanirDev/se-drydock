@@ -4,6 +4,7 @@ using System.Linq;
 using HarmonyLib;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
+using Sandbox.Game.GameSystems;
 using VRage;
 using VRage.Game;
 using VRage.Game.Entity;
@@ -24,13 +25,29 @@ public sealed class PendingMove : IDisposable
     private const float GhostTransparency = 0.25f;
     private const float OriginalDithering = 0.6f;
 
-    // MyCubeGrid.m_testDynamic, of an internal enum type
-    private static readonly System.Reflection.FieldInfo TestDynamicField = AccessTools.Field(typeof(MyCubeGrid), "m_testDynamic");
+    // The grid internals the game moves blocks with when grids split or merge (MyCubeGrid.MoveBlocks, MoveBlocksAndClose)
+    private static readonly Action<MyCubeGrid, MySlimBlock, bool, bool> RemoveBlockInternal =
+        AccessTools.MethodDelegate<Action<MyCubeGrid, MySlimBlock, bool, bool>>(AccessTools.Method(typeof(MyCubeGrid), "RemoveBlockInternal"));
 
-    private delegate MyCubeGrid MergeGridInternalDelegate(MyCubeGrid grid, MyCubeGrid gridToMerge, ref MatrixI transform, bool disableBlockGenerators);
+    private static readonly Action<MyCubeGrid, MySlimBlock> AddBlockInternal =
+        AccessTools.MethodDelegate<Action<MyCubeGrid, MySlimBlock>>(AccessTools.Method(typeof(MyCubeGrid), "AddBlockInternal"));
 
-    private static readonly MergeGridInternalDelegate MergeGridInternal =
-        AccessTools.MethodDelegate<MergeGridInternalDelegate>(AccessTools.Method(typeof(MyCubeGrid), "MergeGridInternal"));
+    private delegate void TransformDelegate(MySlimBlock block, ref MatrixI transform);
+
+    private static readonly TransformDelegate TransformBlock =
+        AccessTools.MethodDelegate<TransformDelegate>(AccessTools.Method(typeof(MySlimBlock), "Transform"));
+
+    private static readonly Action<MyCubeGrid, bool> SetBlockTransferInProgress =
+        AccessTools.MethodDelegate<Action<MyCubeGrid, bool>>(AccessTools.PropertySetter(typeof(MyCubeGrid), nameof(MyCubeGrid.IsBlockTrasferInProgress)));
+
+    private static readonly AccessTools.FieldRef<MyCubeGrid, List<MyBlockGroup>> BlockGroups =
+        AccessTools.FieldRefAccess<MyCubeGrid, List<MyBlockGroup>>("BlockGroups");
+
+    private static readonly AccessTools.FieldRef<MyBlockGroup, HashSet<MyTerminalBlock>> GroupBlocks =
+        AccessTools.FieldRefAccess<MyBlockGroup, HashSet<MyTerminalBlock>>("Blocks");
+
+    private static readonly Action<MyCubeGrid, MyBlockGroup, bool> AddGroup =
+        AccessTools.MethodDelegate<Action<MyCubeGrid, MyBlockGroup, bool>>(AccessTools.Method(typeof(MyCubeGrid), "AddGroup", new[] { typeof(MyBlockGroup), typeof(bool) }));
 
     private readonly HashSet<MySlimBlock> moving;
     private readonly int piecesBefore;
@@ -224,8 +241,9 @@ public sealed class PendingMove : IDisposable
     #region Apply and cancel
 
     /// <summary>
-    /// Moves the real blocks: they are split off into a temporary grid and merged back at the new position, which
-    /// keeps every block as it is. Pieces that end up loose are split off by the game afterwards. False if blocked.
+    /// Moves the real blocks within their grid, the way the game moves blocks between grids when they split or merge:
+    /// the same block objects are taken out and put back at the new cells, so they keep everything (inventories,
+    /// settings, names, ids, groups). Pieces that end up loose are split off by the game afterwards. False if blocked.
     /// </summary>
     public bool Apply()
     {
@@ -245,20 +263,47 @@ public sealed class PendingMove : IDisposable
         SetOriginalsFaded(false);
         disposed = true;
 
-        // A split of a station asks the game to check whether the station should become a ship, it stays as it was
-        var testDynamic = TestDynamicField.GetValue(grid);
+        // Taking a block out also takes it out of its terminal groups, and drops groups left empty
+        var memberships = new List<(MyBlockGroup Group, List<MyTerminalBlock> Blocks)>();
+        foreach (var group in BlockGroups(grid))
+        {
+            var members = GroupBlocks(group).Where(block => moving.Contains(block.SlimBlock)).ToList();
+            if (members.Count > 0)
+                memberships.Add((group, members));
+        }
+
+        SetBlockTransferInProgress(grid, true);
         try
         {
-            var temporary = MyCubeGrid.CreateSplit(grid, blocks, sync: false);
-            if (temporary == null)
-                return false;
+            // All out first: a block may move into cells another moved block leaves
+            foreach (var block in blocks)
+            {
+                block.IsMovedBySplit = true;
+                RemoveBlockInternal(grid, block, false, false);
+                grid.Physics?.AddDirtyBlock(block);
+            }
 
-            MergeGridInternal(grid, temporary, ref transform, false);
+            foreach (var block in blocks)
+            {
+                TransformBlock(block, ref transform);
+                AddBlockInternal(grid, block);
+                block.IsMovedBySplit = false;
+            }
+
+            foreach (var (group, members) in memberships)
+            {
+                GroupBlocks(group).UnionWith(members);
+                if (!BlockGroups(grid).Contains(group))
+                    AddGroup(grid, group, true);
+            }
         }
         finally
         {
-            TestDynamicField.SetValue(grid, testDynamic);
+            SetBlockTransferInProgress(grid, false);
         }
+
+        foreach (var block in blocks)
+            block.UpdateVisual(updatePhysics: true);
 
         grid.DetectDisconnectsAfterFrame();
         return true;
