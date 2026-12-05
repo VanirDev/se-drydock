@@ -311,7 +311,7 @@ public sealed class TransformGizmo
             var handle = Handle.PlaneYZ + i;
             var active = dragHandle == handle || (dragHandle == Handle.None && Hovered == handle);
             var color = active ? HoverColor : AxisColors[i] * 0.85f;
-            FillQuad(ui, quad, color * (active ? 0.55f : 0.3f));
+            FillQuad(ui, quad, color * (active ? 0.6f : 0.45f));
             for (var e = 0; e < 4; e++)
                 ui.Line(quad[e], quad[(e + 1) % 4], color, Math.Max(1f, thickness / 2));
         }

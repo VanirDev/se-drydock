@@ -91,6 +91,22 @@ public sealed class SelectionVolume
         return center + normal * HandleOffsetPixels * scale * Screen3D.WorldPerPixel(center);
     }
 
+    /// <summary>
+    /// Handles of faces turned away from the camera would sit on top of the box itself, where a click should select.
+    /// They are left out; orbit round to reach them.
+    /// </summary>
+    private bool IsFaceShown(int face)
+    {
+        var camera = Sandbox.Game.World.MySector.MainCamera;
+        if (camera == null)
+            return true;
+
+        var center = FaceCenter(face, out var normal);
+        var toCamera = camera.Position - center;
+        var length = toCamera.Length();
+        return length < 1e-3 || Vector3D.Dot(normal, toCamera / length) > -0.15;
+    }
+
     public void UpdateHover(Vector2 mouse, bool mouseAvailable, float uiScale)
     {
         scale = uiScale;
@@ -101,7 +117,7 @@ public sealed class SelectionVolume
         var best = PickPixels * scale;
         for (var face = 0; face < 6; face++)
         {
-            if (!Screen3D.TryProject(HandlePosition(face, out _), out var pixel))
+            if (!IsFaceShown(face) || !Screen3D.TryProject(HandlePosition(face, out _), out var pixel))
                 continue;
 
             var distance = Vector2.Distance(pixel, mouse);
@@ -216,6 +232,9 @@ public sealed class SelectionVolume
 
         for (var face = 0; face < 6; face++)
         {
+            if (face != dragFace && !IsFaceShown(face))
+                continue;
+
             var handle = HandlePosition(face, out _);
             var faceCenter = FaceCenter(face, out _);
             var active = face == dragFace || (!IsDragging && face == HoveredFace);
