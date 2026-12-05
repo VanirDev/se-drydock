@@ -18,7 +18,8 @@ Early development. Planned order of work:
 1. Editor mode: orbit camera, cursor, snap views, toolbar, block under the cursor highlighted
 2. Placing and removing blocks with the mouse, block palette
 3. Selection: click and box select, delete, paint, copy, properties panel
-4. Undo and redo, mirror planes, measuring, ship statistics
+4. Moving and turning blocks: transform gizmo, growing the selection box face by face
+5. Undo and redo, mirror planes, measuring, ship statistics
 
 ## Controls
 
@@ -45,6 +46,11 @@ Early development. Planned order of work:
 | PgUp / PgDn / Home / End / Ins / Del | Rotate the block (vanilla rotation keys) |
 | Left click, nothing in hand | Select a block (Shift adds, Ctrl toggles, empty space clears) |
 | Left drag, nothing in hand | Box select: left to right selects blocks inside, right to left also blocks it touches (Shift adds, Ctrl removes) |
+| Q / W / E, or Select / Move / Rotate in the toolbar | Switch tool |
+| Drag a face handle of the selection box (Select) | Grow or shrink the box one cell at a time: blocks it grows over are selected, blocks it leaves are deselected |
+| Drag an arrow or a plane square (Move) | Move the selection in whole cells along the grid's axes |
+| Drag a ring (Rotate) | Turn the selection in quarter turns around its centre |
+| Releasing a move or turn | Applied right away when the blocks end up free and the grid stays in one piece. Otherwise the move waits as a see-through preview: keep dragging, Enter applies (also when it splits the grid), Esc cancels |
 | Ctrl + A | Select every block of the target grid and its subgrids |
 | Delete | Remove the selected blocks (asks first for 100 or more, or a whole grid) |
 | Paint (properties panel) | Paint the selection with the colour and skin from the colour picker |
@@ -53,7 +59,7 @@ Early development. Planned order of work:
 | Ctrl + X | Copy the selection, then remove it |
 | Ctrl + V | Paste what was copied last again |
 | While pasting | Left click pastes (snapping to and merging into a grid like the game's paste), rotation keys rotate, Ctrl + wheel moves the preview closer or further, Esc stops |
-| Esc | Cancel a box, leave the search box, stop placing, clear the selection, then close the editor |
+| Esc | Cancel a box or handle drag, cancel a waiting move, leave the search box, stop placing, clear the selection, then close the editor |
 
 ## Building
 
