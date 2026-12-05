@@ -194,6 +194,48 @@ public sealed class Ui
 
     public static bool IsSpriteAvailable(MyStringId material) => MyScreenSpaceSprite.IsMaterialAvailable(material);
 
+    /// <summary>A straight line between two points, <paramref name="thickness"/> in pixels (not scaled).</summary>
+    public void Line(Vector2 from, Vector2 to, Color color, float thickness)
+    {
+        var delta = to - from;
+        var length = delta.Length();
+        if (!(length >= 0.5f) || float.IsInfinity(length))
+            return;
+
+        var center = (from + to) / 2;
+        var destination = new Rectangle((int)Math.Round(center.X - length / 2), (int)Math.Round(center.Y - thickness / 2),
+            Math.Max(1, (int)Math.Round(length)), Math.Max(1, (int)Math.Round(thickness)));
+        MyScreenSpaceSprite.DrawPixels(GetSolid(), destination, null, color, (float)Math.Atan2(delta.Y, delta.X));
+    }
+
+    /// <summary>A filled square centred on a point, turned by <paramref name="rotation"/> radians.</summary>
+    public void Square(Vector2 center, float size, Color color, float rotation = 0f)
+    {
+        var destination = new Rectangle((int)Math.Round(center.X - size / 2), (int)Math.Round(center.Y - size / 2),
+            Math.Max(1, (int)Math.Round(size)), Math.Max(1, (int)Math.Round(size)));
+        MyScreenSpaceSprite.DrawPixels(GetSolid(), destination, null, color, rotation);
+    }
+
+    /// <summary>A filled triangle pointing from <paramref name="baseCenter"/> to <paramref name="tip"/>, made of strips.</summary>
+    public void Arrowhead(Vector2 baseCenter, Vector2 tip, float halfWidth, Color color)
+    {
+        var axis = tip - baseCenter;
+        var length = axis.Length();
+        if (length < 1f)
+            return;
+
+        var side = new Vector2(-axis.Y, axis.X) / length;
+        const int strips = 8;
+        var thickness = length / strips + 1f;
+        for (var i = 0; i < strips; i++)
+        {
+            var t = (i + 0.5f) / strips;
+            var center = baseCenter + axis * t;
+            var half = halfWidth * (1 - t);
+            Line(center - side * half, center + side * half, color, thickness);
+        }
+    }
+
     public void Outline(RectangleF rect, Color color, float thickness = 1f)
     {
         var t = Px(thickness);

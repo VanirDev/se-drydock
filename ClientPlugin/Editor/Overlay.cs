@@ -35,6 +35,11 @@ public static class Overlay
     /// </summary>
     public static void DrawHoverHighlight(MySlimBlock block) => DrawBlockOutline(block, HoverColor, HoverMaterial, null);
 
+    private static readonly Color ObstructionColor = new Color(255, 60, 50);
+
+    /// <summary>Red wireframe around a block that is in the way of a move.</summary>
+    public static void DrawObstruction(MySlimBlock block) => DrawBlockOutline(block, ObstructionColor, SelectionMaterial, null);
+
     /// <summary>The same wireframe in the selection colour around every selected block.</summary>
     public static void DrawSelection(IReadOnlyCollection<MySlimBlock> blocks)
     {

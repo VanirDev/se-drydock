@@ -202,7 +202,7 @@ public static class CopyPaste
     }
 
     /// <summary>The grid's object builder with only the selected blocks.</summary>
-    private static MyObjectBuilder_CubeGrid BuildPart(MyCubeGrid grid, List<MySlimBlock> blocks)
+    internal static MyObjectBuilder_CubeGrid BuildPart(MyCubeGrid grid, List<MySlimBlock> blocks)
     {
         var builder = (MyObjectBuilder_CubeGrid)grid.GetObjectBuilder(copy: true);
 

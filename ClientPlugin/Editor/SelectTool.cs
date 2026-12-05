@@ -186,20 +186,5 @@ public sealed class SelectTool
     }
 
     /// <summary>Screen pixel of a world position, the inverse of <c>MyCamera.WorldLineFromScreen</c>.</summary>
-    public static bool TryProject(Vector3D world, out Vector2 pixel)
-    {
-        pixel = default;
-        var camera = MySector.MainCamera;
-        if (camera == null)
-            return false;
-
-        var clip = Vector4D.Transform(new Vector4D(world, 1.0), camera.ViewProjectionMatrix);
-        if (clip.W <= 1e-6)
-            return false;
-
-        var x = clip.X / clip.W;
-        var y = clip.Y / clip.W;
-        pixel = new Vector2((float)((x + 1) * 0.5 * camera.Viewport.Width), (float)((1 - y) * 0.5 * camera.Viewport.Height));
-        return true;
-    }
+    public static bool TryProject(Vector3D world, out Vector2 pixel) => Screen3D.TryProject(world, out pixel);
 }
