@@ -1594,7 +1594,7 @@ public sealed class ShipyardScreen : MyModScreen
         var cancelWidth = ui.ButtonWidth("Cancel");
         var textWidth = ui.MeasureText(text).X;
         var width = 2 * padding + textWidth + ui.Px(16) + applyWidth + gap + cancelWidth;
-        var rect = new RectangleF(ui.Screen.Center.X - width / 2, ui.Screen.Y + ToolbarHeight + ui.Px(8), width, rowHeight + 2 * padding);
+        var rect = new RectangleF(ui.Screen.Center.X - width / 2, ui.Screen.Y + ToolbarHeight + ui.Px(36), width, rowHeight + 2 * padding);
         ui.Panel(rect, Theme.Menu);
         var statusColor = !move.CanApply ? new Color(255, 110, 90) : move.Splits ? new Color(255, 170, 70) : Theme.Text;
         ui.Label(new Vector2(rect.X + padding, rect.Center.Y), text, statusColor, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);

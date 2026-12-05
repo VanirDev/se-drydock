@@ -356,11 +356,11 @@ public sealed class PendingMove : IDisposable
                 block.IsMovedBySplit = false;
             }
 
+            // Adding the group again also updates the terminal system's own copy of it, which lost the blocks too
             foreach (var (group, members) in memberships)
             {
                 GroupBlocks(group).UnionWith(members);
-                if (!BlockGroups(grid).Contains(group))
-                    AddGroup(grid, group, true);
+                AddGroup(grid, group, true);
             }
         }
         finally
