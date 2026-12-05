@@ -22,4 +22,13 @@ public static class Theme
     public static readonly Color TextBright = Color.White;
     public static readonly Color TextDim = new Color(120, 135, 150);
     public static readonly Color Accent = new Color(80, 190, 255);
+
+    // Handles in the world: the grid's X, Y and Z axes, and the handle under the cursor or being dragged
+    public static readonly Color[] AxisColors = { new Color(235, 75, 75), new Color(110, 215, 80), new Color(75, 140, 245) };
+    public static readonly Color HandleActive = new Color(255, 220, 80);
+
+    // What an action would do: fine, with a side effect to confirm, not possible
+    public static readonly Color Good = new Color(90, 220, 110);
+    public static readonly Color Warning = new Color(255, 160, 40);
+    public static readonly Color Bad = new Color(255, 70, 60);
 }

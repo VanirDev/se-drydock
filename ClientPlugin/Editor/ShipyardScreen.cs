@@ -40,6 +40,7 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly Selection selection = new Selection();
     private readonly SelectTool selectTool;
     private readonly PropertiesPanel properties;
+    private readonly TransformTool transform;
 
     private PalettePanel palette;
     private MyCubeGrid target;
@@ -86,6 +87,7 @@ public sealed class ShipyardScreen : MyModScreen
         toolbar = new ToolbarStrip(text => ShowMessage(text, Color.OrangeRed));
         selectTool = new SelectTool(selection);
         properties = new PropertiesPanel(selection);
+        transform = new TransformTool(selection, ui, ShowMessage);
         properties.DeleteRequested += RequestDelete;
         properties.PaintRequested += PaintSelection;
         properties.CopyRequested += () => CopySelection();
@@ -153,6 +155,7 @@ public sealed class ShipyardScreen : MyModScreen
         EndDrag();
         picker.Clear();
         selectTool.Cancel();
+        transform.Close();
         selection.Clear();
         CopyPaste.Cancel();
         toolbar.Close();
@@ -219,6 +222,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         selection.Prune();
         CopyPaste.Update();
+        transform.Update();
 
         // Taking a block from the toolbar ends pasting, like in the game
         if (CopyPaste.IsPasting && Builder?.IsActivated == true)
@@ -244,8 +248,8 @@ public sealed class ShipyardScreen : MyModScreen
 
     protected override bool OnCancelling()
     {
-        // Esc steps back one level: close a menu, cancel a box selection, leave the text box, stop placing, clear the
-        // selection, then close the editor
+        // Esc steps back one level: close a menu, cancel a box selection, a handle drag or a waiting move, stop
+        // pasting, leave the text box, stop placing, clear the selection, then close the editor
         if (openMenu != Menu.None)
         {
             openMenu = Menu.None;
@@ -257,6 +261,9 @@ public sealed class ShipyardScreen : MyModScreen
             selectTool.Cancel();
             return false;
         }
+
+        if (transform.TryCancel())
+            return false;
 
         if (CopyPaste.IsPasting)
         {
@@ -295,6 +302,7 @@ public sealed class ShipyardScreen : MyModScreen
         var input = MyInput.Static;
         menuClosedThisFrame = false;
         UpdateRay();
+        transform.UpdateHover(IsMouseOverWorld && !selectTool.IsActive && openMenu == Menu.None);
         HandleMouse(input);
 
         if (CopyPaste.IsPasting && !ui.KeyboardCaptured && !CopyPaste.HandleInput(IsMouseOverWorld))
@@ -325,6 +333,7 @@ public sealed class ShipyardScreen : MyModScreen
                && openMenu == Menu.None
                && !menuClosedThisFrame
                && !selectTool.IsActive
+               && !transform.CapturesMouse
                && !CopyPaste.IsPasting
                && !ui.KeyboardCaptured
                && !input.IsMiddleMousePressed()
@@ -375,6 +384,10 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
+        // Handle drags follow the mouse anywhere, also over the panels
+        if (transform.ContinueDrag(input))
+            return;
+
         // Ctrl + wheel steps through the variants of the block in hand wherever the cursor is, including over
         // the variant pane, which can be clicked and so counts as UI
         var wheel = Ui.WheelNotches;
@@ -406,10 +419,11 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
-        // With nothing in hand the left button selects
+        // With nothing in hand the left button drags a handle under the cursor, or selects
         if (input.IsNewLeftMousePressed() && Builder?.IsActivated != true && !CopyPaste.IsPasting && !ui.IsDragging && TryGetCursor(out var cursor))
         {
-            selectTool.Press(cursor, picker.Block);
+            if (!transform.TryPress())
+                selectTool.Press(cursor, picker.Block);
             return;
         }
 
@@ -417,8 +431,6 @@ public sealed class ShipyardScreen : MyModScreen
         if (wheel != 0)
             camera.Zoom(wheel, Config.Current.ZoomStep);
     }
-
-    private static string Blocks(int count) => count == 1 ? "1 block" : $"{count:N0} blocks";
 
     private static bool TryGetCursor(out Vector2 cursor) => MyScreenSpace.TryGetCursorPositionPixels(out cursor);
 
@@ -431,7 +443,11 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
-        if (selectTool.IsActive)
+        if (selectTool.IsActive || transform.CapturesMouse)
+            return;
+
+        // The tool keys, and Enter for a waiting move. While a move waits, the other selection keys wait.
+        if (transform.HandleKeys(input))
             return;
 
         // Copy, cut and paste, also while a block is in hand
@@ -497,7 +513,7 @@ public sealed class ShipyardScreen : MyModScreen
         if (!CopyPaste.Copy(selection, picker.Block, placement.RayStart))
             return false;
 
-        ShowMessage($"Copied {Blocks(selection.Count)}: click to paste, Esc to stop", Theme.Accent);
+        ShowMessage($"Copied {Counts.Blocks(selection.Count)}: click to paste, Esc to stop", Theme.Accent);
         return true;
     }
 
@@ -522,14 +538,14 @@ public sealed class ShipyardScreen : MyModScreen
         if (painted == 0)
             ShowMessage("The colour picker applies neither colour nor skin", Color.OrangeRed);
         else
-            ShowMessage($"Painted {Blocks(painted)}", Theme.Accent);
+            ShowMessage($"Painted {Counts.Blocks(painted)}", Theme.Accent);
     }
 
     private void SelectAll()
     {
         var blocks = SelectableGrids().SelectMany(grid => grid.GetBlocks()).ToList();
         selection.Set(blocks);
-        ShowMessage($"Selected {Blocks(selection.Count)}", Theme.Accent);
+        ShowMessage($"Selected {Counts.Blocks(selection.Count)}", Theme.Accent);
     }
 
     /// <summary>Removes the selected blocks, after asking when that is a lot of blocks or a whole grid.</summary>
@@ -547,7 +563,7 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
-        var text = new StringBuilder($"Remove {Blocks(total)}?");
+        var text = new StringBuilder($"Remove {Counts.Blocks(total)}?");
         if (wholeGrids.Count > 0)
             text.Append($"\n\nThis removes every block of {string.Join(", ", wholeGrids)}, so the grid will be gone.");
 
@@ -573,7 +589,7 @@ public sealed class ShipyardScreen : MyModScreen
         }
 
         selection.Clear();
-        ShowMessage($"Removed {Blocks(removed)}", Theme.Accent);
+        ShowMessage($"Removed {Counts.Blocks(removed)}", Theme.Accent);
     }
 
     private void BeginDrag(IMyInput input, DragMode mode)
@@ -648,7 +664,8 @@ public sealed class ShipyardScreen : MyModScreen
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
         Overlay.DrawSelection(selection.Blocks);
-        if (picker.HasBlock && !placing && !selectTool.IsBoxing)
+        transform.Draw();
+        if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle)
             Overlay.DrawHoverHighlight(picker.Block);
 
         if (drag != DragMode.None)
@@ -662,6 +679,7 @@ public sealed class ShipyardScreen : MyModScreen
         DrawToolbar(placing);
         palette.Draw(ui, PaletteArea, current);
         properties.Draw(ui, PropertiesArea);
+        transform.DrawMoveBar(ui.Screen.Y + ToolbarHeight + ui.Px(36));
         DrawStatusBar(placing);
         toolbar.Draw(ui, IsActiveBlock);
         DrawVariantPane(current);
@@ -719,8 +737,14 @@ public sealed class ShipyardScreen : MyModScreen
             return clicked;
         }
 
-        if (ToolbarButton("Select", "Inspect blocks without building (Esc while placing)", !placing) && placing)
-            BlockInHand.PutAway();
+        if (ToolbarButton("Select", "Select blocks, drag the box's face handles to grow the selection (Q)", !placing && transform.Tool == EditTool.Select))
+            transform.SetTool(EditTool.Select);
+        if (ToolbarButton("Move", "Move the selection along the grid's axes (W)", !placing && transform.Tool == EditTool.Move))
+            transform.SetTool(EditTool.Move);
+        if (ToolbarButton("Rotate", "Turn the selection in quarter turns (E)", !placing && transform.Tool == EditTool.Rotate))
+            transform.SetTool(EditTool.Rotate);
+
+        x += gap * 2;
 
         if (ToolbarButton("Colors", "Choose the colour and skin to build and paint with (P)"))
             Painter.OpenColorPicker();
@@ -1044,11 +1068,11 @@ public sealed class ShipyardScreen : MyModScreen
             ? "LMB: paste   PgUp-Del: rotate   Ctrl + wheel: closer / further   Esc: stop pasting"
             : placing
             ? "LMB: place   RMB: remove   Ctrl + drag: line   Ctrl + Shift + drag: plane   Ctrl + wheel: variant   PgUp-Del: rotate   Esc: stop"
-            : "LMB: select   Shift / Ctrl: add / toggle   Drag: box   Del: remove   MMB: orbit   Shift + MMB: pan   Wheel: zoom   F: frame";
+            : transform.Hints;
         ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
             MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER, Math.Max(0, rightWidth));
 
-        var info = CopyPaste.IsPasting ? "Pasting" : placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : DescribeHover();
+        var info = CopyPaste.IsPasting ? "Pasting" : placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : transform.Status ?? DescribeHover();
         ui.Label(new Vector2(bar.X + padding, bar.Center.Y), info, Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, leftWidth));
     }

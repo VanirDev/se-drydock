@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
+using VRageMath;
 
 namespace ClientPlugin.Editor;
 
@@ -84,6 +85,42 @@ public sealed class Selection
             blocks.Remove(block);
         pruned.Clear();
         Version++;
+    }
+
+    /// <summary>Marks the selection as changed, e.g. after its blocks were moved.</summary>
+    public void Touch() => Version++;
+
+    private int boundsVersion = -1;
+    private MyCubeGrid boundsGrid;
+    private BoundingBoxI bounds;
+
+    /// <summary>The grid and the cells the selection covers, false when it is empty or on several grids.</summary>
+    public bool TryGetBounds(out MyCubeGrid grid, out BoundingBoxI box)
+    {
+        if (boundsVersion != Version)
+        {
+            boundsVersion = Version;
+            boundsGrid = null;
+            foreach (var block in blocks)
+            {
+                if (boundsGrid == null)
+                {
+                    boundsGrid = block.CubeGrid;
+                }
+                else if (block.CubeGrid != boundsGrid)
+                {
+                    boundsGrid = null;
+                    break;
+                }
+            }
+
+            if (boundsGrid != null)
+                bounds = CellBox.Of(blocks);
+        }
+
+        grid = boundsGrid;
+        box = bounds;
+        return grid != null && !grid.MarkedForClose;
     }
 
     /// <summary>The selected blocks per grid.</summary>
