@@ -54,6 +54,9 @@ Early development. Planned order of work:
 | Drag a ring (Rotate) | Turn the selection in quarter turns around its centre |
 | Releasing a move or turn | Applied right away when the blocks end up free. Otherwise the move waits as a see-through preview: keep dragging, Esc cancels. Taking a block or pasting cancels it too |
 | Ctrl + Z / Ctrl + Y (or Ctrl + Shift + Z), Undo / Redo in the toolbar | Undo and redo: placing, removing, painting, moving, turning, pasting and deleting blocks, also grids that appeared or went away. What an undo brings back or moves is selected. The history is kept until the world unloads; a step that no longer fits the grid (something was built or removed in the meantime) clears it |
+| Ctrl + G, or Make subassembly (properties panel) | Group the selected blocks of one grid into a subassembly: clicking or boxing any of its blocks selects all of them, so it moves, turns, copies and is removed as one. Its name can be changed in the properties panel. The grids panel lists each grid's subassemblies; click one to select it |
+| Alt + click | Select a single block inside a subassembly |
+| Ctrl + Shift + G, or Break up | Turn the selected subassemblies back into single blocks |
 | Ctrl + A | Select every block of the target grid and its subgrids |
 | Delete | Remove the selected blocks (asks first for 100 or more, or a whole grid) |
 | B, or Paint in the toolbar | Paint tool: the blocks where the cursor points show the colour and skin from the colour picker before you click. Click paints them, drag keeps painting (one undo step per stroke). Radius (Shift + wheel, [ and ], or the slider in the tool's bar) paints the blocks around the cursor too; "Surface only" keeps to the surface the cursor points at. Alt + click takes a block's colour and skin. Esc goes back to Select |
@@ -65,6 +68,9 @@ Early development. Planned order of work:
 | While pasting | Left click pastes (snapping to and merging into a grid like the game's paste), rotation keys rotate, Ctrl + wheel moves the preview closer or further, Esc stops |
 | Leaving the editor | Grids don't split while the editor is open. If removing or moving blocks left a grid in pieces, leaving asks first: Leave splits it (pieces with nothing that can stand alone are removed), Stay selects the loose pieces |
 | Esc | Cancel a box or handle drag, cancel a waiting move, leave the search box, stop placing, clear the selection, then close the editor |
+
+Subassemblies are kept in the grid itself, so they are saved with the world and come along when the grid is
+copied, pasted or saved as a blueprint.
 
 ## Building
 

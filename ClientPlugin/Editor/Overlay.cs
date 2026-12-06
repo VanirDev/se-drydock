@@ -71,6 +71,22 @@ public static class Overlay
         MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1, lineWidth, null, SelectionMaterial);
     }
 
+    /// <summary>A box around cells of a grid in the subassembly colour.</summary>
+    public static void DrawCellBox(Sandbox.Game.Entities.MyCubeGrid grid, BoundingBoxI cells)
+    {
+        var world = grid.PositionComp.WorldMatrixRef;
+        var size = grid.GridSize;
+        var margin = size * 0.12;
+        var box = new BoundingBoxD((Vector3D)cells.Min * size - size / 2 - margin, (Vector3D)cells.Max * size + size / 2 + margin);
+        var color = ClientPlugin.UI.Theme.Subassembly * 0.9f;
+        var lineWidth = grid.GridSizeEnum == MyCubeSize.Large ? 0.08f : 0.04f;
+        var camera = MySector.MainCamera;
+        if (camera != null)
+            lineWidth = Math.Max(lineWidth, (float)Vector3D.Distance(camera.Position, Vector3D.Transform(box.Center, world)) * 0.002f);
+
+        MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1, lineWidth, null, SelectionMaterial);
+    }
+
     /// <summary>The same wireframe in the selection colour around every block.</summary>
     private static void DrawSelection(IReadOnlyCollection<MySlimBlock> blocks)
     {

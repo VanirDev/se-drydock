@@ -36,6 +36,9 @@ public class Plugin : IPlugin
             Patches.DeferSplitsPatch.Forget();
         };
 
+        // The grid storage entries the editor keeps, saved with grids
+        GridStorage.Register(Subassemblies.Key);
+
         var harmony = new Harmony(Name);
         harmony.PatchAll(Assembly.GetExecutingAssembly());
     }

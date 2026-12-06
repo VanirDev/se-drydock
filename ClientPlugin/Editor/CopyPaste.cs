@@ -234,6 +234,9 @@ public static class CopyPaste
         // Rebuilt by the game for the pasted blocks
         builder.ConveyorLines?.Clear();
 
+        // Subassemblies, with only the members that are copied
+        GridStorage.Write(builder, Subassemblies.Key, Subassemblies.TextWithin(grid, keep));
+
         // As the game's own copy does
         foreach (var block in builder.CubeBlocks)
         {

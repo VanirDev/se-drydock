@@ -74,6 +74,7 @@ public sealed class PendingCopy : PendingTransform
 
         UndoHistory.Label("Copy {n}");
         var copied = new List<MySlimBlock>();
+        var newMins = new Dictionary<Vector3I, Vector3I>();
         foreach (var builder in part.CubeBlocks)
         {
             var source = grid.GetCubeBlock(builder.Min);
@@ -84,8 +85,17 @@ public sealed class PendingCopy : PendingTransform
             builder.BlockOrientation = MatrixI.Transform(ref orientation, ref transform);
             builder.Min = CellTransform.Apply(transform, CellBox.Of(source)).Min;
             if (((IMyCubeGrid)grid).AddBlock(builder, false) is MySlimBlock added)
+            {
                 copied.Add(added);
+                newMins[source.Min] = added.Min;
+            }
         }
+
+        // The copy gets its own subassemblies, of the subassemblies' members that were copied
+        var copies = Subassemblies.CopiesWithin(grid, newMins.Keys);
+        foreach (var copy in copies)
+            copy.Members = new HashSet<Vector3I>(copy.Members.Select(min => newMins[min]));
+        Subassemblies.AddCopies(grid, copies);
 
         UndoHistory.Commit();
         if (copied.Count == 0)

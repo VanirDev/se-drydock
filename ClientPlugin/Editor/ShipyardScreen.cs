@@ -43,6 +43,7 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly UndoTool undo;
     private readonly ClipboardTool clipboard;
     private readonly PaintTool paint;
+    private readonly SubassemblyTool subassemblies;
 
     private PalettePanel palette;
     private readonly EditFocus focus = new EditFocus();
@@ -89,7 +90,7 @@ public sealed class ShipyardScreen : MyModScreen
     {
         toolbar = new ToolbarStrip(text => ShowMessage(text, Color.OrangeRed));
         selectTool = new SelectTool(selection, focus);
-        properties = new PropertiesPanel(selection);
+        properties = new PropertiesPanel(selection, focus);
         transform = new TransformTool(selection, ui, ShowMessage);
         paint = new PaintTool(ui, picker, () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting && openMenu == Menu.None,
             () => transform.SetTool(EditTool.Select), ShowMessage);
@@ -98,6 +99,10 @@ public sealed class ShipyardScreen : MyModScreen
         properties.DeleteRequested += commands.RequestDelete;
         properties.PaintRequested += commands.Paint;
         properties.FocusRequested += Focus;
+        subassemblies = new SubassemblyTool(selection, ShowMessage);
+        properties.MakeSubassemblyRequested += subassemblies.Make;
+        properties.BreakUpRequested += subassemblies.BreakUp;
+        explorer.SubassemblyClicked += subassemblies.Select;
         explorer.GridClicked += PickGrid;
         explorer.FocusClicked += Focus;
         focus.Changed += explorer.Invalidate;
@@ -486,8 +491,8 @@ public sealed class ShipyardScreen : MyModScreen
         if (selectTool.IsActive || transform.CapturesMouse)
             return;
 
-        // Undo and redo, also while a block is in hand
-        if (undo.HandleKeys(input))
+        // Undo and redo, subassemblies, also while a block is in hand
+        if (undo.HandleKeys(input) || subassemblies.HandleKeys(input))
             return;
 
         // Copy, cut and paste, also while a block is in hand or a move waits
@@ -588,6 +593,7 @@ public sealed class ShipyardScreen : MyModScreen
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
         Overlay.DrawSelection(selection);
+        subassemblies.DrawSelected();
         transform.Draw();
         paint.Draw();
         if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle && !paint.InUse && !CopyPaste.IsPasting)
@@ -595,7 +601,7 @@ public sealed class ShipyardScreen : MyModScreen
             // Another grid is picked as a whole first
             if (selectTool.PicksWholeGrid(picker.Block))
                 Overlay.DrawGridBox(picker.Grid, hovered: true);
-            else
+            else if (!SubassemblyTool.DrawHover(picker.Block, MyInput.Static.IsAnyAltKeyPressed()))
                 Overlay.DrawHoverHighlight(picker.Block);
         }
 
@@ -985,21 +991,10 @@ public sealed class ShipyardScreen : MyModScreen
         ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
             MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER, Math.Max(0, rightWidth));
 
-        var info = CopyPaste.IsPasting ? "Pasting" : placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : paint.Status ?? transform.Status ?? DescribeHover();
+        var info = CopyPaste.IsPasting ? "Pasting" : placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : paint.Status ?? transform.Status ?? picker.Describe()
+            ?? (focus.Grid != null ? $"Editing: {focus.Grid.DisplayName}" : "No grid in view");
         ui.Label(new Vector2(bar.X + padding, bar.Center.Y), info, Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, leftWidth));
-    }
-
-    private string DescribeHover()
-    {
-        if (!picker.HasBlock)
-            return focus.Grid != null ? $"Editing: {focus.Grid.DisplayName}" : "No grid in view";
-
-        var block = picker.Block;
-        var name = block.BlockDefinition.DisplayNameText;
-        var size = picker.Grid.GridSizeEnum == VRage.Game.MyCubeSize.Large ? "Large" : "Small";
-        var position = block.Position;
-        return $"{name}   {size} grid \"{picker.Grid.DisplayName}\"   ({position.X}, {position.Y}, {position.Z})";
     }
 
     #endregion
