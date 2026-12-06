@@ -154,7 +154,6 @@ public static class Overlay
         }
     }
 
-
     /// <summary>A box around cells of a grid in the subassembly colour.</summary>
     public static void DrawCellBox(Sandbox.Game.Entities.MyCubeGrid grid, BoundingBoxI cells)
     {
