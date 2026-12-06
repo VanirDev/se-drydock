@@ -58,6 +58,7 @@ public static partial class UndoHistory
             {
                 Commit();
                 MyEntities.OnEntityAdd -= OnEntityAdded;
+                ClosingAfterStep.Clear();
             }
 
             recording = value;
@@ -116,6 +117,9 @@ public static partial class UndoHistory
     /// <summary>Closes the step being recorded, so what comes next is a step of its own. A step without changes is dropped.</summary>
     public static void Commit()
     {
+        // A flagged grid that got a block back (or closed unseen) won't close for that step any more
+        ClosingAfterStep.RemoveWhere(grid => grid.Closed || grid.HasStandAloneBlocks());
+
         var current = capture;
         capture = null;
         if (current == null || !current.HasChanges)
