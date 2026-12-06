@@ -30,8 +30,6 @@ namespace ClientPlugin.Editor;
 /// </summary>
 public sealed class ShipyardScreen : MyModScreen
 {
-    private const double TargetSearchRange = 1000;
-
     private readonly OrbitCamera camera = new OrbitCamera();
     private readonly BlockPicker picker = new BlockPicker();
     private readonly Ui ui = new Ui();
