@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ClientPlugin.UI;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
 using Sandbox.Game.World;
@@ -53,6 +54,17 @@ public sealed class SelectTool
             var max = Vector2.Max(pressAt, cursor);
             return new RectangleF(min.X, min.Y, max.X - min.X, max.Y - min.Y);
         }
+    }
+
+    /// <summary>The box of a box selection: blue for a window (left to right), green for crossing (right to left).</summary>
+    public void Draw(Ui ui)
+    {
+        if (!IsBoxing)
+            return;
+
+        var color = IsCrossing ? new Color(90, 210, 120) : Theme.Accent;
+        ui.Fill(Box, color * 0.15f);
+        ui.Outline(Box, color);
     }
 
     public void Cancel()

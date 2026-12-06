@@ -58,8 +58,17 @@ public static class CopyPaste
 
     public static bool HasCopy => Component?.Clipboard?.HasCopiedGrids() == true;
 
-    /// <summary>A paste landed: the blocks it placed, once they are all there.</summary>
-    public static event Action<List<MySlimBlock>> Pasted;
+    /// <summary>What a paste placed, once it is all there.</summary>
+    /// <param name="Blocks">Every block it placed, symmetric copies included.</param>
+    /// <param name="Symmetric">The symmetric copies among them (symmetry mode).</param>
+    /// <param name="Skipped">Symmetric copies that didn't fit and were left out.</param>
+    public sealed record PasteResult(List<MySlimBlock> Blocks, int Symmetric, int Skipped);
+
+    /// <summary>A paste landed.</summary>
+    public static event Action<PasteResult> Pasted;
+
+    private static int pasteSymmetric;
+    private static int pasteSkipped;
 
     /// <summary>
     /// Copies the selected blocks, one grid per grid they are on, and shows the paste preview if
@@ -146,7 +155,8 @@ public static class CopyPaste
 
             var before = ExistingGridIds();
             // A paste into empty space shows up as a new grid some frames later
-            UndoHistory.Label("Paste {n}", NewGridWatchFrames, pasted => Pasted?.Invoke(pasted));
+            pasteSymmetric = pasteSkipped = 0;
+            UndoHistory.Label("Paste {n}", NewGridWatchFrames, pasted => Pasted?.Invoke(new PasteResult(pasted, pasteSymmetric, pasteSkipped)), AddSymmetricCopies);
             if (!HandleLeftMouseButton(component, context))
             {
                 // Nothing is coming: the step's name must not go to the next change
@@ -212,6 +222,24 @@ public static class CopyPaste
         }
 
         return ids;
+    }
+
+    /// <summary>
+    /// In symmetry mode, a paste onto a grid gets its symmetric copies, in the paste's undo step. Copies that don't
+    /// fit (the paste has landed already) are left out and counted.
+    /// </summary>
+    private static void AddSymmetricCopies(List<MySlimBlock> pasted)
+    {
+        var grid = pasted.FirstOrDefault()?.CubeGrid;
+        if (grid == null || pasted.Any(block => block.CubeGrid != grid))
+            return;
+
+        foreach (var set in SymmetricCopies.Symmetric(grid, pasted))
+        {
+            var newMins = new Dictionary<Vector3I, Vector3I>();
+            pasteSymmetric += SymmetricCopies.Add(grid, set, CellTransform.Identity, newMins, ref pasteSkipped).Count;
+            SymmetricCopies.CopySubassemblies(grid, newMins);
+        }
     }
 
     /// <summary>The grid's object builder with only the selected blocks.</summary>

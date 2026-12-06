@@ -287,6 +287,7 @@ public sealed class PaintTool
         if (radius == 0)
         {
             targets.Add(block);
+            AddSymmetricCopies();
             return;
         }
 
@@ -312,6 +313,16 @@ public sealed class PaintTool
             if (!surface || IsOnSurface(grid, other, facing, block))
                 targets.Add(other);
         }
+
+        AddSymmetricCopies();
+    }
+
+    /// <summary>In symmetry mode the symmetric copies are painted too, like the game's painting does.</summary>
+    private void AddSymmetricCopies()
+    {
+        var all = Symmetry.WithCopies(targets);
+        targets.Clear();
+        targets.AddRange(all);
     }
 
     private static readonly Vector3I[] Directions = { Vector3I.Right, Vector3I.Left, Vector3I.Up, Vector3I.Down, Vector3I.Backward, Vector3I.Forward };

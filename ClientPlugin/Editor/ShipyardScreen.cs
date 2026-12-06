@@ -68,14 +68,18 @@ public sealed class ShipyardScreen : MyModScreen
     // The toolbar's dropdown menus, and where their buttons were drawn. A click that closes a menu does nothing else.
     private Menu openMenu;
     private bool menuClosedThisFrame;
-    private RectangleF viewMenuButton;
-    private RectangleF sceneMenuButton;
+    private readonly Dictionary<Menu, RectangleF> menuButtons = new Dictionary<Menu, RectangleF>();
+    private readonly SymmetryMenu symmetryMenu;
+
+    /// <summary>A dropdown menu's size and contents.</summary>
+    private readonly record struct MenuLayout(float Width, int Rows, Action<RectangleF, float> Draw);
 
     private enum Menu
     {
         None,
         View,
         Scene,
+        Symmetry,
     }
 
     private enum DragMode
@@ -100,6 +104,7 @@ public sealed class ShipyardScreen : MyModScreen
         properties.PaintRequested += commands.Paint;
         properties.FocusRequested += Focus;
         subassemblies = new SubassemblyTool(selection, ShowMessage);
+        symmetryMenu = new SymmetryMenu(ui, focus, selection);
         properties.MakeSubassemblyRequested += subassemblies.Make;
         properties.BreakUpRequested += subassemblies.BreakUp;
         explorer.SubassemblyClicked += subassemblies.Select;
@@ -602,13 +607,14 @@ public sealed class ShipyardScreen : MyModScreen
             if (selectTool.PicksWholeGrid(picker.Block))
                 Overlay.DrawGridBox(picker.Grid, hovered: true);
             else if (!SubassemblyTool.DrawHover(picker.Block, MyInput.Static.IsAnyAltKeyPressed()))
-                Overlay.DrawHoverHighlight(picker.Block);
+                Overlay.DrawHoverWithCopies(picker.Block);
         }
 
         if (drag != DragMode.None)
             Overlay.DrawPivot(camera);
 
         // While the scene menu is open, show where the light comes from
+        symmetryMenu.DrawPlanes(openMenu == Menu.Symmetry);
         if (openMenu == Menu.Scene && Scene.LightDirection.HasValue)
             Overlay.DrawLightDirection(camera, Scene.LightDirection.Value);
 
@@ -623,7 +629,7 @@ public sealed class ShipyardScreen : MyModScreen
         toolbar.Draw(ui, BuilderBlocks.IsActiveBlock);
         DrawVariantPane(current);
         DrawMessage(toolbar.Area.Y - ui.Px(48));
-        DrawSelectionBox();
+        selectTool.Draw(ui);
 #if DEBUG
         BuilderDiagnostics.Draw(ui, new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(8)), placement);
 #endif
@@ -643,18 +649,6 @@ public sealed class ShipyardScreen : MyModScreen
 
     private RectangleF PropertiesArea =>
         new RectangleF(ui.Screen.Right - ui.Px(400), ExplorerArea.Bottom + ui.Px(6), ui.Px(400), ui.Screen.Bottom - StatusBarHeight - ExplorerArea.Bottom - ui.Px(6));
-
-    /// <summary>The box of a box selection: blue for a window (left to right), green for crossing (right to left).</summary>
-    private void DrawSelectionBox()
-    {
-        if (!selectTool.IsBoxing)
-            return;
-
-        var box = selectTool.Box;
-        var color = selectTool.IsCrossing ? new Color(90, 210, 120) : Theme.Accent;
-        ui.Fill(box, color * 0.15f);
-        ui.Outline(box, color);
-    }
 
     private void DrawToolbar(bool placing)
     {
@@ -704,20 +698,19 @@ public sealed class ShipyardScreen : MyModScreen
         if (ToolbarButton("Frame", "Fit the grid you are editing in view (F)"))
             FrameTarget();
 
-        bool MenuButton(string label, string hint, Menu menu, out RectangleF rect)
+        // A menu's button opens and closes it, and has no tooltip while it is open
+        void MenuButton(string label, string hint, Menu menu)
         {
             var text = label + "  v";
-            var width = ui.ButtonWidth(text);
-            rect = new RectangleF(x, y, width, buttonHeight);
-            x += width + gap;
-            // No tooltip over the open menu
-            return ui.Button(rect, text, openMenu == menu, openMenu == menu ? null : hint);
+            var rect = menuButtons[menu] = new RectangleF(x, y, ui.ButtonWidth(text), buttonHeight);
+            x += rect.Width + gap;
+            if (ui.Button(rect, text, openMenu == menu, openMenu == menu ? null : hint))
+                openMenu = openMenu == menu ? Menu.None : menu;
         }
 
-        if (MenuButton("View", "Standard views and the camera's up direction", Menu.View, out viewMenuButton))
-            openMenu = openMenu == Menu.View ? Menu.None : Menu.View;
-        if (MenuButton("Scene", "Backdrop, light direction and ambient light", Menu.Scene, out sceneMenuButton))
-            openMenu = openMenu == Menu.Scene ? Menu.None : Menu.Scene;
+        MenuButton("View", "Standard views and the camera's up direction", Menu.View);
+        MenuButton("Scene", "Backdrop, light direction and ambient light", Menu.Scene);
+        MenuButton(symmetryMenu.Label, "Mirror mode and the mirror planes of the grid you are editing", Menu.Symmetry);
 
         const string closeLabel = "Close";
         var closeWidth = ui.ButtonWidth(closeLabel);
@@ -733,13 +726,18 @@ public sealed class ShipyardScreen : MyModScreen
         if (openMenu == Menu.None)
             return;
 
-        var anchor = openMenu == Menu.View ? viewMenuButton : sceneMenuButton;
-        var width = ui.Px(openMenu == Menu.View ? 280 : 340);
+        var layout = openMenu switch
+        {
+            Menu.View => new MenuLayout(280, 7 + 1 + 2, DrawViewMenu),
+            Menu.Scene => new MenuLayout(340, 1 + 1 + 1 + 4 + 1 + 1 + 1, DrawSceneMenu),
+            _ => new MenuLayout(420, symmetryMenu.Rows, symmetryMenu.Draw),
+        };
+
+        var anchor = menuButtons[openMenu];
         var rowHeight = ui.Px(26);
         var padding = ui.Px(8);
-        var rows = openMenu == Menu.View ? 7 + 1 + 2 : 1 + 1 + 1 + 4 + 1 + 1 + 1;
-        var height = 2 * padding + rows * rowHeight + ui.Px(16);
-        var rect = new RectangleF(anchor.X, anchor.Bottom + ui.Px(4), width, height);
+        var height = 2 * padding + layout.Rows * rowHeight + ui.Px(16);
+        var rect = new RectangleF(anchor.X, anchor.Bottom + ui.Px(4), ui.Px(layout.Width), height);
 
         // A click outside the menu and its button closes it
         var clickedOutside = MyInput.Static.IsNewLeftMousePressed() && ui.HasMouse && !rect.Contains(ui.Mouse) && !anchor.Contains(ui.Mouse);
@@ -747,10 +745,7 @@ public sealed class ShipyardScreen : MyModScreen
         using (ui.Popup(rect))
         {
             var inner = new RectangleF(rect.X + padding, rect.Y + padding, rect.Width - 2 * padding, rect.Height - 2 * padding);
-            if (openMenu == Menu.View)
-                DrawViewMenu(inner, rowHeight);
-            else
-                DrawSceneMenu(inner, rowHeight);
+            layout.Draw(inner, rowHeight);
         }
 
         if (clickedOutside)

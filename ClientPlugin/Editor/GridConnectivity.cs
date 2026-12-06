@@ -33,10 +33,17 @@ public static class GridConnectivity
     /// against blocks that stay are checked. <paramref name="lost"/> counts the blocks in pieces without any block
     /// that can stand alone, which the game removes.
     /// </summary>
-    public static int CountPieces(MyCubeGrid grid, HashSet<MySlimBlock> moving, MatrixI transform, out int lost)
+    public static int CountPieces(MyCubeGrid grid, HashSet<MySlimBlock> moving, MatrixI transform, out int lost) =>
+        CountPieces(grid, moving, _ => transform, out lost);
+
+    /// <summary>The same, each moving block at its own transform (blocks and their symmetric copies).</summary>
+    public static int CountPieces(MyCubeGrid grid, HashSet<MySlimBlock> moving, Func<MySlimBlock, MatrixI> transformOf, out int lost)
     {
+        // Moving blocks stay together only if they move alike
         var pieces = new UnionFind(grid.GetBlocks().ToList());
-        pieces.JoinNeighbours((block, neighbour) => moving.Contains(block) == moving.Contains(neighbour));
+        pieces.JoinNeighbours((block, neighbour) => moving.Contains(block)
+            ? moving.Contains(neighbour) && CellTransform.Equals(transformOf(block), transformOf(neighbour))
+            : !moving.Contains(neighbour));
 
         foreach (var block in moving)
         {
@@ -44,7 +51,7 @@ public static class GridConnectivity
                 continue;
 
             // Blocks already in the same piece need no check
-            var connected = Connections(grid, block, transform, other => moving.Contains(other) || pieces.Find(pieces.Index[other]) == pieces.Find(self));
+            var connected = Connections(grid, block, transformOf(block), other => moving.Contains(other) || pieces.Find(pieces.Index[other]) == pieces.Find(self));
             foreach (var other in connected)
                 pieces.Union(self, pieces.Index[other]);
         }

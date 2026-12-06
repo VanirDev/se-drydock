@@ -52,6 +52,7 @@ public static class Overlay
             DrawGridBox(grid, hovered: false);
 
         DrawSelection(wholeGrids.Count == 0 ? selection.Blocks : selection.Blocks.Where(block => !wholeGrids.Contains(block.CubeGrid)).ToList());
+        DrawSymmetric(selection.Symmetric().Followers);
     }
 
     private static readonly Color GridHoverColor = new Color(90, 220, 110) * 0.8f;
@@ -69,6 +70,53 @@ public static class Overlay
             lineWidth = Math.Max(lineWidth, (float)Vector3D.Distance(camera.Position, world.Translation) * 0.002f);
 
         MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1, lineWidth, null, SelectionMaterial);
+    }
+
+    private static readonly Color SymmetricColor = new Color(60, 255, 215);
+
+    /// <summary>Outlines, in their own colour, of the symmetric copies that go along with the selection.</summary>
+    public static void DrawSymmetric(IEnumerable<MySlimBlock> blocks)
+    {
+        GridFrame frame = null;
+        var shown = 0;
+        foreach (var block in blocks)
+        {
+            if (frame == null || frame.Grid != block.CubeGrid)
+                frame = new GridFrame(block.CubeGrid);
+
+            DrawBlockOutline(block, SymmetricColor, SelectionMaterial, frame);
+            if (++shown >= MaxSelectionOutlines)
+                break;
+        }
+    }
+
+    /// <summary>The hover wireframe on the block and on its symmetric copies (symmetry mode).</summary>
+    public static void DrawHoverWithCopies(MySlimBlock block)
+    {
+        foreach (var hovered in Editor.Symmetry.WithCopies(new[] { block }))
+            DrawHoverHighlight(hovered);
+    }
+
+    /// <summary>A mirror plane of the grid: a faint slab across the grid in the axis' colour.</summary>
+    public static void DrawMirrorPlane(Sandbox.Game.Entities.MyCubeGrid grid, int axis, int doubled)
+    {
+        var world = grid.PositionComp.WorldMatrixRef;
+        var size = grid.GridSize;
+        var margin = 2 * size;
+        var min = (Vector3D)grid.Min * size - size / 2 - margin;
+        var max = (Vector3D)grid.Max * size + size / 2 + margin;
+        var at = doubled / 2.0 * size;
+        var thickness = size * 0.02;
+        min.SetDim(axis, at - thickness);
+        max.SetDim(axis, at + thickness);
+
+        var box = new BoundingBoxD(min, max);
+        var axisColor = ClientPlugin.UI.Theme.AxisColors[axis];
+        var fill = axisColor * 0.12f;
+        MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref fill, MySimpleObjectRasterizer.Solid, 1, 0.01f, LineMaterial, null);
+        var edge = axisColor * 0.8f;
+        var lineWidth = Math.Max(size * 0.03f, MySector.MainCamera != null ? (float)Vector3D.Distance(MySector.MainCamera.Position, world.Translation) * 0.001f : 0f);
+        MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref edge, MySimpleObjectRasterizer.Wireframe, 1, lineWidth, null, SelectionMaterial);
     }
 
     /// <summary>A box around cells of a grid in the subassembly colour.</summary>

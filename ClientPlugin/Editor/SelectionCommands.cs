@@ -34,11 +34,11 @@ public sealed class SelectionCommands
     /// <param name="verb">Names the undo step.</param>
     private void RequestRemove(string verb)
     {
-        var byGrid = selection.ByGrid();
+        var byGrid = ByGrid();
         if (byGrid.Count == 0)
             return;
 
-        var total = selection.Count;
+        var total = byGrid.Sum(pair => pair.Value.Count);
         var wholeGrids = byGrid.Where(pair => pair.Value.Count >= pair.Key.BlocksCount).Select(pair => pair.Key.DisplayName).ToList();
         if (total < 100 && wholeGrids.Count == 0)
         {
@@ -55,7 +55,7 @@ public sealed class SelectionCommands
             new StringBuilder("Remove blocks"), callback: result =>
             {
                 if (result == MyGuiScreenMessageBox.ResultEnum.YES)
-                    Delete(selection.ByGrid(), verb);
+                    Delete(ByGrid(), verb);
             }, focusedResult: MyGuiScreenMessageBox.ResultEnum.NO));
     }
 
@@ -86,6 +86,10 @@ public sealed class SelectionCommands
         showMessage($"Removed {Counts.Blocks(removed)}", Theme.Accent, 2500);
     }
 
+    /// <summary>The selected blocks with their symmetric copies (symmetry mode), per grid.</summary>
+    private Dictionary<MyCubeGrid, List<MySlimBlock>> ByGrid() =>
+        selection.Symmetric().All.GroupBy(block => block.CubeGrid).ToDictionary(group => group.Key, group => group.ToList());
+
     /// <summary>Paints the selection with the colour and skin from the colour picker, as one undo step.</summary>
     public void Paint()
     {
@@ -94,7 +98,7 @@ public sealed class SelectionCommands
 
         dropTransientState();
         UndoHistory.Label($"Paint {Counts.Blocks(selection.Count)}");
-        var painted = Painter.Paint(selection.Blocks);
+        var painted = Painter.Paint(selection.Symmetric().All);
         UndoHistory.Commit();
         if (painted < 0)
             showMessage("The colour picker applies neither colour nor skin", Color.OrangeRed, 2500);

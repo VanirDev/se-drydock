@@ -70,7 +70,7 @@ public sealed class TransformTool
                 return null;
 
             var offset = move.TargetBounds.Min - move.Bounds.Min;
-            return $"{move.Verb} {Counts.Blocks(move.Blocks.Count)}   offset ({offset.X}, {offset.Y}, {offset.Z})   {move.Status}";
+            return $"{move.Verb} {Counts.Blocks(move.Blocks.Count)}{SymmetricText}   offset ({offset.X}, {offset.Y}, {offset.Z})   {move.Status}";
         }
     }
 
@@ -98,6 +98,8 @@ public sealed class TransformTool
 
     private void ShowMessage(string text, Color color, int milliseconds = 2500) => showMessage(text, color, milliseconds);
 
+    private string SymmetricText => move != null && move.SymmetricCount > 0 ? $" (+{move.SymmetricCount} symmetric)" : "";
+
     /// <summary>
     /// Starts placing a copy of the selection: a see-through copy on top of it, with the Move tool's gizmo to drag
     /// it somewhere free. It is added where it is let go once nothing is in the way. False if the selection isn't
@@ -109,7 +111,7 @@ public sealed class TransformTool
         volume.CancelDrag();
         CancelMove();
 
-        var copy = PendingCopy.Start(selection.Blocks);
+        var copy = PendingCopy.Start(selection.Symmetric());
         if (copy == null)
             return false;
 
@@ -307,7 +309,7 @@ public sealed class TransformTool
 
         if (move == null)
         {
-            move = PendingMove.Start(selection.Blocks);
+            move = PendingMove.Start(selection.Symmetric());
             if (move == null)
             {
                 gizmo.EndDrag();
@@ -432,6 +434,8 @@ public sealed class TransformTool
 
         var grid = move.Grid;
         Screen3D.Box(ui, grid.WorldMatrix, CellBox.ToLocal(move.TargetBounds, grid.GridSize), move.Color, Math.Max(1f, 1.5f * ui.Scale));
+        foreach (var symmetric in move.SymmetricTargets())
+            Screen3D.Box(ui, grid.WorldMatrix, CellBox.ToLocal(symmetric, grid.GridSize), move.Color * 0.6f, Math.Max(1f, 1.2f * ui.Scale));
 
         var shown = 0;
         foreach (var block in move.Obstructions)
@@ -448,7 +452,7 @@ public sealed class TransformTool
         if (move == null || gizmo.IsDragging)
             return;
 
-        var text = $"{move.Verb} {Counts.Blocks(move.Blocks.Count)}: {move.Status}";
+        var text = $"{move.Verb} {Counts.Blocks(move.Blocks.Count)}{SymmetricText}: {move.Status}";
         var padding = ui.Px(8);
         var rowHeight = ui.Px(28);
         var gap = ui.Px(6);

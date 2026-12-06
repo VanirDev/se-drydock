@@ -143,6 +143,26 @@ public sealed class Selection
     /// <summary>The selection is whole grids and nothing else.</summary>
     public bool IsWholeGrids => !IsEmpty && CountsByGrid().All(pair => pair.Value >= pair.Key.BlocksCount);
 
+    private SymmetrySplit symmetric = SymmetrySplit.None;
+    private int symmetricVersion = -1;
+    private string symmetricState;
+
+    /// <summary>
+    /// The selection split into leading blocks and their symmetric copies (<see cref="Symmetry.Split"/>), worked out
+    /// again when the selection, a grid's symmetry, or one of the blocks changes.
+    /// </summary>
+    public SymmetrySplit Symmetric()
+    {
+        var state = string.Join(";", CountsByGrid().Keys.Select(Symmetry.StateOf));
+        if (symmetricVersion == Version && symmetricState == state && symmetric.IsAlive)
+            return symmetric;
+
+        symmetricVersion = Version;
+        symmetricState = state;
+        symmetric = Symmetry.Split(blocks);
+        return symmetric;
+    }
+
     /// <summary>Drops blocks that are no longer part of a live grid.</summary>
     public void Prune()
     {

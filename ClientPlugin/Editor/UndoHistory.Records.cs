@@ -198,22 +198,23 @@ public static partial class UndoHistory
         private readonly long gridId;
         private readonly List<Vector3I> before;
         private readonly List<Vector3I> after;
-        private readonly MatrixI transform;
+        private readonly List<MatrixI> transforms;
         private readonly List<string> subtypes;
 
-        public MoveRecord(long gridId, List<Vector3I> before, List<Vector3I> after, MatrixI transform, List<string> subtypes)
+        public MoveRecord(long gridId, List<Vector3I> before, List<Vector3I> after, List<MatrixI> transforms, List<string> subtypes)
         {
             this.gridId = gridId;
             this.before = before;
             this.after = after;
-            this.transform = transform;
+            this.transforms = transforms;
             this.subtypes = subtypes;
         }
 
         private List<MySlimBlock> Blocks(MyCubeGrid grid, bool undo) =>
             (undo ? after : before).Select((min, i) => FindBlock(grid, min, subtypes[i])).ToList();
 
-        private MatrixI Move(bool undo) => undo ? CellTransform.Inverse(transform) : transform;
+        private List<(MySlimBlock Block, MatrixI Transform)> Moves(List<MySlimBlock> blocks, bool undo) =>
+            blocks.Select((block, i) => (block, undo ? CellTransform.Inverse(transforms[i]) : transforms[i])).ToList();
 
         public override string Check(bool undo)
         {
@@ -225,8 +226,8 @@ public static partial class UndoHistory
             if (blocks.Any(block => block == null))
                 return $"a moved block of {grid.DisplayName} is gone";
 
-            var move = Move(undo);
-            if (BlockMover.InTheWay(grid, blocks.Select(block => CellTransform.Apply(move, CellBox.Of(block))), new HashSet<MySlimBlock>(blocks)).Count > 0)
+            var moves = Moves(blocks, undo);
+            if (BlockMover.InTheWay(grid, moves.Select(move => CellTransform.Apply(move.Transform, CellBox.Of(move.Block))), new HashSet<MySlimBlock>(blocks)).Count > 0)
                 return $"something was built where blocks of {grid.DisplayName} go";
 
             return null;
@@ -236,8 +237,29 @@ public static partial class UndoHistory
         {
             var grid = FindGrid(gridId);
             var blocks = Blocks(grid, undo);
-            BlockMover.Move(grid, blocks, Move(undo));
+            BlockMover.Move(grid, Moves(blocks, undo));
             affected.AddRange(blocks);
+            return 0;
+        }
+    }
+
+    /// <summary>A change with its own undo and redo.</summary>
+    private sealed class DelegateRecord : Record
+    {
+        private readonly System.Action undo;
+        private readonly System.Action redo;
+
+        public DelegateRecord(System.Action undo, System.Action redo)
+        {
+            this.undo = undo;
+            this.redo = redo;
+        }
+
+        public override string Check(bool undoing) => null;
+
+        public override int Apply(bool undoing, List<MySlimBlock> affected)
+        {
+            (undoing ? undo : redo)();
             return 0;
         }
     }
