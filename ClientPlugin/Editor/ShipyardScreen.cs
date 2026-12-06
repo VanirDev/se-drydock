@@ -1216,7 +1216,6 @@ public sealed class ShipyardScreen : MyModScreen
         return result;
     }
 
-
     #endregion
 
     #region Targeting
