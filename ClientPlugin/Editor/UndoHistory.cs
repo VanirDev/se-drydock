@@ -263,6 +263,7 @@ public static partial class UndoHistory
             return;
 
         Current.Removing(grid, block, removingByBuilder);
+        RotationalSymmetry.OnBlockRemoving(grid, block);
 
         // A removed block leaves its subassembly, in this step; blocks moved to another grid take theirs along
         if (!grid.IsBlockTrasferInProgress)
@@ -278,8 +279,11 @@ public static partial class UndoHistory
 
     internal static void OnAdded(MyCubeGrid grid, MySlimBlock block)
     {
-        if (Watched(grid))
-            Current.Added(grid, block);
+        if (!Watched(grid))
+            return;
+
+        Current.Added(grid, block);
+        RotationalSymmetry.OnBlockAdded(grid, block);
     }
 
     internal static void OnPainting(MyCubeGrid grid, MySlimBlock block, Vector3? color, MyStringHash? skin)

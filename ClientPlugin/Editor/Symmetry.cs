@@ -58,22 +58,42 @@ public static class Symmetry
         }
     }
 
-    /// <summary>The symmetric copies of the grid's blocks: every combination of its mirror planes, while mirror mode is on.</summary>
+    /// <summary>
+    /// The symmetric copies of the grid's blocks: every combination of its mirror planes (while mirror mode is on),
+    /// each also turned by every turn of its rotational symmetry (when that is on), leaving out the blocks themselves.
+    /// <para>
+    /// The copies form a closed set (each copy's copies are among them) when every plane is through the rotation axis
+    /// or square to it; a plane off the axis gives copies whose own copies are not all found.
+    /// </para>
+    /// </summary>
     public static List<SymmetryCopy> Of(MyCubeGrid grid)
     {
         var result = new List<SymmetryCopy>();
-        if (grid == null || !MirrorMode)
+        if (grid == null)
             return result;
 
-        var planes = Enumerable.Range(0, 3).Where(axis => PlaneDoubled(grid, axis).HasValue).Select(axis => (axis, PlaneDoubled(grid, axis).Value)).ToList();
-        for (var mask = 1; mask < 1 << planes.Count; mask++)
-            result.Add(new SymmetryCopy(planes.Where((_, i) => (mask & (1 << i)) != 0).ToList()));
+        var planes = MirrorMode
+            ? Enumerable.Range(0, 3).Where(axis => PlaneDoubled(grid, axis).HasValue).Select(axis => (axis, PlaneDoubled(grid, axis).Value)).ToList()
+            : new List<(int, int)>();
+        var turns = new List<MatrixI> { CellTransform.Identity };
+        turns.AddRange(RotationalSymmetry.Turns(grid));
+
+        for (var mask = 0; mask < 1 << planes.Count; mask++)
+        {
+            var combination = planes.Where((_, i) => (mask & (1 << i)) != 0).ToList();
+            foreach (var turn in turns)
+            {
+                if (mask != 0 || !CellTransform.IsIdentity(turn))
+                    result.Add(new SymmetryCopy(combination, turn));
+            }
+        }
 
         return result.OrderBy(copy => copy.Planes.Count).ToList();
     }
 
     /// <summary>What decides the grid's symmetric copies, to notice when they change.</summary>
-    public static string StateOf(MyCubeGrid grid) => $"{MirrorMode} {PlaneDoubled(grid, 0)} {PlaneDoubled(grid, 1)} {PlaneDoubled(grid, 2)}";
+    public static string StateOf(MyCubeGrid grid) =>
+        $"{MirrorMode} {PlaneDoubled(grid, 0)} {PlaneDoubled(grid, 1)} {PlaneDoubled(grid, 2)} {RotationalSymmetry.Of(grid)}";
 
     /// <summary>Splits blocks into leading ones and their symmetric copies (see <see cref="SymmetrySplit"/>).</summary>
     public static SymmetrySplit Split(IEnumerable<MySlimBlock> blocks)

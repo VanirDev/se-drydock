@@ -185,6 +185,7 @@ public sealed class ShipyardScreen : MyModScreen
         EndDrag();
         picker.Clear();
         DropTransientState();
+        RotationalSymmetry.Reset();
         selection.Clear();
         toolbar.Close();
         ShipyardController.HideBuilderGhost = false;
@@ -255,6 +256,7 @@ public sealed class ShipyardScreen : MyModScreen
         focus.Update();
 
         selection.Prune();
+        RotationalSymmetry.Update();
         UndoHistory.Update();
         CopyPaste.Update();
         transform.Update();
