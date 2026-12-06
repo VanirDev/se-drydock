@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Sandbox.Game.Entities;
+using Sandbox.Game.Entities.Cube;
+using VRage.Game.Entity;
+using VRage.Utils;
+using VRageMath;
+
+namespace ClientPlugin.Editor;
+
+/// <summary>
+/// Undo and redo of everything done to grids while the editor is open. Instead of each tool recording what it does,
+/// the grid's own primitives report every block added, removed or painted and every grid that appears or goes away
+/// (<see cref="Patches.UndoHooksPatch"/>), so the game's block builder, its paste, deleting, painting and the
+/// editor's tools are all covered alike. Changes that follow each other within a few frames form one step
+/// (<see cref="Capture"/>), which keeps the before and after of the blocks it touched (the records in
+/// UndoHistory.Records.cs). Moves are recorded as moves, so undoing them keeps the very same blocks.
+/// <para>
+/// The history outlives the editor: it is kept until the world unloads. A step is only applied when the grids are
+/// still as it left them, including the cells it fills being free; otherwise the history is cleared.
+/// </para>
+/// </summary>
+public static partial class UndoHistory
+{
+    /// <summary>Changes this many frames apart still belong to the same step.</summary>
+    private const int QuietFrames = 12;
+
+    private const int MaxSteps = 200;
+
+    private static readonly List<Step> UndoSteps = new List<Step>();
+    private static readonly List<Step> RedoSteps = new List<Step>();
+
+    private static Capture capture;
+
+    // Grids a step emptied, which the game closes a frame later: the step has their closing already
+    private static readonly HashSet<MyCubeGrid> ClosingAfterStep = new HashSet<MyCubeGrid>();
+    private static int suppressed;
+    private static int mainThread = -1;
+    private static bool recording;
+
+    /// <summary>Set while the editor is open: changes are recorded.</summary>
+    public static bool Recording
+    {
+        get => recording;
+        set
+        {
+            if (value == recording)
+                return;
+
+            if (value)
+            {
+                mainThread = Thread.CurrentThread.ManagedThreadId;
+                MyEntities.OnEntityAdd += OnEntityAdded;
+            }
+            else
+            {
+                Commit();
+                MyEntities.OnEntityAdd -= OnEntityAdded;
+            }
+
+            recording = value;
+        }
+    }
+
+    /// <summary>The name of the step Ctrl + Z undoes, null if there is none.</summary>
+    public static string NextUndo => capture?.HasChanges == true ? "the last change" : UndoSteps.Count > 0 ? UndoSteps[UndoSteps.Count - 1].Name : null;
+
+    public static string NextRedo => RedoSteps.Count > 0 ? RedoSteps[RedoSteps.Count - 1].Name : null;
+
+    /// <summary>Changes are recorded now: in the editor, on the game thread, and not while the editor changes grids itself.</summary>
+    private static bool IsRecording => recording && suppressed == 0 && Thread.CurrentThread.ManagedThreadId == mainThread && !MyEntities.IsClosingAll;
+
+    /// <summary>Changes made inside the scope are not recorded.</summary>
+    public static SuppressScope Suppress()
+    {
+        suppressed++;
+        return new SuppressScope();
+    }
+
+    public readonly struct SuppressScope : IDisposable
+    {
+        public void Dispose() => suppressed--;
+    }
+
+    /// <summary>
+    /// Starts a step with this name for the changes that come next. "{n}" stands for the number of blocks it adds.
+    /// The step waits <paramref name="waitFrames"/> for its first change (a paste lands some frames later), and is
+    /// dropped if nothing comes.
+    /// </summary>
+    public static void Label(string name, int waitFrames = QuietFrames)
+    {
+        Commit();
+        if (recording)
+            capture = new Capture(name, waitFrames);
+    }
+
+    /// <summary>Forgets the history, when the world unloads.</summary>
+    public static void Clear()
+    {
+        capture = null;
+        UndoSteps.Clear();
+        RedoSteps.Clear();
+        RenumberedGrids.Clear();
+        ClosingAfterStep.Clear();
+    }
+
+    /// <summary>Call once per frame: closes the step being recorded once changes stop coming.</summary>
+    public static void Update()
+    {
+        if (capture != null && capture.Tick())
+            Commit();
+    }
+
+    /// <summary>Closes the step being recorded, so what comes next is a step of its own. A step without changes is dropped.</summary>
+    public static void Commit()
+    {
+        var current = capture;
+        capture = null;
+        if (current == null || !current.HasChanges)
+            return;
+
+        var step = current.Finish();
+        if (step.Records.Count > 0)
+            Push(step);
+    }
+
+    private static void Push(Step step)
+    {
+        UndoSteps.Add(step);
+        if (UndoSteps.Count > MaxSteps)
+            UndoSteps.RemoveAt(0);
+        RedoSteps.Clear();
+    }
+
+    /// <summary>Undoes the last step. The blocks it brings back or moves are added to <paramref name="affected"/>.</summary>
+    public static bool Undo(List<MySlimBlock> affected, out string message) => Apply(UndoSteps, RedoSteps, true, affected, out message);
+
+    /// <summary>Redoes the last undone step.</summary>
+    public static bool Redo(List<MySlimBlock> affected, out string message) => Apply(RedoSteps, UndoSteps, false, affected, out message);
+
+    private static bool Apply(List<Step> from, List<Step> to, bool undo, List<MySlimBlock> affected, out string message)
+    {
+        Commit();
+        if (from.Count == 0)
+        {
+            message = undo ? "Nothing to undo" : "Nothing to redo";
+            return false;
+        }
+
+        var step = from[from.Count - 1];
+        from.RemoveAt(from.Count - 1);
+
+        using (Suppress())
+        {
+            var records = undo ? Enumerable.Reverse(step.Records).ToList() : step.Records;
+            var problem = records.Select(record => record.Check(undo)).FirstOrDefault(text => text != null);
+            if (problem != null)
+            {
+                // The grids no longer are as the history says, applying any of it could make a mess
+                Clear();
+                message = $"Can't {(undo ? "undo" : "redo")} \"{step.Name}\": {problem}. The history was cleared.";
+                return false;
+            }
+
+            var failed = 0;
+            foreach (var record in records)
+            {
+                try
+                {
+                    failed += record.Apply(undo, affected);
+                }
+                catch (Exception e)
+                {
+                    MyLog.Default.WriteLine($"{Plugin.Name}: {(undo ? "undo" : "redo")} of {step.Name} failed: {e}");
+                    failed++;
+                }
+            }
+
+            to.Add(step);
+            message = (undo ? "Undo: " : "Redo: ") + step.Name + (failed > 0 ? $" ({Counts.Blocks(failed)} could not be restored)" : "");
+            return true;
+        }
+    }
+
+    /// <summary>Moves blocks within their grid (<see cref="BlockMover"/>) as a step of its own.</summary>
+    public static void MoveBlocks(MyCubeGrid grid, List<MySlimBlock> blocks, MatrixI transform, string name)
+    {
+        Commit();
+        var before = blocks.Select(block => block.Min).ToList();
+        using (Suppress())
+            BlockMover.Move(grid, blocks, transform);
+
+        if (!recording)
+            return;
+
+        var after = blocks.Select(block => block.Min).ToList();
+        var subtypes = blocks.Select(block => block.BlockDefinition.Id.SubtypeName).ToList();
+        Push(new Step(name, new List<Record> { new MoveRecord(grid.EntityId, before, after, transform, subtypes) }));
+    }
+
+    #region Recording, called by the grid hooks
+
+    private static Capture Current => capture ??= new Capture(null, QuietFrames);
+
+    private static bool Watched(MyCubeGrid grid) => IsRecording && grid != null && !grid.IsPreview && grid.InScene && !grid.MarkedForClose;
+
+    // Set by the hook on MyCubeGrid.RemoveBlockByCubeBuilder, which drops the block's inventory into space
+    [ThreadStatic]
+    private static bool removingByBuilder;
+
+    internal static bool RemovingByBuilder
+    {
+        set => removingByBuilder = value;
+    }
+
+    internal static void OnRemoving(MyCubeGrid grid, MySlimBlock block)
+    {
+        if (Watched(grid))
+            Current.Removing(grid, block, removingByBuilder);
+    }
+
+    internal static void OnAdded(MyCubeGrid grid, MySlimBlock block)
+    {
+        if (Watched(grid))
+            Current.Added(grid, block);
+    }
+
+    internal static void OnPainting(MyCubeGrid grid, MySlimBlock block, Vector3? color, MyStringHash? skin)
+    {
+        if (!Watched(grid))
+            return;
+
+        var changesSkin = skin.HasValue && skin.Value != block.SkinSubtypeId;
+        var changesColor = color.HasValue && color.Value != block.ColorMaskHSV;
+        if (changesSkin || changesColor)
+            Current.Painting(grid, block);
+    }
+
+    private static void OnEntityAdded(MyEntity entity)
+    {
+        if (entity is MyCubeGrid grid && IsRecording && !grid.IsPreview)
+            Current.GridAdded(grid);
+    }
+
+    internal static void OnGridClosing(MyCubeGrid grid)
+    {
+        if (ClosingAfterStep.Remove(grid))
+            return;
+
+        if (Watched(grid))
+            Current.GridClosing(grid);
+    }
+
+    #endregion
+}

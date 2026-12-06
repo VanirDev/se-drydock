@@ -42,13 +42,16 @@ public static class Painter
         MyGuiSandbox.AddScreen(MyGuiScreenGamePlay.ActiveGameplayScreen = screen);
     }
 
-    /// <summary>Paints the blocks. Returns how many were sent, 0 if the colour picker applies neither colour nor skin.</summary>
+    /// <summary>
+    /// Paints the blocks. Returns how many changed (blocks that already have the colour and skin are left alone),
+    /// -1 if the colour picker applies neither colour nor skin.
+    /// </summary>
     public static int Paint(IEnumerable<MySlimBlock> blocks)
     {
         var applyColor = ApplyColor;
         var applySkin = ApplySkin;
         if (!applyColor && !applySkin)
-            return 0;
+            return -1;
 
         Vector3? color = applyColor ? MyPlayer.SelectedColor : null;
         MyStringHash? skin = applySkin ? MyStringHash.GetOrCompute(MyPlayer.SelectedArmorSkin) : null;
@@ -58,6 +61,10 @@ public static class Painter
         {
             var grid = block.CubeGrid;
             if (grid == null || grid.MarkedForClose)
+                continue;
+
+            // Blocks keep their colour converted (a hue of 0.3333333 is stored as exactly 1/3), so compared loosely
+            if ((!color.HasValue || Vector3.DistanceSquared(block.ColorMaskHSV, color.Value) < 1e-6f) && (!skin.HasValue || block.SkinSubtypeId == skin.Value))
                 continue;
 
             var position = block.Position;

@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using ClientPlugin.UI;
+using Sandbox.Game.Entities;
+using Sandbox.Game.Entities.Cube;
+using Sandbox.Graphics.GUI;
+using VRageMath;
+
+namespace ClientPlugin.Editor;
+
+/// <summary>What can be done to the selection as a whole: remove it, paint it, select everything.</summary>
+public sealed class SelectionCommands
+{
+    private readonly Selection selection;
+    private readonly Action<string, Color, int> showMessage;
+
+    public SelectionCommands(Selection selection, Action<string, Color, int> showMessage)
+    {
+        this.selection = selection;
+        this.showMessage = showMessage;
+    }
+
+    /// <summary>Removes the selected blocks, after asking when that is a lot of blocks or a whole grid.</summary>
+    public void RequestDelete()
+    {
+        var byGrid = selection.ByGrid();
+        if (byGrid.Count == 0)
+            return;
+
+        var total = selection.Count;
+        var wholeGrids = byGrid.Where(pair => pair.Value.Count >= pair.Key.BlocksCount).Select(pair => pair.Key.DisplayName).ToList();
+        if (total < 100 && wholeGrids.Count == 0)
+        {
+            Delete(byGrid);
+            return;
+        }
+
+        var text = new StringBuilder($"Remove {Counts.Blocks(total)}?");
+        if (wholeGrids.Count > 0)
+            text.Append($"\n\nThis removes every block of {string.Join(", ", wholeGrids)}, so the grid will be gone.");
+
+        // No has the focus, so Enter doesn't remove a whole ship
+        MyGuiSandbox.AddScreen(MyGuiSandbox.CreateMessageBox(MyMessageBoxStyleEnum.Info, MyMessageBoxButtonsType.YES_NO, text,
+            new StringBuilder("Remove blocks"), callback: result =>
+            {
+                if (result == MyGuiScreenMessageBox.ResultEnum.YES)
+                    Delete(selection.ByGrid());
+            }, focusedResult: MyGuiScreenMessageBox.ResultEnum.NO));
+    }
+
+    /// <summary>
+    /// Removes the blocks as one undo step. Not through the block builder's removal, which drops inventories into
+    /// space: an undo brings the blocks back with what they held.
+    /// </summary>
+    private void Delete(Dictionary<MyCubeGrid, List<MySlimBlock>> byGrid)
+    {
+        UndoHistory.Label($"Delete {Counts.Blocks(byGrid.Sum(pair => pair.Value.Count))}");
+        var removed = 0;
+        foreach (var pair in byGrid)
+        {
+            var grid = pair.Key;
+            foreach (var block in pair.Value)
+            {
+                if (grid.MarkedForClose || grid.GetCubeBlock(block.Min) != block)
+                    continue;
+
+                grid.RemoveBlock(block, updatePhysics: true);
+                removed++;
+            }
+        }
+
+        UndoHistory.Commit();
+        selection.Clear();
+        showMessage($"Removed {Counts.Blocks(removed)}", Theme.Accent, 2500);
+    }
+
+    /// <summary>Paints the selection with the colour and skin from the colour picker, as one undo step.</summary>
+    public void Paint()
+    {
+        if (selection.IsEmpty)
+            return;
+
+        UndoHistory.Label($"Paint {Counts.Blocks(selection.Count)}");
+        var painted = Painter.Paint(selection.Blocks);
+        UndoHistory.Commit();
+        if (painted < 0)
+            showMessage("The colour picker applies neither colour nor skin", Color.OrangeRed, 2500);
+        else if (painted == 0)
+            showMessage("The selection has that colour and skin already", Theme.Accent, 2500);
+        else
+            showMessage($"Painted {Counts.Blocks(painted)}", Theme.Accent, 2500);
+    }
+
+    /// <summary>Selects every block of the grids.</summary>
+    public void SelectAll(IEnumerable<MyCubeGrid> grids)
+    {
+        selection.Set(grids.SelectMany(grid => grid.GetBlocks()).ToList());
+        showMessage($"Selected {Counts.Blocks(selection.Count)}", Theme.Accent, 2500);
+    }
+}

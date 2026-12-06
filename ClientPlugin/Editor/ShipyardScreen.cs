@@ -41,6 +41,8 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly SelectTool selectTool;
     private readonly PropertiesPanel properties;
     private readonly TransformTool transform;
+    private readonly SelectionCommands commands;
+    private readonly UndoTool undo;
 
     private PalettePanel palette;
     private MyCubeGrid target;
@@ -88,8 +90,10 @@ public sealed class ShipyardScreen : MyModScreen
         selectTool = new SelectTool(selection);
         properties = new PropertiesPanel(selection);
         transform = new TransformTool(selection, ui, ShowMessage);
-        properties.DeleteRequested += RequestDelete;
-        properties.PaintRequested += PaintSelection;
+        commands = new SelectionCommands(selection, ShowMessage);
+        undo = new UndoTool(selection, ShowMessage, () => transform.HasWaitingMove && transform.TryCancel(), DropTransientState);
+        properties.DeleteRequested += commands.RequestDelete;
+        properties.PaintRequested += commands.Paint;
         properties.CopyRequested += () => CopySelection();
         DrawMouseCursor = true;
         CloseOnEscape = true;
@@ -147,6 +151,9 @@ public sealed class ShipyardScreen : MyModScreen
         // Grids stay in one piece while editing, they split when the editor closes
         HeldSplits.Begin();
 
+        // Everything done to grids from here on can be undone
+        UndoHistory.Recording = true;
+
         palette = new PalettePanel(BlockCatalog.Load());
         palette.BlockPicked += PickTile;
 
@@ -157,16 +164,16 @@ public sealed class ShipyardScreen : MyModScreen
     {
         EndDrag();
         picker.Clear();
-        selectTool.Cancel();
-        transform.Close();
+        DropTransientState();
         selection.Clear();
-        CopyPaste.Cancel();
         toolbar.Close();
         ShipyardController.HideBuilderGhost = false;
         ShipyardController.CameraBeforeEditor = null;
         openMenu = Menu.None;
         Scene.LightDirection = null;
         MySector.ResetEyeAdaptation = true;
+
+        UndoHistory.Recording = false;
 
         // The grids that are in pieces split now, the editor asked before closing
         HeldSplits.End(isUnloading);
@@ -227,6 +234,7 @@ public sealed class ShipyardScreen : MyModScreen
             target = null;
 
         selection.Prune();
+        UndoHistory.Update();
         CopyPaste.Update();
         transform.Update();
 
@@ -460,6 +468,10 @@ public sealed class ShipyardScreen : MyModScreen
         if (selectTool.IsActive || transform.CapturesMouse)
             return;
 
+        // Undo and redo, also while a block is in hand
+        if (undo.HandleKeys(input))
+            return;
+
         // The tool keys, and Enter for a waiting move. While a move waits, the other selection keys wait.
         if (transform.HandleKeys(input))
             return;
@@ -476,7 +488,7 @@ public sealed class ShipyardScreen : MyModScreen
             if (input.IsNewKeyPressed(MyKeys.X))
             {
                 if (CopySelection())
-                    RequestDelete();
+                    commands.RequestDelete();
                 return;
             }
 
@@ -491,9 +503,17 @@ public sealed class ShipyardScreen : MyModScreen
             return;
 
         if (input.IsNewKeyPressed(MyKeys.Delete))
-            RequestDelete();
+            commands.RequestDelete();
         else if (input.IsAnyCtrlKeyPressed() && input.IsNewKeyPressed(MyKeys.A))
-            SelectAll();
+            commands.SelectAll(SelectableGrids());
+    }
+
+    /// <summary>Drops what only lives while the user does something: a click or box, a waiting move, the paste preview.</summary>
+    private void DropTransientState()
+    {
+        selectTool.Cancel();
+        transform.Close();
+        CopyPaste.Cancel();
     }
 
     /// <summary>The grids a box selection or Ctrl + A covers: the target grid with its subgrids, and the grids of the selection.</summary>
@@ -541,69 +561,6 @@ public sealed class ShipyardScreen : MyModScreen
 
         BlockInHand.PutAway();
         CopyPaste.StartPaste();
-    }
-
-    private void PaintSelection()
-    {
-        if (selection.IsEmpty)
-            return;
-
-        var painted = Painter.Paint(selection.Blocks);
-        if (painted == 0)
-            ShowMessage("The colour picker applies neither colour nor skin", Color.OrangeRed);
-        else
-            ShowMessage($"Painted {Counts.Blocks(painted)}", Theme.Accent);
-    }
-
-    private void SelectAll()
-    {
-        var blocks = SelectableGrids().SelectMany(grid => grid.GetBlocks()).ToList();
-        selection.Set(blocks);
-        ShowMessage($"Selected {Counts.Blocks(selection.Count)}", Theme.Accent);
-    }
-
-    /// <summary>Removes the selected blocks, after asking when that is a lot of blocks or a whole grid.</summary>
-    private void RequestDelete()
-    {
-        var byGrid = selection.ByGrid();
-        if (byGrid.Count == 0)
-            return;
-
-        var total = selection.Count;
-        var wholeGrids = byGrid.Where(pair => pair.Value.Count >= pair.Key.BlocksCount).Select(pair => pair.Key.DisplayName).ToList();
-        if (total < 100 && wholeGrids.Count == 0)
-        {
-            Delete(byGrid);
-            return;
-        }
-
-        var text = new StringBuilder($"Remove {Counts.Blocks(total)}?");
-        if (wholeGrids.Count > 0)
-            text.Append($"\n\nThis removes every block of {string.Join(", ", wholeGrids)}, so the grid will be gone.");
-
-        // No has the focus, so Enter doesn't remove a whole ship
-        MyGuiSandbox.AddScreen(MyGuiSandbox.CreateMessageBox(MyMessageBoxStyleEnum.Info, MyMessageBoxButtonsType.YES_NO, text,
-            new StringBuilder("Remove blocks"), callback: result =>
-            {
-                if (result == MyGuiScreenMessageBox.ResultEnum.YES)
-                    Delete(selection.ByGrid());
-            }, focusedResult: MyGuiScreenMessageBox.ResultEnum.NO));
-    }
-
-    private void Delete(Dictionary<MyCubeGrid, List<Sandbox.Game.Entities.Cube.MySlimBlock>> byGrid)
-    {
-        var removed = 0;
-        foreach (var pair in byGrid)
-        {
-            if (pair.Key.MarkedForClose)
-                continue;
-
-            pair.Key.RazeBlocks(pair.Value.Select(block => block.Position).ToList());
-            removed += pair.Value.Count;
-        }
-
-        selection.Clear();
-        ShowMessage($"Removed {Counts.Blocks(removed)}", Theme.Accent);
     }
 
     private void BeginDrag(IMyInput input, DragMode mode)
@@ -757,6 +714,13 @@ public sealed class ShipyardScreen : MyModScreen
             transform.SetTool(EditTool.Move);
         if (ToolbarButton("Rotate", "Turn the selection in quarter turns (E)", !placing && transform.Tool == EditTool.Rotate))
             transform.SetTool(EditTool.Rotate);
+
+        x += gap * 2;
+
+        if (ToolbarButton("Undo", undo.UndoHint))
+            undo.Undo();
+        if (ToolbarButton("Redo", undo.RedoHint))
+            undo.Redo();
 
         x += gap * 2;
 
@@ -1251,7 +1215,6 @@ public sealed class ShipyardScreen : MyModScreen
 
         return result;
     }
-
 
     #endregion
 

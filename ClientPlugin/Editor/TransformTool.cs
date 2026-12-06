@@ -241,6 +241,9 @@ public sealed class TransformTool
         return move != null;
     }
 
+    /// <summary>A move waits to be moved on or cancelled.</summary>
+    public bool HasWaitingMove => move != null && !gizmo.IsDragging;
+
     /// <summary>Leaves everything as it is on the grid: drags end and a waiting move is dropped.</summary>
     public void Close()
     {
@@ -346,6 +349,7 @@ public sealed class TransformTool
 
         var count = move.Blocks.Count;
         var outcome = move.Outcome;
+        var verb = CellTransform.IsTurn(move.Transform) ? "Turned" : "Moved";
         var status = move.Status;
         var applied = move.Apply();
         move = null;
@@ -356,9 +360,9 @@ public sealed class TransformTool
         if (!applied)
             ShowMessage("The blocks could not be moved", Color.OrangeRed);
         else if (outcome is MoveOutcome.Splits or MoveOutcome.LosesBlocks)
-            ShowMessage($"Moved {Counts.Blocks(count)}. {status}: it splits when the editor closes", Theme.Warning, 4000);
+            ShowMessage($"{verb} {Counts.Blocks(count)}. {status}: it splits when the editor closes", Theme.Warning, 4000);
         else if (outcome != MoveOutcome.Unchanged)
-            ShowMessage($"Moved {Counts.Blocks(count)}", Theme.Accent);
+            ShowMessage($"{verb} {Counts.Blocks(count)}", Theme.Accent);
     }
 
     private void CancelMove()
