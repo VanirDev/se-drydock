@@ -123,8 +123,9 @@ public static class GridConnectivity
                 if (found == null)
                     continue;
 
+                // A copy can touch the very block it copies, so that one counts too
                 var (other, otherTransform) = found.Value;
-                if (other == block || skip?.Invoke(other) == true)
+                if (skip?.Invoke(other) == true)
                     continue;
 
                 var otherOrientation = MatrixI.Transform(ref other.Orientation, ref otherTransform);
