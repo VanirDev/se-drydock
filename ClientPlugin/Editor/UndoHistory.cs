@@ -60,6 +60,9 @@ public static partial class UndoHistory
                 Commit();
                 MyEntities.OnEntityAdd -= OnEntityAdded;
                 ClosingAfterStep.Clear();
+
+                // A hold that wasn't released (a stroke that never ended) must not keep the next session's steps open
+                held = 0;
             }
 
             recording = value;

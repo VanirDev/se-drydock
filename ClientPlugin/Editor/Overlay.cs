@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Sandbox.Game.Entities.Cube;
 using Sandbox.Game.World;
 using VRage.Game;
@@ -40,8 +41,38 @@ public static class Overlay
     /// <summary>Red wireframe around a block that is in the way of a move.</summary>
     public static void DrawObstruction(MySlimBlock block) => DrawBlockOutline(block, ObstructionColor, SelectionMaterial, null);
 
-    /// <summary>The same wireframe in the selection colour around every selected block.</summary>
-    public static void DrawSelection(IReadOnlyCollection<MySlimBlock> blocks)
+    /// <summary>
+    /// The selection: one box around each grid selected as a whole, and the hover wireframe in the selection colour
+    /// around every other selected block.
+    /// </summary>
+    public static void DrawSelection(Editor.Selection selection)
+    {
+        var wholeGrids = selection.WholeGrids();
+        foreach (var grid in wholeGrids)
+            DrawGridBox(grid, hovered: false);
+
+        DrawSelection(wholeGrids.Count == 0 ? selection.Blocks : selection.Blocks.Where(block => !wholeGrids.Contains(block.CubeGrid)).ToList());
+    }
+
+    private static readonly Color GridHoverColor = new Color(90, 220, 110) * 0.8f;
+
+    /// <summary>A box around a whole grid: in the selection colour, or the hover colour.</summary>
+    public static void DrawGridBox(Sandbox.Game.Entities.MyCubeGrid grid, bool hovered)
+    {
+        var world = grid.PositionComp.WorldMatrixRef;
+        var size = grid.GridSize;
+        var box = new BoundingBoxD((Vector3D)grid.Min * size - size / 2 - 0.1, (Vector3D)grid.Max * size + size / 2 + 0.1);
+        var color = hovered ? GridHoverColor : SelectionColor;
+        var lineWidth = grid.GridSizeEnum == MyCubeSize.Large ? 0.1f : 0.05f;
+        var camera = MySector.MainCamera;
+        if (camera != null)
+            lineWidth = Math.Max(lineWidth, (float)Vector3D.Distance(camera.Position, world.Translation) * 0.002f);
+
+        MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1, lineWidth, null, SelectionMaterial);
+    }
+
+    /// <summary>The same wireframe in the selection colour around every block.</summary>
+    private static void DrawSelection(IReadOnlyCollection<MySlimBlock> blocks)
     {
         if (blocks.Count > MaxSelectionOutlines)
         {

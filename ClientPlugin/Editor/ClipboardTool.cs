@@ -80,6 +80,13 @@ public sealed class ClipboardTool
     /// </summary>
     public void CopyInPlace()
     {
+        // Whole grids are copied with the paste preview at the mouse: a copy on top of a whole grid fits nowhere in it
+        if (selection.IsWholeGrids)
+        {
+            Copy(showPreview: true);
+            return;
+        }
+
         if (!Copy(showPreview: false))
             return;
 

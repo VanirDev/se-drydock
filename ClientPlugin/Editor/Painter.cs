@@ -63,8 +63,7 @@ public static class Painter
             if (grid == null || grid.MarkedForClose)
                 continue;
 
-            // Blocks keep their colour converted (a hue of 0.3333333 is stored as exactly 1/3), so compared loosely
-            if ((!color.HasValue || Vector3.DistanceSquared(block.ColorMaskHSV, color.Value) < 1e-6f) && (!skin.HasValue || block.SkinSubtypeId == skin.Value))
+            if ((!color.HasValue || SameColor(block.ColorMaskHSV, color.Value)) && (!skin.HasValue || block.SkinSubtypeId == skin.Value))
                 continue;
 
             var position = block.Position;
@@ -74,6 +73,9 @@ public static class Painter
 
         return count;
     }
+
+    /// <summary>Colours compared loosely: blocks keep them converted (a hue of 0.3333333 is stored as exactly 1/3).</summary>
+    public static bool SameColor(Vector3 a, Vector3 b) => Vector3.DistanceSquared(a, b) < 1e-6f;
 
     private static Func<bool> Getter(string property)
     {

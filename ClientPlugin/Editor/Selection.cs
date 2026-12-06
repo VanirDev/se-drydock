@@ -1,13 +1,32 @@
 using System.Collections.Generic;
+using System.Linq;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
+using VRage.Input;
 using VRageMath;
 
 namespace ClientPlugin.Editor;
 
+/// <summary>How picked blocks change the selection.</summary>
+public enum SelectionMode
+{
+    /// <summary>They become the selection.</summary>
+    Set,
+
+    /// <summary>They are added (Shift).</summary>
+    Add,
+
+    /// <summary>They are taken out if they are all selected, otherwise added (Ctrl on a click).</summary>
+    Toggle,
+
+    /// <summary>They are taken out (Ctrl on a box).</summary>
+    Remove,
+}
+
 /// <summary>
-/// The selected blocks. Blocks that were removed from their grid, or whose grid was closed or split off into a
-/// new grid, drop out of the selection on the next <see cref="Prune"/>.
+/// The selected blocks. A grid "selected as a whole" is simply a grid all of whose blocks are selected
+/// (<see cref="ContainsGrid"/>). Blocks that were removed from their grid, or whose grid was closed or split off into
+/// a new grid, drop out of the selection on the next <see cref="Prune"/>.
 /// </summary>
 public sealed class Selection
 {
@@ -67,6 +86,62 @@ public sealed class Selection
 
         Version++;
     }
+
+    /// <summary>The mode Shift and Ctrl pick: Shift adds, Ctrl toggles a click or takes a box out (<paramref name="ctrl"/>).</summary>
+    public static SelectionMode ModeFromKeys(IMyInput input, SelectionMode ctrl = SelectionMode.Toggle) =>
+        input.IsAnyCtrlKeyPressed() ? ctrl : input.IsAnyShiftKeyPressed() ? SelectionMode.Add : SelectionMode.Set;
+
+    /// <summary>Changes the selection by the picked blocks.</summary>
+    public void Apply(ICollection<MySlimBlock> picked, SelectionMode mode)
+    {
+        switch (mode)
+        {
+            case SelectionMode.Add:
+                Add(picked);
+                break;
+            case SelectionMode.Remove:
+                Remove(picked);
+                break;
+            case SelectionMode.Toggle when picked.Count > 0 && picked.All(Contains):
+                Remove(picked);
+                break;
+            case SelectionMode.Toggle:
+                Add(picked);
+                break;
+            default:
+                Set(picked);
+                break;
+        }
+    }
+
+    private int countsVersion = -1;
+    private readonly Dictionary<MyCubeGrid, int> countsByGrid = new Dictionary<MyCubeGrid, int>();
+
+    /// <summary>The grids that have blocks selected, with how many.</summary>
+    private Dictionary<MyCubeGrid, int> CountsByGrid()
+    {
+        if (countsVersion == Version)
+            return countsByGrid;
+
+        countsVersion = Version;
+        countsByGrid.Clear();
+        foreach (var block in blocks)
+        {
+            countsByGrid.TryGetValue(block.CubeGrid, out var count);
+            countsByGrid[block.CubeGrid] = count + 1;
+        }
+
+        return countsByGrid;
+    }
+
+    /// <summary>Every block of the grid is selected.</summary>
+    public bool ContainsGrid(MyCubeGrid grid) => grid != null && CountsByGrid().TryGetValue(grid, out var count) && count >= grid.BlocksCount;
+
+    /// <summary>The grids every block of which is selected.</summary>
+    public List<MyCubeGrid> WholeGrids() => CountsByGrid().Where(pair => pair.Value >= pair.Key.BlocksCount).Select(pair => pair.Key).ToList();
+
+    /// <summary>The selection is whole grids and nothing else.</summary>
+    public bool IsWholeGrids => !IsEmpty && CountsByGrid().All(pair => pair.Value >= pair.Key.BlocksCount);
 
     /// <summary>Drops blocks that are no longer part of a live grid.</summary>
     public void Prune()

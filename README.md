@@ -29,7 +29,9 @@ Early development. Planned order of work:
 | Middle mouse drag | Orbit around the pivot |
 | Shift + middle mouse drag | Pan |
 | Mouse wheel | Zoom |
-| F | Frame the target grid |
+| F | Frame the grid you are editing |
+| Grids panel (top right) | Every grid, the one you are editing (the focus) and its subgrids first. Click a grid to select it as a whole (Shift adds, Ctrl toggles), Focus (or a double click) edits it and centres the camera on it |
+| Click a block of another grid | Selects that whole grid (Move, Delete, Copy, Paint and Focus work on it). Click one of its blocks again to select just that block, while you keep editing your grid |
 | Numpad 1 / 3 / 7 / 5 | Front / right / top / isometric view (Ctrl flips to the opposite side) |
 | View menu (toolbar) | The standard views, and which side of the grid is up for the orbit camera |
 | Scene menu (toolbar) | Sky or a plain grey / white backdrop, a custom light direction (optionally following the camera) and the ambient light strength |

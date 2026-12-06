@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
 using Sandbox.Game.World;
@@ -11,7 +12,8 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// Selecting blocks with the left mouse button while nothing is in hand, the way CAD tools do:
 /// <list type="bullet">
-/// <item>Click a block to select it, Shift + click adds, Ctrl + click toggles, a click on nothing clears.</item>
+/// <item>Click a block to select it, Shift + click adds, Ctrl + click toggles, a click on nothing clears. A block of
+/// another grid than the one being edited selects its whole grid first (<see cref="PicksWholeGrid"/>).</item>
 /// <item>Drag a box: left to right selects blocks entirely inside it (window), right to left also selects blocks it
 /// touches (crossing). Shift adds to the selection, Ctrl removes from it. Hidden blocks are included.</item>
 /// </list>
@@ -21,6 +23,7 @@ public sealed class SelectTool
     private const float DragThreshold = 5f;
 
     private readonly Selection selection;
+    private readonly EditFocus focus;
     private readonly List<Vector2> projected = new List<Vector2>(8);
 
     private bool pressed;
@@ -28,9 +31,10 @@ public sealed class SelectTool
     private Vector2 cursor;
     private MySlimBlock pressedBlock;
 
-    public SelectTool(Selection selection)
+    public SelectTool(Selection selection, EditFocus focus)
     {
         this.selection = selection;
+        this.focus = focus;
     }
 
     /// <summary>The left button is down after a press in the world.</summary>
@@ -67,53 +71,47 @@ public sealed class SelectTool
         pressedBlock = blockUnderCursor;
     }
 
-    /// <summary>
-    /// Follows the cursor while the button is held and applies the click or box on release.
-    /// Returns the block that was clicked, if the press ended as a click on a block.
-    /// </summary>
-    public MySlimBlock Update(IMyInput input, Vector2 cursorPixels, Func<IEnumerable<MyCubeGrid>> boxGrids)
+    /// <summary>Follows the cursor while the button is held and applies the click or box on release.</summary>
+    public void Update(IMyInput input, Vector2 cursorPixels, Func<IEnumerable<MyCubeGrid>> boxGrids)
     {
         if (!pressed)
-            return null;
+            return;
 
         cursor = cursorPixels;
         if (!IsBoxing && Vector2.Distance(pressAt, cursor) > DragThreshold)
             IsBoxing = true;
 
         if (input.IsLeftMousePressed())
-            return null;
-
-        var add = input.IsAnyShiftKeyPressed();
-        var subtract = input.IsAnyCtrlKeyPressed();
-        var clicked = IsBoxing ? null : pressedBlock;
+            return;
 
         if (IsBoxing)
-            ApplyBox(boxGrids(), add, subtract);
+            ApplyBox(boxGrids(), Selection.ModeFromKeys(input, SelectionMode.Remove));
         else
-            ApplyClick(pressedBlock, add, subtract);
+            ApplyClick(pressedBlock, Selection.ModeFromKeys(input));
 
         Cancel();
-        return clicked;
     }
 
-    private void ApplyClick(MySlimBlock block, bool add, bool toggle)
+    /// <summary>
+    /// A click on this block picks its whole grid: a grid that isn't being edited is selected as a whole first, unless
+    /// it is already, then its blocks are picked one by one.
+    /// </summary>
+    public bool PicksWholeGrid(MySlimBlock block) => block != null && !focus.Contains(block.CubeGrid) && !selection.ContainsGrid(block.CubeGrid);
+
+    private void ApplyClick(MySlimBlock block, SelectionMode mode)
     {
         if (block == null)
         {
-            if (!add && !toggle)
+            if (mode == SelectionMode.Set)
                 selection.Clear();
             return;
         }
 
-        if (toggle)
-            selection.Toggle(block);
-        else if (add)
-            selection.Add(new[] { block });
-        else
-            selection.Set(new[] { block });
+        var picked = PicksWholeGrid(block) ? block.CubeGrid.GetBlocks().ToList() : new List<MySlimBlock> { block };
+        selection.Apply(picked, mode);
     }
 
-    private void ApplyBox(IEnumerable<MyCubeGrid> grids, bool add, bool subtract)
+    private void ApplyBox(IEnumerable<MyCubeGrid> grids, SelectionMode mode)
     {
         var box = Box;
         var crossing = IsCrossing;
@@ -130,12 +128,7 @@ public sealed class SelectTool
             }
         }
 
-        if (subtract)
-            selection.Remove(found);
-        else if (add)
-            selection.Add(found);
-        else
-            selection.Set(found);
+        selection.Apply(found, mode);
     }
 
     private bool IsInBox(MySlimBlock block, RectangleF box, bool crossing)

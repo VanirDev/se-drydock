@@ -162,7 +162,6 @@ public static class BuilderBlocks
         return result;
     }
 
-
     /// <summary>A toolbar slot's block is "in hand" if it is the block in hand, its other size, or another variant of it.</summary>
     public static bool IsActiveBlock(MyCubeBlockDefinition slotBlock)
     {
