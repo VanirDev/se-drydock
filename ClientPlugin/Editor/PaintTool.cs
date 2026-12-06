@@ -375,7 +375,7 @@ public sealed class PaintTool
         var skin = MyStringHash.GetOrCompute(MyPlayer.SelectedArmorSkin);
 
         // The colour picker changed: show the new choice
-        if (color != previewColor || skin != previewSkin || applyColor != previewApplyColor || applySkin != previewApplySkin)
+        if (!Painter.SameColor(color, previewColor) || skin != previewSkin || applyColor != previewApplyColor || applySkin != previewApplySkin)
         {
             RestorePreview();
             previewColor = color;

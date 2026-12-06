@@ -208,7 +208,7 @@ public static partial class UndoHistory
                 var now = grid.GetCubeBlock(pair.Key);
                 if (now == null || now.Min != pair.Key)
                     continue;
-                if (now.ColorMaskHSV == pair.Value.Color && now.SkinSubtypeId == pair.Value.Skin)
+                if (Painter.SameColor(now.ColorMaskHSV, pair.Value.Color) && now.SkinSubtypeId == pair.Value.Skin)
                     continue;
 
                 record.Paints.Add(new Paint
