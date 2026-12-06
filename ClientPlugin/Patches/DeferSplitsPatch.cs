@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using ClientPlugin.Editor;
 using HarmonyLib;
 using Sandbox.Game.Entities;
@@ -18,7 +19,7 @@ public static class DeferSplitsPatch
 
     // The check is scheduled to run in parallel, so it may come from a worker thread
     private static readonly object Lock = new object();
-    private static readonly HashSet<MyCubeGrid> Deferred = new HashSet<MyCubeGrid>();
+    private static readonly Dictionary<MyCubeGrid, MyCubeGrid.MyTestDisconnectsReason> Deferred = new Dictionary<MyCubeGrid, MyCubeGrid.MyTestDisconnectsReason>();
 
     /// <summary>Holds splits back while true.</summary>
     public static bool Active { get; set; }
@@ -29,8 +30,9 @@ public static class DeferSplitsPatch
         var result = new List<MyCubeGrid>();
         lock (Lock)
         {
-            Deferred.RemoveWhere(grid => grid.MarkedForClose || grid.Closed);
-            result.AddRange(Deferred);
+            foreach (var grid in Deferred.Keys.Where(grid => grid.MarkedForClose || grid.Closed).ToList())
+                Deferred.Remove(grid);
+            result.AddRange(Deferred.Keys);
         }
 
         return result;
@@ -40,7 +42,15 @@ public static class DeferSplitsPatch
     public static void RunDeferred()
     {
         foreach (var grid in DeferredGrids())
+        {
+            // Scheduled as the game does, with the reason it was asked for (it decides how split pieces behave)
+            MyCubeGrid.MyTestDisconnectsReason reason;
+            lock (Lock)
+                reason = Deferred[grid];
             grid.DetectDisconnectsAfterFrame();
+            if (reason != MyCubeGrid.MyTestDisconnectsReason.NoReason)
+                DisconnectsDirty(grid) = reason;
+        }
 
         lock (Lock)
             Deferred.Clear();
@@ -60,7 +70,10 @@ public static class DeferSplitsPatch
             return true;
 
         lock (Lock)
-            Deferred.Add(__instance);
+        {
+            if (!Deferred.TryGetValue(__instance, out var reason) || reason == MyCubeGrid.MyTestDisconnectsReason.NoReason)
+                Deferred[__instance] = DisconnectsDirty(__instance);
+        }
 
         // Ready for the next request, as after a check that ran
         DisconnectsDirty(__instance) = MyCubeGrid.MyTestDisconnectsReason.NoReason;
