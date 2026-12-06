@@ -83,13 +83,18 @@ public sealed class SymmetryCopy
     /// </summary>
     public MySlimBlock CopyOf(MySlimBlock block)
     {
-        var grid = block.CubeGrid;
-        var box = Apply(CellBox.Of(block));
+        var other = CopyOf(block.CubeGrid, CellBox.Of(block), block.BlockDefinition);
+        return other == block ? null : other;
+    }
+
+    /// <summary>The same for a block that may be gone already, by its cells and kind.</summary>
+    public MySlimBlock CopyOf(MyCubeGrid grid, BoundingBoxI cells, MyCubeBlockDefinition definition)
+    {
+        var box = Apply(cells);
         var other = grid.GetCubeBlock(box.Min);
-        if (other == null || other == block || other.Min != box.Min || other.Max != box.Max)
+        if (other == null || other.Min != box.Min || other.Max != box.Max)
             return null;
 
-        var definition = block.BlockDefinition;
         return other.BlockDefinition == definition || other.BlockDefinition == Mirrored(definition) ? other : null;
     }
 

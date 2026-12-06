@@ -220,13 +220,13 @@ public static partial class UndoHistory
     }
 
     /// <summary>A change the editor made itself outside the grids' blocks (a mirror plane), as a step of its own.</summary>
-    public static void RecordChange(string name, Action undo, Action redo)
+    public static void RecordChange(MyCubeGrid grid, string name, Action<MyCubeGrid> undo, Action<MyCubeGrid> redo)
     {
         if (!IsRecording)
             return;
 
         Commit();
-        Push(new Step(name, new List<Record> { new DelegateRecord(undo, redo) }));
+        Push(new Step(name, new List<Record> { new DelegateRecord(grid, undo, redo) }));
     }
 
     /// <summary>Moves blocks within their grid (<see cref="BlockMover"/>), each by its own transform, as a step of its own.</summary>

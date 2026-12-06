@@ -75,14 +75,7 @@ public static class RotationalSymmetry
             return;
 
         Entry.Set(grid, new StrongBox(after));
-        var gridId = grid.EntityId;
-        void Set(RotationSettings value)
-        {
-            if (MyEntities.TryGetEntityById(gridId, out MyCubeGrid found))
-                Entry.Set(found, new StrongBox(value));
-        }
-
-        UndoHistory.RecordChange(name, () => Set(before), () => Set(after));
+        UndoHistory.RecordChange(grid, name, found => Entry.Set(found, new StrongBox(before)), found => Entry.Set(found, new StrongBox(after)));
     }
 
     /// <summary>The turns that make the copies (without the identity), for <see cref="Symmetry.Of"/>.</summary>
@@ -173,10 +166,8 @@ public static class RotationalSymmetry
                 foreach (var copy in Turned(grid))
                 {
                     // The block is gone already: its copy is found by its cells and kind
-                    var box = copy.Apply(CellBox.Of(block));
-                    var other = grid.GetCubeBlock(box.Min);
-                    var definition = block.BlockDefinition;
-                    if (other != null && other.Min == box.Min && other.Max == box.Max && (other.BlockDefinition == definition || other.BlockDefinition == SymmetryCopy.Mirrored(definition)))
+                    var other = copy.CopyOf(grid, CellBox.Of(block), block.BlockDefinition);
+                    if (other != null)
                         grid.RemoveBlock(other, updatePhysics: true);
                 }
             }

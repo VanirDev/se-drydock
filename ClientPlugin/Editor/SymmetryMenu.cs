@@ -159,15 +159,8 @@ public sealed class SymmetryMenu
             return;
 
         Symmetry.SetPlane(grid, axis, doubled);
-        var gridId = grid.EntityId;
-        void Set(int? value)
-        {
-            if (MyEntities.TryGetEntityById(gridId, out MyCubeGrid found))
-                Symmetry.SetPlane(found, axis, value);
-        }
-
         var name = !doubled.HasValue ? $"Remove mirror plane {AxisNames[axis]}" : $"{verb ?? "Add"} mirror plane {AxisNames[axis]}";
-        UndoHistory.RecordChange(name, () => Set(before), () => Set(doubled));
+        UndoHistory.RecordChange(grid, name, found => Symmetry.SetPlane(found, axis, before), found => Symmetry.SetPlane(found, axis, doubled));
     }
 
     /// <summary>The focused grid's planes while mirror mode is on and its rotation axis while that is on (always while the menu is open).</summary>
