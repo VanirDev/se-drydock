@@ -16,9 +16,13 @@ public sealed class PendingCopy : PendingTransform
 {
     private static readonly HashSet<MySlimBlock> NothingLeaves = new HashSet<MySlimBlock>();
 
+    // The pieces the grid is in without the copy
+    private readonly int piecesBefore;
+
     private PendingCopy(MyCubeGrid grid, List<MySlimBlock> blocks)
         : base(grid, blocks)
     {
+        piecesBefore = GridConnectivity.Pieces(grid).Count;
     }
 
     /// <summary>Starts placing a copy of blocks that are all on one grid, on top of them. Null if they aren't on one grid.</summary>
@@ -54,7 +58,7 @@ public sealed class PendingCopy : PendingTransform
         if (loose == 0)
             return MoveOutcome.Free;
 
-        PiecesAfter = GridConnectivity.Pieces(Grid).Count + loose;
+        PiecesAfter = piecesBefore + loose;
         LostBlocks = lost;
         return lost > 0 ? MoveOutcome.LosesBlocks : MoveOutcome.Splits;
     }
