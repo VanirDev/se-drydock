@@ -24,10 +24,10 @@ public enum MoveOutcome
     /// <summary>Other blocks are in the moved blocks' cells.</summary>
     Blocked,
 
-    /// <summary>Some blocks would end up hanging on nothing, and the game would remove them.</summary>
+    /// <summary>Some blocks would end up hanging on nothing, and the game removes them when the editor closes.</summary>
     LosesBlocks,
 
-    /// <summary>The grid would fall apart into more pieces than it has now.</summary>
+    /// <summary>The grid would be in more pieces than it is now, which split off when the editor closes.</summary>
     Splits,
 
     /// <summary>Nothing in the way, the grid stays together.</summary>
@@ -106,18 +106,19 @@ public sealed class PendingMove : IDisposable
 
     /// <summary>
     /// Blocks that would end up in a loose piece without any block that can stand alone (lights, panels and the
-    /// like that hang on other blocks). The game removes such pieces, so the move can't be applied.
+    /// like that hang on other blocks). The game removes such pieces once the editor closes.
     /// </summary>
     private int lostBlocks;
 
-    public bool CanApply => Outcome is not (MoveOutcome.Blocked or MoveOutcome.LosesBlocks);
+    /// <summary>Grids don't split while the editor is open, so only blocks in the way stop a move.</summary>
+    public bool CanApply => Outcome != MoveOutcome.Blocked;
 
     /// <summary>What applying the move now would do, in a few words.</summary>
     public string Status => Outcome switch
     {
         MoveOutcome.Blocked => $"{Counts.Blocks(Obstructions.Count)} in the way",
-        MoveOutcome.LosesBlocks => $"{Counts.Blocks(lostBlocks)} would hang on nothing and be removed",
-        MoveOutcome.Splits => $"Splits the grid into {piecesAfter} pieces",
+        MoveOutcome.LosesBlocks => $"{Counts.Blocks(lostBlocks)} would hang on nothing",
+        MoveOutcome.Splits => $"The grid would be in {piecesAfter} pieces",
         MoveOutcome.Free => "Free",
         _ => "Not moved yet",
     };
@@ -125,8 +126,8 @@ public sealed class PendingMove : IDisposable
     /// <summary>The colour that stands for the outcome: fine, to be confirmed, or not possible.</summary>
     public Color Color => Outcome switch
     {
-        MoveOutcome.Blocked or MoveOutcome.LosesBlocks => Theme.Bad,
-        MoveOutcome.Splits => Theme.Warning,
+        MoveOutcome.Blocked => Theme.Bad,
+        MoveOutcome.Splits or MoveOutcome.LosesBlocks => Theme.Warning,
         MoveOutcome.Free => Theme.Good,
         _ => Theme.Text,
     };
@@ -210,7 +211,8 @@ public sealed class PendingMove : IDisposable
     /// <summary>
     /// Moves the real blocks within their grid, the way the game moves blocks between grids when they split or merge:
     /// the same block objects are taken out and put back at the new cells, so they keep everything (inventories,
-    /// settings, names, ids, groups). Pieces that end up loose are split off by the game afterwards. False if blocked.
+    /// settings, names, ids, groups). Pieces that end up loose are split off by the game when the editor closes.
+    /// False if blocked.
     /// </summary>
     public bool Apply()
     {

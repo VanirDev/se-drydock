@@ -18,7 +18,7 @@ public enum EditTool
 /// <summary>
 /// The Select, Move and Rotate tools: the selection box whose faces grow and shrink the selection, the gizmo that
 /// moves and turns it, and the move the gizmo makes. A move that ends somewhere free is applied on release; one that
-/// ends blocked, or would split the grid, waits to be moved on, applied (Enter) or cancelled (Esc).
+/// ends blocked waits to be moved on or cancelled (Esc).
 /// </summary>
 public sealed class TransformTool
 {
@@ -55,8 +55,8 @@ public sealed class TransformTool
     /// <summary>For the status bar: the mouse and key controls of the tool.</summary>
     public string Hints => Tool switch
     {
-        EditTool.Move => "Drag an arrow: move along an axis   Drag a square: move in a plane   Enter: apply   Esc: cancel   MMB: orbit   Wheel: zoom",
-        EditTool.Rotate => "Drag a ring: turn in quarter turns   Enter: apply   Esc: cancel   MMB: orbit   Wheel: zoom",
+        EditTool.Move => "Drag an arrow: move along an axis   Drag a square: move in a plane   Esc: cancel   MMB: orbit   Wheel: zoom",
+        EditTool.Rotate => "Drag a ring: turn in quarter turns   Esc: cancel   MMB: orbit   Wheel: zoom",
         _ => "LMB: select   Shift / Ctrl: add / toggle   Drag: box   Drag a face handle: grow / shrink   Del: remove   MMB: orbit   Wheel: zoom",
     };
 
@@ -124,7 +124,7 @@ public sealed class TransformTool
             else if (IsMouseTaken)
             {
                 // Taking a block or pasting ends the move. It is never applied without asking: a waiting move is
-                // one that is blocked or splits the grid.
+                // one that is blocked.
                 gizmo.EndDrag();
                 CancelMove();
                 ShowMessage("Move cancelled", Theme.Accent);
@@ -218,14 +218,14 @@ public sealed class TransformTool
 
         if (move != null)
         {
-            ShowMessage("Apply the move first (Enter), or cancel it (Esc)", Color.OrangeRed);
+            ShowMessage("Move it somewhere free first, or cancel it (Esc)", Color.OrangeRed);
             return true;
         }
 
         return false;
     }
 
-    /// <summary>Q, W and E pick the tool, Enter applies a waiting move. True while a move waits, the other selection keys wait too.</summary>
+    /// <summary>Q, W and E pick the tool. True while a move waits: the other selection keys wait too.</summary>
     public bool HandleKeys(IMyInput input)
     {
         if (!input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed())
@@ -238,12 +238,7 @@ public sealed class TransformTool
                 SetTool(EditTool.Rotate);
         }
 
-        if (move == null)
-            return false;
-
-        if (input.IsNewKeyPressed(MyKeys.Enter))
-            ApplyMove();
-        return true;
+        return move != null;
     }
 
     /// <summary>Leaves everything as it is on the grid: drags end and a waiting move is dropped.</summary>
@@ -304,8 +299,8 @@ public sealed class TransformTool
     }
 
     /// <summary>
-    /// A move that ends somewhere free and keeps the grid in one piece is applied right away. Otherwise it waits, so
-    /// it can be moved on from there, applied anyway with Enter (when only splitting), or cancelled.
+    /// A move that ends somewhere free is applied right away, also when it leaves the grid in pieces (they split off
+    /// when the editor closes, which asks first). A blocked move waits, so it can be moved on from there or cancelled.
     /// </summary>
     private void FinishGizmoDrag()
     {
@@ -317,10 +312,9 @@ public sealed class TransformTool
                 CancelMove();
                 break;
             case MoveOutcome.Free:
-                ApplyMove();
-                break;
             case MoveOutcome.Splits:
-                ShowMessage("This would split the grid: Enter applies, or move on, or Esc to cancel", move.Color, 4000);
+            case MoveOutcome.LosesBlocks:
+                ApplyMove();
                 break;
             default:
                 ShowMessage($"{move.Status}: move on, or Esc to cancel", move.Color, 4000);
@@ -352,6 +346,7 @@ public sealed class TransformTool
 
         var count = move.Blocks.Count;
         var outcome = move.Outcome;
+        var status = move.Status;
         var applied = move.Apply();
         move = null;
 
@@ -360,8 +355,10 @@ public sealed class TransformTool
 
         if (!applied)
             ShowMessage("The blocks could not be moved", Color.OrangeRed);
+        else if (outcome is MoveOutcome.Splits or MoveOutcome.LosesBlocks)
+            ShowMessage($"Moved {Counts.Blocks(count)}. {status}: it splits when the editor closes", Theme.Warning, 4000);
         else if (outcome != MoveOutcome.Unchanged)
-            ShowMessage(outcome == MoveOutcome.Splits ? $"Moved {Counts.Blocks(count)}, the grid split" : $"Moved {Counts.Blocks(count)}", Theme.Accent);
+            ShowMessage($"Moved {Counts.Blocks(count)}", Theme.Accent);
     }
 
     private void CancelMove()
@@ -405,7 +402,7 @@ public sealed class TransformTool
         }
     }
 
-    /// <summary>While a move waits: what it would do, with Apply and Cancel, centred below <paramref name="top"/>.</summary>
+    /// <summary>While a (blocked) move waits: what is in the way, with Cancel, centred below <paramref name="top"/>.</summary>
     public void DrawMoveBar(float top)
     {
         if (move == null || gizmo.IsDragging)
@@ -415,18 +412,14 @@ public sealed class TransformTool
         var padding = ui.Px(8);
         var rowHeight = ui.Px(28);
         var gap = ui.Px(6);
-        var applyWidth = ui.ButtonWidth("Apply");
         var cancelWidth = ui.ButtonWidth("Cancel");
         var textWidth = ui.MeasureText(text).X;
-        var width = 2 * padding + textWidth + ui.Px(16) + applyWidth + gap + cancelWidth;
+        var width = 2 * padding + textWidth + ui.Px(16) + cancelWidth;
         var rect = new RectangleF(ui.Screen.Center.X - width / 2, top, width, rowHeight + 2 * padding);
         ui.Panel(rect, Theme.Menu);
         ui.Label(new Vector2(rect.X + padding, rect.Center.Y), text, move.Color, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
         var x = rect.X + padding + textWidth + ui.Px(16);
-        if (ui.Button(new RectangleF(x, rect.Y + padding, applyWidth, rowHeight), "Apply", hint: "Move the blocks there (Enter)"))
-            ApplyMove();
-        x += applyWidth + gap;
         if (ui.Button(new RectangleF(x, rect.Y + padding, cancelWidth, rowHeight), "Cancel", hint: "Leave the blocks where they are (Esc)"))
         {
             CancelMove();

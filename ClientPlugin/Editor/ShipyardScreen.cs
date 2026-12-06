@@ -144,6 +144,9 @@ public sealed class ShipyardScreen : MyModScreen
         UpdateRay();
         MyBlockBuilderBase.PlacementProvider = placement;
 
+        // Grids stay in one piece while editing, they split when the editor closes
+        HeldSplits.Begin();
+
         palette = new PalettePanel(BlockCatalog.Load());
         palette.BlockPicked += PickTile;
 
@@ -164,6 +167,9 @@ public sealed class ShipyardScreen : MyModScreen
         openMenu = Menu.None;
         Scene.LightDirection = null;
         MySector.ResetEyeAdaptation = true;
+
+        // The grids that are in pieces split now, the editor asked before closing
+        HeldSplits.End(isUnloading);
 
         // Scene and camera choices made in the editor are kept
         try
@@ -289,8 +295,16 @@ public sealed class ShipyardScreen : MyModScreen
             return false;
         }
 
-        return true;
+        RequestClose();
+        return false;
     }
+
+    /// <summary>Closes the editor, after asking first when grids would split (<see cref="HeldSplits"/>).</summary>
+    public void RequestClose() => HeldSplits.ConfirmClose(Close, loose =>
+    {
+        selection.Set(loose);
+        ShowMessage($"Selected the loose pieces: {Counts.Blocks(selection.Count)}", Theme.Warning, 4000);
+    });
 
     #endregion
 
@@ -686,7 +700,7 @@ public sealed class ShipyardScreen : MyModScreen
         DrawMessage(toolbar.Area.Y - ui.Px(48));
         DrawSelectionBox();
 #if DEBUG
-        DrawBuilderDiagnostics();
+        BuilderDiagnostics.Draw(ui, new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(8)), placement);
 #endif
         DrawMenus();
 
@@ -773,7 +787,7 @@ public sealed class ShipyardScreen : MyModScreen
         var closeWidth = ui.ButtonWidth(closeLabel);
         var closeRect = new RectangleF(bar.Right - closeWidth - ui.Px(14), y, closeWidth, buttonHeight);
         if (ui.Button(closeRect, closeLabel, hint: "Leave the editor (Esc)"))
-            Close();
+            RequestClose();
     }
 
     private static int Now => Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
@@ -1238,27 +1252,6 @@ public sealed class ShipyardScreen : MyModScreen
         return result;
     }
 
-#if DEBUG
-    /// <summary>Builder state, to diagnose placement problems in debug builds.</summary>
-    private void DrawBuilderDiagnostics()
-    {
-        var builder = Builder;
-        if (builder == null)
-            return;
-
-        var state = HarmonyLib.Traverse.Create(builder);
-        var space = state.Field("m_gizmo").Property("SpaceDefault");
-        var currentGrid = state.Property("CurrentGrid").GetValue<MyCubeGrid>();
-        var text = $"builder active={builder.IsActivated} dynamic={builder.DynamicMode} grid={currentGrid?.DisplayName ?? "none"} " +
-                   $"provider={(MyBlockBuilderBase.PlacementProvider == placement ? "mouse" : "other")} dist={MyBlockBuilderBase.IntersectionDistance:0.0} " +
-                   $"remove={(space.Field("m_removeBlock").GetValue() != null ? "yes" : "no")} start={space.Field("m_startBuild").GetValue() ?? "-"} " +
-                   $"startRemove={space.Field("m_startRemove").GetValue() ?? "-"} " +
-                   $"continue={space.Field("m_continueBuild").GetValue() ?? "-"} placementMode={builder.CubePlacementMode}";
-
-        var position = new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(8));
-        ui.Label(position, text, Theme.Accent);
-    }
-#endif
 
     #endregion
 

@@ -40,7 +40,7 @@ public static class ShipyardController
         // this method could see the same key press and reopen it in the same frame.
         if (IsOpen)
         {
-            screen.Close();
+            screen.RequestClose();
             return;
         }
 
