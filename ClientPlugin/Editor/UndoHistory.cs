@@ -93,13 +93,15 @@ public static partial class UndoHistory
     /// Starts a step with this name for the changes that come next. "{n}" stands for the number of blocks it adds,
     /// "{p}" for the number it paints.
     /// The step waits <paramref name="waitFrames"/> for its first change (a paste lands some frames later), and is
-    /// dropped if nothing comes. <paramref name="committed"/> gets the blocks it added once it is done.
+    /// dropped if nothing comes. <paramref name="landed"/> gets the blocks it added when the changes have come,
+    /// while the step is still open (what it adds joins the step); <paramref name="committed"/> gets the blocks the
+    /// step added once it is done.
     /// </summary>
-    public static void Label(string name, int waitFrames = QuietFrames, Action<List<MySlimBlock>> committed = null)
+    public static void Label(string name, int waitFrames = QuietFrames, Action<List<MySlimBlock>> committed = null, Action<List<MySlimBlock>> landed = null)
     {
         Commit();
         if (recording)
-            capture = new Capture(name, waitFrames, committed);
+            capture = new Capture(name, waitFrames, committed, landed);
     }
 
     /// <summary>Keeps the step being recorded open however long changes take to come (a paint stroke), until <see cref="Release"/>.</summary>
@@ -132,8 +134,16 @@ public static partial class UndoHistory
         ClosingAfterStep.RemoveWhere(grid => grid.Closed || grid.HasStandAloneBlocks());
 
         var current = capture;
+        if (current == null)
+            return;
+
+        // The step is still open here, so what the callback adds belongs to it
+        var landed = current.TakeLanded();
+        if (landed != null && current.HasChanges)
+            landed(Live(current.AddedSoFar()));
+
         capture = null;
-        if (current == null || !current.HasChanges)
+        if (!current.HasChanges)
             return;
 
         var step = current.Finish(out var added);
@@ -141,8 +151,11 @@ public static partial class UndoHistory
             return;
 
         Push(step);
-        current.Committed?.Invoke(added.Select(entry => FindBlock(FindGrid(entry.Grid), entry.Min, entry.Subtype)).Where(block => block != null).ToList());
+        current.Committed?.Invoke(Live(added));
     }
+
+    private static List<MySlimBlock> Live(IEnumerable<(long Grid, Vector3I Min, string Subtype)> blocks) =>
+        blocks.Select(entry => FindBlock(FindGrid(entry.Grid), entry.Min, entry.Subtype)).Where(block => block != null).ToList();
 
     private static void Push(Step step)
     {
@@ -202,25 +215,36 @@ public static partial class UndoHistory
         }
     }
 
-    /// <summary>Moves blocks within their grid (<see cref="BlockMover"/>) as a step of its own.</summary>
-    public static void MoveBlocks(MyCubeGrid grid, List<MySlimBlock> blocks, MatrixI transform, string name)
+    /// <summary>A change the editor made itself outside the grids' blocks (a mirror plane), as a step of its own.</summary>
+    public static void RecordChange(string name, Action undo, Action redo)
+    {
+        if (!IsRecording)
+            return;
+
+        Commit();
+        Push(new Step(name, new List<Record> { new DelegateRecord(undo, redo) }));
+    }
+
+    /// <summary>Moves blocks within their grid (<see cref="BlockMover"/>), each by its own transform, as a step of its own.</summary>
+    public static void MoveBlocks(MyCubeGrid grid, List<(MySlimBlock Block, MatrixI Transform)> moves, string name)
     {
         Commit();
-        var before = blocks.Select(block => block.Min).ToList();
+        var before = moves.Select(move => move.Block.Min).ToList();
         using (Suppress())
-            BlockMover.Move(grid, blocks, transform);
+            BlockMover.Move(grid, moves);
 
         if (!recording)
             return;
 
-        var after = blocks.Select(block => block.Min).ToList();
-        var subtypes = blocks.Select(block => block.BlockDefinition.Id.SubtypeName).ToList();
-        Push(new Step(name, new List<Record> { new MoveRecord(grid.EntityId, before, after, transform, subtypes) }));
+        var after = moves.Select(move => move.Block.Min).ToList();
+        var transforms = moves.Select(move => move.Transform).ToList();
+        var subtypes = moves.Select(move => move.Block.BlockDefinition.Id.SubtypeName).ToList();
+        Push(new Step(name, new List<Record> { new MoveRecord(grid.EntityId, before, after, transforms, subtypes) }));
     }
 
     #region Recording, called by the grid hooks
 
-    private static Capture Current => capture ??= new Capture(null, QuietFrames, null);
+    private static Capture Current => capture ??= new Capture(null, QuietFrames, null, null);
 
     private static bool Watched(MyCubeGrid grid) => IsRecording && grid != null && !grid.IsPreview && grid.InScene && !grid.MarkedForClose;
 

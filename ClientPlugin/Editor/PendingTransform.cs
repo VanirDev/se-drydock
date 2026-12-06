@@ -5,6 +5,7 @@ using ClientPlugin.UI;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
 using VRage;
+using VRage.Game;
 using VRage.Game.Entity;
 using VRage.ModAPI;
 using VRage.Utils;
@@ -36,12 +37,38 @@ public enum MoveOutcome
 /// while nothing on the grid changes. It can pass through blocked or disconnecting positions on its way, and is
 /// applied (<see cref="Apply"/>) or dropped (<see cref="Dispose"/>). A move takes the blocks there
 /// (<see cref="PendingMove"/>), a copy adds copies of them there (<see cref="PendingCopy"/>).
+/// <para>
+/// In symmetry mode the symmetric copies of the blocks go along as further parts, each with the move mirrored
+/// (<see cref="SymmetryCopy.Conjugate"/>), its own see-through copy, and its own cells to be free.
+/// </para>
 /// </summary>
 public abstract class PendingTransform : IDisposable
 {
     private const float GhostTransparency = 0.25f;
 
-    private MyCubeGrid ghost;
+    /// <summary>
+    /// What moves by one transform: the leading blocks (<see cref="Copy"/> null), or a symmetric copy of them.
+    /// <see cref="Blocks"/> are the blocks a move moves; a copy's symmetric parts have the
+    /// <see cref="Builders"/> of what they add, at the cells it starts on, instead.
+    /// </summary>
+    protected sealed class Part
+    {
+        public SymmetryCopy Copy;
+        public List<MySlimBlock> Blocks;
+        public List<MyObjectBuilder_CubeBlock> Builders;
+
+        /// <summary>For builders: the min of the leading block each one is a copy of.</summary>
+        public List<Vector3I> Sources;
+
+        public MyCubeGrid Ghost;
+
+        public MatrixI TransformFor(MatrixI main) => Copy == null ? main : Copy.Conjugate(main);
+
+        public int Count => Builders?.Count ?? Blocks.Count;
+
+        public List<BoundingBoxI> Boxes() => Builders != null ? Builders.Select(BlockCells).ToList() : Blocks.Select(CellBox.Of).ToList();
+    }
+
     private bool disposed;
 
     protected PendingTransform(MyCubeGrid grid, List<MySlimBlock> blocks)
@@ -50,11 +77,45 @@ public abstract class PendingTransform : IDisposable
         Blocks = blocks;
         Bounds = CellBox.Of(blocks);
         Transform = CellTransform.Identity;
+        Parts.Add(new Part { Blocks = blocks });
     }
+
+    protected List<Part> Parts { get; } = new List<Part>();
 
     public MyCubeGrid Grid { get; }
 
+    /// <summary>The leading blocks (the selection, without the symmetric copies that go along).</summary>
     public List<MySlimBlock> Blocks { get; }
+
+    /// <summary>The blocks moved or copied, symmetric copies included.</summary>
+    public int Count => Parts.Sum(part => part.Count);
+
+    /// <summary>The symmetric copies that go along.</summary>
+    public int SymmetricCount => Count - Blocks.Count;
+
+    /// <summary>Where each symmetric part goes, for drawing.</summary>
+    public IEnumerable<BoundingBoxI> SymmetricTargets()
+    {
+        foreach (var part in Parts.Skip(1))
+        {
+            var boxes = part.Boxes();
+            if (boxes.Count == 0)
+                continue;
+
+            var box = boxes[0];
+            foreach (var other in boxes.Skip(1))
+                box.Include(other);
+            yield return CellTransform.Apply(part.TransformFor(Transform), box);
+        }
+    }
+
+    protected static BoundingBoxI BlockCells(MyObjectBuilder_CubeBlock builder)
+    {
+        Vector3I min = builder.Min;
+        var definition = Sandbox.Definitions.MyDefinitionManager.Static.GetCubeBlockDefinition(builder.GetId());
+        MySlimBlock.ComputeMax(definition, builder.BlockOrientation, ref min, out var max);
+        return new BoundingBoxI(min, max);
+    }
 
     /// <summary>The cells the blocks cover now.</summary>
     public BoundingBoxI Bounds { get; }
@@ -84,6 +145,7 @@ public abstract class PendingTransform : IDisposable
     /// <summary>What applying it now would do, in a few words.</summary>
     public string Status => Outcome switch
     {
+        MoveOutcome.Blocked when Obstructions.Count == 0 => "It runs into its symmetric copy",
         MoveOutcome.Blocked => $"{Counts.Blocks(Obstructions.Count)} in the way",
         MoveOutcome.LosesBlocks => $"{Counts.Blocks(LostBlocks)} would hang on nothing",
         MoveOutcome.Splits => $"The grid would be in {PiecesAfter} pieces",
@@ -102,13 +164,17 @@ public abstract class PendingTransform : IDisposable
         _ => Theme.Text,
     };
 
+    /// <summary>Cells two parts (the blocks and a symmetric copy) would both take.</summary>
+    protected int Overlaps { get; private set; }
+
     /// <summary>The grid's pieces if it were applied now (for <see cref="MoveOutcome.Splits"/>).</summary>
     protected int PiecesAfter { get; set; }
 
     /// <summary>The blocks that would hang on nothing if it were applied now (for <see cref="MoveOutcome.LosesBlocks"/>).</summary>
     protected int LostBlocks { get; set; }
 
-    public bool IsAlive => !disposed && !Grid.MarkedForClose && !Grid.Closed && Blocks.All(block => block.CubeGrid == Grid && Grid.GetCubeBlock(block.Position) == block);
+    public bool IsAlive => !disposed && !Grid.MarkedForClose && !Grid.Closed &&
+                           Parts.Where(part => part.Blocks != null).SelectMany(part => part.Blocks).All(block => block.CubeGrid == Grid && Grid.GetCubeBlock(block.Position) == block);
 
     public void SetTransform(MatrixI transform)
     {
@@ -131,8 +197,12 @@ public abstract class PendingTransform : IDisposable
             return;
         }
 
-        Obstructions.AddRange(BlockMover.InTheWay(Grid, Blocks.Select(block => CellTransform.Apply(Transform, CellBox.Of(block))), Leaving));
-        Outcome = Obstructions.Count > 0 ? MoveOutcome.Blocked : CheckPieces();
+        // Every part's cells must be free, and no two parts may take the same cell
+        var targets = Parts.SelectMany(part => part.Boxes().Select(box => CellTransform.Apply(part.TransformFor(Transform), box))).ToList();
+        Obstructions.AddRange(BlockMover.InTheWay(Grid, targets, Leaving));
+        var claimed = new HashSet<Vector3I>();
+        Overlaps = targets.SelectMany(CellBox.Cells).Count(cell => !claimed.Add(cell));
+        Outcome = Obstructions.Count > 0 || Overlaps > 0 ? MoveOutcome.Blocked : CheckPieces();
     }
 
     /// <summary>The blocks that leave their cells (moved blocks), so they are not in the way.</summary>
@@ -153,7 +223,7 @@ public abstract class PendingTransform : IDisposable
             return null;
         }
 
-        RemoveGhost();
+        RemoveGhosts();
         var result = ApplyTo(Grid, out message);
         Dispose();
         return result;
@@ -167,7 +237,7 @@ public abstract class PendingTransform : IDisposable
             return;
 
         disposed = true;
-        RemoveGhost();
+        RemoveGhosts();
     }
 
     #region See-through copy
@@ -175,55 +245,68 @@ public abstract class PendingTransform : IDisposable
     /// <summary>The world matrix the blocks' grid space has where they go, used for drawing them.</summary>
     public MatrixD TargetWorld => (MatrixD)CellTransform.ToLocalMatrix(Transform, Grid.GridSize) * Grid.WorldMatrix;
 
-    /// <summary>Call once per frame: keeps the see-through copy where the blocks go.</summary>
+    /// <summary>Call once per frame: keeps the see-through copies where the parts go.</summary>
     public void Update()
     {
-        if (ghost == null || ghost.MarkedForClose)
-            return;
-
-        var world = TargetWorld;
-        ghost.PositionComp.SetWorldMatrix(ref world, null, forceUpdate: true);
-    }
-
-    protected void CreateGhost()
-    {
-        try
+        foreach (var part in Parts)
         {
-            var builder = CopyPaste.BuildPart(Grid, Blocks);
-            builder.PositionAndOrientation = new MyPositionAndOrientation(Grid.WorldMatrix);
-            builder.CreatePhysics = false;
-            builder.IsStatic = Grid.IsStatic;
-            builder.LinearVelocity = default;
-            builder.AngularVelocity = default;
-            builder.DisplayName = Grid.DisplayName + " (preview)";
-            MyEntities.RemapObjectBuilder(builder);
+            if (part.Ghost == null || part.Ghost.MarkedForClose)
+                continue;
 
-            if (MyEntities.CreateFromObjectBuilder(builder, fadeIn: false) is not MyCubeGrid created)
-                return;
-
-            created.IsPreview = true;
-            created.Save = false;
-            MakeSeeThrough(created);
-            MyEntities.Add(created);
-            DisableRecursively(created);
-            ghost = created;
-            Update();
-        }
-        catch (Exception e)
-        {
-            MyLog.Default.WriteLine($"{Plugin.Name}: could not create the move preview: {e}");
-            RemoveGhost();
+            var world = (MatrixD)CellTransform.ToLocalMatrix(part.TransformFor(Transform), Grid.GridSize) * Grid.WorldMatrix;
+            part.Ghost.PositionComp.SetWorldMatrix(ref world, null, forceUpdate: true);
         }
     }
 
-    private void RemoveGhost()
+    /// <summary>A see-through copy of each part.</summary>
+    protected void CreateGhosts()
     {
-        if (ghost == null)
-            return;
+        foreach (var part in Parts)
+        {
+            try
+            {
+                var builder = CopyPaste.BuildPart(Grid, part.Blocks ?? Blocks);
+                if (part.Builders != null)
+                {
+                    builder.CubeBlocks = part.Builders.Select(block => (MyObjectBuilder_CubeBlock)block.Clone()).ToList();
+                    builder.BlockGroups?.Clear();
+                }
 
-        if (!ghost.MarkedForClose)
-            ghost.Close();
-        ghost = null;
+                builder.PositionAndOrientation = new MyPositionAndOrientation(Grid.WorldMatrix);
+                builder.CreatePhysics = false;
+                builder.IsStatic = Grid.IsStatic;
+                builder.LinearVelocity = default;
+                builder.AngularVelocity = default;
+                builder.DisplayName = Grid.DisplayName + " (preview)";
+                MyEntities.RemapObjectBuilder(builder);
+
+                if (MyEntities.CreateFromObjectBuilder(builder, fadeIn: false) is not MyCubeGrid created)
+                    continue;
+
+                created.IsPreview = true;
+                created.Save = false;
+                MakeSeeThrough(created);
+                MyEntities.Add(created);
+                DisableRecursively(created);
+                part.Ghost = created;
+            }
+            catch (Exception e)
+            {
+                MyLog.Default.WriteLine($"{Plugin.Name}: could not create the move preview: {e}");
+            }
+        }
+
+        Update();
+    }
+
+    private void RemoveGhosts()
+    {
+        foreach (var part in Parts)
+        {
+            if (part.Ghost != null && !part.Ghost.MarkedForClose)
+                part.Ghost.Close();
+            part.Ghost = null;
+        }
     }
 
     private static void MakeSeeThrough(MyCubeGrid grid)

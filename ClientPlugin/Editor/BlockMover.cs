@@ -37,8 +37,13 @@ public static class BlockMover
     /// Moves the blocks by the transform. The cells they go to must be free or their own. The grid is checked for
     /// loose pieces afterwards (held back while the editor is open).
     /// </summary>
-    public static void Move(MyCubeGrid grid, List<MySlimBlock> blocks, MatrixI transform)
+    public static void Move(MyCubeGrid grid, List<MySlimBlock> blocks, MatrixI transform) =>
+        Move(grid, blocks.Select(block => (block, transform)).ToList());
+
+    /// <summary>The same, each block by its own transform (blocks and their symmetric copies).</summary>
+    public static void Move(MyCubeGrid grid, List<(MySlimBlock Block, MatrixI Transform)> moves)
     {
+        var blocks = moves.Select(move => move.Block).ToList();
         var moving = new HashSet<MySlimBlock>(blocks);
         var before = blocks.Select(block => block.Min).ToList();
         var oldBoxes = blocks.Select(CellBox.Of).ToList();
@@ -57,8 +62,9 @@ public static class BlockMover
                 grid.Physics?.AddDirtyBlock(block);
             }
 
-            foreach (var block in blocks)
+            foreach (var (block, move) in moves)
             {
+                var transform = move;
                 TransformBlock(block, ref transform);
                 AddBlockInternal(grid, block);
                 block.IsMovedBySplit = false;

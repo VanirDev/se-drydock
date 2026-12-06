@@ -130,12 +130,17 @@ public sealed class ClipboardTool
     }
 
     /// <summary>A paste selects the blocks it placed.</summary>
-    private void OnPasted(List<MySlimBlock> pasted)
+    private void OnPasted(CopyPaste.PasteResult result)
     {
-        if (pasted.Count == 0)
+        if (result.Blocks.Count == 0)
             return;
 
-        selection.Set(pasted);
-        showMessage($"Pasted {Counts.Blocks(pasted.Count)}, selected", Theme.Accent, 2500);
+        selection.Set(result.Blocks);
+        var text = $"Pasted {Counts.Blocks(result.Blocks.Count - result.Symmetric)}, selected";
+        if (result.Symmetric > 0)
+            text += $", and {result.Symmetric} symmetric";
+        if (result.Skipped > 0)
+            text += $" ({Counts.Blocks(result.Skipped)} of the symmetric copy didn't fit)";
+        showMessage(text, result.Skipped > 0 ? Theme.Warning : Theme.Accent, result.Skipped > 0 ? 4000 : 2500);
     }
 }

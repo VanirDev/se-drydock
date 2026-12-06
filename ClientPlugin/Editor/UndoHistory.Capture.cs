@@ -45,14 +45,50 @@ public static partial class UndoHistory
         /// <param name="label">The step's name, null to describe what it did.</param>
         /// <param name="waitFrames">How long to wait for the first change.</param>
         /// <param name="committed">Gets the blocks the step added once it is done.</param>
-        public Capture(string label, int waitFrames, Action<List<MySlimBlock>> committed)
+        public Capture(string label, int waitFrames, Action<List<MySlimBlock>> committed, Action<List<MySlimBlock>> landed)
         {
             this.label = label;
             this.waitFrames = waitFrames;
             Committed = committed;
+            this.landed = landed;
         }
 
+        private Action<List<MySlimBlock>> landed;
+
         public Action<List<MySlimBlock>> Committed { get; }
+
+        /// <summary>The callback for when the changes have come, once.</summary>
+        public Action<List<MySlimBlock>> TakeLanded()
+        {
+            var result = landed;
+            landed = null;
+            return result;
+        }
+
+        /// <summary>The blocks the step has added so far (grid, min, subtype).</summary>
+        public List<(long Grid, Vector3I Min, string Subtype)> AddedSoFar()
+        {
+            var result = new List<(long, Vector3I, string)>();
+            foreach (var id in order)
+            {
+                if (created.TryGetValue(id, out var newGrid))
+                {
+                    if (!newGrid.MarkedForClose)
+                        result.AddRange(newGrid.GetBlocks().Select(block => (id, block.Min, block.BlockDefinition.Id.SubtypeName)));
+                    continue;
+                }
+
+                var log = grids[id];
+                foreach (var min in log.Start.Keys)
+                {
+                    var now = log.Grid.GetCubeBlock(min);
+                    if (now != null && now.Min == min)
+                        result.Add((id, min, now.BlockDefinition.Id.SubtypeName));
+                }
+            }
+
+            return result;
+        }
 
         public bool HasChanges => order.Count > 0;
 
