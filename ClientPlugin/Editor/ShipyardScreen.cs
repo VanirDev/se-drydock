@@ -44,6 +44,7 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly SelectionCommands commands;
     private readonly UndoTool undo;
     private readonly ClipboardTool clipboard;
+    private readonly PaintTool paint;
 
     private PalettePanel palette;
     private MyCubeGrid target;
@@ -91,11 +92,13 @@ public sealed class ShipyardScreen : MyModScreen
         selectTool = new SelectTool(selection);
         properties = new PropertiesPanel(selection);
         transform = new TransformTool(selection, ui, ShowMessage);
-        commands = new SelectionCommands(selection, ShowMessage);
+        paint = new PaintTool(ui, picker, () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting && openMenu == Menu.None,
+            () => transform.SetTool(EditTool.Select), ShowMessage);
+        commands = new SelectionCommands(selection, ShowMessage, DropTransientState);
         undo = new UndoTool(selection, ShowMessage, () => transform.HasWaitingMove && transform.TryCancel(), DropTransientState);
         properties.DeleteRequested += commands.RequestDelete;
         properties.PaintRequested += commands.Paint;
-        clipboard = new ClipboardTool(selection, transform, commands, () => picker.Block, () => placement.RayStart, ShowMessage);
+        clipboard = new ClipboardTool(selection, transform, commands, () => picker.Block, () => placement.RayStart, ShowMessage, DropTransientState);
         properties.CopyRequested += clipboard.CopyInPlace;
         DrawMouseCursor = true;
         CloseOnEscape = true;
@@ -158,7 +161,7 @@ public sealed class ShipyardScreen : MyModScreen
         clipboard.Open();
 
         palette = new PalettePanel(BlockCatalog.Load());
-        palette.BlockPicked += PickTile;
+        palette.BlockPicked += block => BuilderBlocks.PickTile(block, placement);
 
         toolbar.Open();
     }
@@ -302,6 +305,9 @@ public sealed class ShipyardScreen : MyModScreen
             return false;
         }
 
+        if (paint.TryCancel())
+            return false;
+
         if (!selection.IsEmpty)
         {
             selection.Clear();
@@ -330,6 +336,7 @@ public sealed class ShipyardScreen : MyModScreen
         menuClosedThisFrame = false;
         UpdateRay();
         transform.UpdateHover(IsMouseOverWorld && !selectTool.IsActive && openMenu == Menu.None);
+        paint.Update(IsMouseOverWorld);
         HandleMouse(input);
 
         if (CopyPaste.IsPasting && !ui.KeyboardCaptured && !CopyPaste.HandleInput(IsMouseOverWorld))
@@ -411,8 +418,8 @@ public sealed class ShipyardScreen : MyModScreen
             return;
         }
 
-        // Handle drags follow the mouse anywhere, also over the panels
-        if (transform.ContinueDrag(input))
+        // Handle drags and paint strokes follow the mouse anywhere, also over the panels; Shift + wheel sizes the brush
+        if (transform.ContinueDrag(input) || paint.ContinueStroke(input) || paint.HandleKeys(input))
             return;
 
         // Ctrl + wheel steps through the variants of the block in hand wherever the cursor is, including over
@@ -420,7 +427,7 @@ public sealed class ShipyardScreen : MyModScreen
         var wheel = Ui.WheelNotches;
         if (wheel != 0 && input.IsAnyCtrlKeyPressed() && Builder?.IsActivated == true)
         {
-            CycleVariant(wheel > 0 ? -1 : 1);
+            BuilderBlocks.CycleVariant(wheel > 0 ? -1 : 1);
             variantPaneUntil = Now + VariantPaneMilliseconds;
             return;
         }
@@ -449,7 +456,7 @@ public sealed class ShipyardScreen : MyModScreen
         // With nothing in hand the left button drags a handle under the cursor, or selects
         if (input.IsNewLeftMousePressed() && Builder?.IsActivated != true && !CopyPaste.IsPasting && !ui.IsDragging && TryGetCursor(out var cursor))
         {
-            if (!transform.TryPress())
+            if (!paint.TryPress(input) && !transform.TryPress())
                 selectTool.Press(cursor, picker.Block);
             return;
         }
@@ -497,6 +504,7 @@ public sealed class ShipyardScreen : MyModScreen
     /// <summary>Drops what only lives while the user does something: a click or box, a waiting move, the paste preview.</summary>
     private void DropTransientState()
     {
+        paint.Reset();
         selectTool.Cancel();
         transform.Close();
         CopyPaste.Cancel();
@@ -593,7 +601,8 @@ public sealed class ShipyardScreen : MyModScreen
         var placing = Builder?.IsActivated == true;
         Overlay.DrawSelection(selection.Blocks);
         transform.Draw();
-        if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle)
+        paint.Draw();
+        if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle && !paint.InUse)
             Overlay.DrawHoverHighlight(picker.Block);
 
         if (drag != DragMode.None)
@@ -608,8 +617,9 @@ public sealed class ShipyardScreen : MyModScreen
         palette.Draw(ui, PaletteArea, current);
         properties.Draw(ui, PropertiesArea);
         transform.DrawMoveBar(ui.Screen.Y + ToolbarHeight + ui.Px(36));
+        paint.DrawBar(ui.Screen.Y + ToolbarHeight + ui.Px(8));
         DrawStatusBar(placing);
-        toolbar.Draw(ui, IsActiveBlock);
+        toolbar.Draw(ui, BuilderBlocks.IsActiveBlock);
         DrawVariantPane(current);
         DrawMessage(toolbar.Area.Y - ui.Px(48));
         DrawSelectionBox();
@@ -671,6 +681,8 @@ public sealed class ShipyardScreen : MyModScreen
             transform.SetTool(EditTool.Move);
         if (ToolbarButton("Rotate", "Turn the selection in quarter turns (E)", !placing && transform.Tool == EditTool.Rotate))
             transform.SetTool(EditTool.Rotate);
+        if (ToolbarButton("Paint", "Paint where the cursor points, with a radius, previewing the colour (B)", !placing && transform.Tool == EditTool.Paint))
+            transform.SetTool(EditTool.Paint);
 
         x += gap * 2;
 
@@ -874,7 +886,7 @@ public sealed class ShipyardScreen : MyModScreen
         if (current == null || Now >= variantPaneUntil)
             return;
 
-        var variants = GetVariants();
+        var variants = BuilderBlocks.GetVariants();
         var index = variants.IndexOf(current);
         if (variants.Count < 2 || index < 0)
             return;
@@ -913,7 +925,7 @@ public sealed class ShipyardScreen : MyModScreen
                 var rect = new RectangleF(pane.X + padding + column * (tile + gap), pane.Y + padding + row * (tile + gap), tile, tile);
                 var icon = MyStringId.GetOrCompute(variant.Id.ToString());
                 if (ui.IconButton(rect, icon, i == index, variant.DisplayNameText) && i != index)
-                    SetVariant(variant);
+                    BuilderBlocks.SetVariant(variant);
             }
         }
 
@@ -922,37 +934,6 @@ public sealed class ShipyardScreen : MyModScreen
             ui.Label(new Vector2(pane.Right - padding, pane.Y), "...", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_BOTTOM);
         if (firstRow + rows < totalRows)
             ui.Label(new Vector2(pane.Right - padding, pane.Bottom), "...", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
-    }
-
-    /// <summary>A toolbar slot's block is "in hand" if it is the block in hand, its other size, or another variant of it.</summary>
-    private static bool IsActiveBlock(MyCubeBlockDefinition slotBlock)
-    {
-        var current = Builder?.IsActivated == true ? Builder.CurrentBlockDefinition : null;
-        if (current == null || slotBlock == null)
-            return false;
-
-        if (slotBlock == current || SamePair(slotBlock, current))
-            return true;
-        if (slotBlock.BlockVariantsGroup != null && slotBlock.BlockVariantsGroup == current.BlockVariantsGroup)
-            return true;
-
-        // The variants the builder steps through for the block in hand
-        var variants = Builder.CubeBuilderState?.CurrentBlockDefinitionStages;
-        if (variants == null)
-            return false;
-
-        foreach (var variant in variants)
-        {
-            if (variant == slotBlock || SamePair(variant, slotBlock))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool SamePair(MyCubeBlockDefinition a, MyCubeBlockDefinition b)
-    {
-        return !string.IsNullOrEmpty(a.BlockPairName) && a.BlockPairName == b.BlockPairName;
     }
 
     public void ShowMessage(string text, Color color, int milliseconds = 2500)
@@ -1003,11 +984,11 @@ public sealed class ShipyardScreen : MyModScreen
             ? "LMB: paste   PgUp-Del: rotate   Ctrl + wheel: closer / further   Esc: stop pasting"
             : placing
             ? "LMB: place   RMB: remove   Ctrl + drag: line   Ctrl + Shift + drag: plane   Ctrl + wheel: variant   PgUp-Del: rotate   Esc: stop"
-            : transform.Hints;
+            : paint.InUse ? paint.Hints : transform.Hints;
         ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
             MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER, Math.Max(0, rightWidth));
 
-        var info = CopyPaste.IsPasting ? "Pasting" : placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : transform.Status ?? DescribeHover();
+        var info = CopyPaste.IsPasting ? "Pasting" : placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : paint.Status ?? transform.Status ?? DescribeHover();
         ui.Label(new Vector2(bar.X + padding, bar.Center.Y), info, Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, leftWidth));
     }
@@ -1029,149 +1010,6 @@ public sealed class ShipyardScreen : MyModScreen
     #region Building
 
     private static MyCubeBuilder Builder => MyCubeBuilder.Static;
-
-    /// <summary>
-    /// A palette tile stands for both sizes of its block. Like the size choice of the G menu's info panel, it gives
-    /// the size the builder is set to. Like a toolbar slot, picking it again while its block is in hand switches size.
-    /// </summary>
-    private void PickTile(MyCubeBlockDefinition tileBlock)
-    {
-        var builder = Builder;
-        var held = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
-
-        MyCubeBlockDefinition block;
-        if (held != null && IsSameTile(held, tileBlock))
-        {
-            // Keep the variant in hand, in the other size if it has one
-            block = InSize(held, held.CubeSize == MyCubeSize.Large ? MyCubeSize.Small : MyCubeSize.Large) ?? held;
-            if (block == held)
-                return;
-        }
-        else
-        {
-            var size = builder?.CubeBuilderState?.CubeSizeMode ?? tileBlock.CubeSize;
-            block = InSize(tileBlock, size) ?? tileBlock;
-        }
-
-        SelectBlock(block);
-    }
-
-    private static bool IsSameTile(MyCubeBlockDefinition held, MyCubeBlockDefinition tileBlock)
-    {
-        if (held == tileBlock || (!string.IsNullOrEmpty(held.BlockPairName) && held.BlockPairName == tileBlock.BlockPairName))
-            return true;
-
-        return tileBlock.BlockVariantsGroup != null && tileBlock.BlockVariantsGroup == held.BlockVariantsGroup;
-    }
-
-    /// <summary>The block of the same pair in the given size, if it exists and can be used.</summary>
-    private static MyCubeBlockDefinition InSize(MyCubeBlockDefinition block, MyCubeSize size)
-    {
-        if (block.CubeSize == size)
-            return block;
-
-        var sized = string.IsNullOrEmpty(block.BlockPairName) ? null : MyDefinitionManager.Static.TryGetDefinitionGroup(block.BlockPairName)?[size];
-        return sized != null && sized.Public && sized.Enabled ? sized : null;
-    }
-
-    private void SelectBlock(MyCubeBlockDefinition definition)
-    {
-        CopyPaste.Cancel();
-        var builder = Builder;
-        if (builder == null || (builder.IsActivated && builder.CurrentBlockDefinition == definition))
-            return;
-
-        // Activating the block that is already selected makes the builder switch grid size,
-        // so always start from a deactivated builder to get exactly the block that was picked
-        if (builder.IsActivated)
-            builder.Deactivate();
-
-        // With nothing in hand the builder activates the block in its current size mode (a small block turns into
-        // its large counterpart), so switch the size mode first, and make sure the exact variant picked is in hand
-        builder.CubeBuilderState?.SetCubeSize(definition.CubeSize);
-        builder.Activate(BaseOfVariants(definition).Id);
-        if (builder.IsActivated && builder.CurrentBlockDefinition != definition)
-            UpdateCubeBlockStageDefinition(builder, definition);
-
-        MyBlockBuilderBase.PlacementProvider = placement;
-    }
-
-    /// <summary>
-    /// The block whose variant list contains this variant, in the same size. The builder only fills its variant list
-    /// (what Ctrl + wheel steps through) when that block is activated, then the variant is switched to.
-    /// </summary>
-    // BlockStages is what the builder itself still fills its variant list from
-#pragma warning disable CS0618
-    private static MyCubeBlockDefinition BaseOfVariants(MyCubeBlockDefinition variant)
-    {
-        if (variant.BlockStages != null && variant.BlockStages.Length > 0)
-            return variant;
-
-        var blocks = variant.BlockVariantsGroup?.Blocks;
-        if (blocks == null)
-            return variant;
-
-        foreach (var candidate in blocks)
-        {
-            if (candidate.CubeSize == variant.CubeSize && candidate.BlockStages != null && Array.IndexOf(candidate.BlockStages, variant.Id) >= 0)
-                return candidate;
-        }
-
-        return variant;
-    }
-#pragma warning restore CS0618
-
-    private static readonly Action<MyCubeBuilder, MyCubeBlockDefinition> UpdateCubeBlockStageDefinition =
-        HarmonyLib.AccessTools.MethodDelegate<Action<MyCubeBuilder, MyCubeBlockDefinition>>(
-            HarmonyLib.AccessTools.Method(typeof(MyCubeBuilder), "UpdateCubeBlockStageDefinition"));
-
-    /// <summary>
-    /// Steps through the variants of the block in hand, the same list and filters the game uses for its mouse wheel
-    /// (MyCubeBuilder.HandleBlockVariantsInput). The rotation of each variant is remembered by the game.
-    /// </summary>
-    private static void CycleVariant(int direction)
-    {
-        var builder = Builder;
-        var current = builder?.CurrentBlockDefinition;
-        var variants = GetVariants();
-        if (current == null || variants.Count < 2)
-            return;
-
-        if (MyInput.Static.GetMouseScrollBlockSelectionInversion())
-            direction = -direction;
-
-        var index = Math.Max(0, variants.IndexOf(current));
-        SetVariant(variants[((index + direction) % variants.Count + variants.Count) % variants.Count]);
-    }
-
-    /// <summary>Switches the block in hand to another variant of its group, as the game's mouse wheel does.</summary>
-    private static void SetVariant(MyCubeBlockDefinition variant)
-    {
-        var builder = Builder;
-        if (builder?.CubeBuilderState == null)
-            return;
-
-        UpdateCubeBlockStageDefinition(builder, variant);
-        builder.CubeBuilderState.SetCurrentBlockForBlockVariantGroup(MyDefinitionManager.Static.GetDefinitionGroup(variant.BlockPairName));
-    }
-
-    /// <summary>The variants of the block in hand that can be used, with the game's own filters for its mouse wheel.</summary>
-    private static List<MyCubeBlockDefinition> GetVariants()
-    {
-        var result = new List<MyCubeBlockDefinition>();
-        var stages = Builder?.CubeBuilderState?.CurrentBlockDefinitionStages;
-        if (stages == null)
-            return result;
-
-        var dlc = MySession.Static.GetComponent<MySessionComponentDLC>();
-        foreach (var candidate in stages)
-        {
-            if (candidate.Public && !candidate.IsInventoryItem && (dlc == null || dlc.HasDefinitionDLC(candidate, Sync.MyId)))
-                result.Add(candidate);
-        }
-
-        return result;
-    }
 
     #endregion
 

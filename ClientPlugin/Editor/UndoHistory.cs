@@ -37,6 +37,7 @@ public static partial class UndoHistory
     // Grids a step emptied, which the game closes a frame later: the step has their closing already
     private static readonly HashSet<MyCubeGrid> ClosingAfterStep = new HashSet<MyCubeGrid>();
     private static int suppressed;
+    private static int held;
     private static int mainThread = -1;
     private static bool recording;
 
@@ -86,7 +87,8 @@ public static partial class UndoHistory
     }
 
     /// <summary>
-    /// Starts a step with this name for the changes that come next. "{n}" stands for the number of blocks it adds.
+    /// Starts a step with this name for the changes that come next. "{n}" stands for the number of blocks it adds,
+    /// "{p}" for the number it paints.
     /// The step waits <paramref name="waitFrames"/> for its first change (a paste lands some frames later), and is
     /// dropped if nothing comes. <paramref name="committed"/> gets the blocks it added once it is done.
     /// </summary>
@@ -97,10 +99,16 @@ public static partial class UndoHistory
             capture = new Capture(name, waitFrames, committed);
     }
 
+    /// <summary>Keeps the step being recorded open however long changes take to come (a paint stroke), until <see cref="Release"/>.</summary>
+    public static void Hold() => held++;
+
+    public static void Release() => held = Math.Max(0, held - 1);
+
     /// <summary>Forgets the history, when the world unloads.</summary>
     public static void Clear()
     {
         capture = null;
+        held = 0;
         UndoSteps.Clear();
         RedoSteps.Clear();
         RenumberedGrids.Clear();
@@ -110,7 +118,7 @@ public static partial class UndoHistory
     /// <summary>Call once per frame: closes the step being recorded once changes stop coming.</summary>
     public static void Update()
     {
-        if (capture != null && capture.Tick())
+        if (capture != null && held == 0 && capture.Tick())
             Commit();
     }
 

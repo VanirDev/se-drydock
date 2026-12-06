@@ -21,6 +21,9 @@ public sealed class BlockPicker
     public MySlimBlock Block { get; private set; }
     public Vector3D HitPosition { get; private set; }
 
+    /// <summary>The world normal of the surface the ray hit.</summary>
+    public Vector3 HitNormal { get; private set; }
+
     public bool HasBlock => Block != null;
 
     public void Clear()
@@ -28,6 +31,7 @@ public sealed class BlockPicker
         Grid = null;
         Block = null;
         HitPosition = Vector3D.Zero;
+        HitNormal = Vector3.Zero;
     }
 
     public void Update(Vector2 cursorPixels)
@@ -61,6 +65,7 @@ public sealed class BlockPicker
             Grid = grid;
             Block = block;
             HitPosition = hit.Position;
+            HitNormal = hit.HkHitInfo.Normal;
             return;
         }
     }

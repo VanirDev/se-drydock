@@ -25,6 +25,8 @@ public class Config : INotifyPropertyChanged
     private float lightElevation = 40f;
     private bool lightFollowsCamera = true;
     private float ambientIntensity = 1f;
+    private float paintRadius;
+    private bool paintSurfaceOnly = true;
 
     #endregion
 
@@ -117,6 +119,21 @@ public class Config : INotifyPropertyChanged
     {
         get => ambientIntensity;
         set => SetField(ref ambientIntensity, value);
+    }
+
+    [Separator("Paint tool")]
+    [Slider(0f, PaintTool.MaxRadius, 1f, SliderAttribute.SliderType.Integer, description: "How far around the cursor the Paint tool paints, in blocks")]
+    public float PaintRadius
+    {
+        get => paintRadius;
+        set => SetField(ref paintRadius, value);
+    }
+
+    [Checkbox(description: "With a radius, the Paint tool paints only the surface the cursor points at, not the hull behind it")]
+    public bool PaintSurfaceOnly
+    {
+        get => paintSurfaceOnly;
+        set => SetField(ref paintSurfaceOnly, value);
     }
 
     #endregion

@@ -15,11 +15,14 @@ public sealed class SelectionCommands
 {
     private readonly Selection selection;
     private readonly Action<string, Color, int> showMessage;
+    private readonly Action dropTransientState;
 
-    public SelectionCommands(Selection selection, Action<string, Color, int> showMessage)
+    /// <param name="dropTransientState">Called right before the blocks change: drops previews that would be recorded with them.</param>
+    public SelectionCommands(Selection selection, Action<string, Color, int> showMessage, Action dropTransientState)
     {
         this.selection = selection;
         this.showMessage = showMessage;
+        this.dropTransientState = dropTransientState;
     }
 
     /// <summary>Removes the selected blocks, after asking when that is a lot of blocks or a whole grid.</summary>
@@ -62,6 +65,7 @@ public sealed class SelectionCommands
     /// </summary>
     private void Delete(Dictionary<MyCubeGrid, List<MySlimBlock>> byGrid, string verb)
     {
+        dropTransientState();
         UndoHistory.Label($"{verb} {Counts.Blocks(byGrid.Sum(pair => pair.Value.Count))}");
         var removed = 0;
         foreach (var pair in byGrid)
@@ -88,6 +92,7 @@ public sealed class SelectionCommands
         if (selection.IsEmpty)
             return;
 
+        dropTransientState();
         UndoHistory.Label($"Paint {Counts.Blocks(selection.Count)}");
         var painted = Painter.Paint(selection.Blocks);
         UndoHistory.Commit();
