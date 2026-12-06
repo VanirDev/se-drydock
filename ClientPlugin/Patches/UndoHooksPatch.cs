@@ -1,0 +1,53 @@
+using ClientPlugin.Editor;
+using HarmonyLib;
+using Sandbox.Game.Entities;
+using Sandbox.Game.Entities.Cube;
+using VRage.Game.Entity;
+using VRage.Utils;
+using VRageMath;
+
+namespace ClientPlugin.Patches;
+
+/// <summary>
+/// Reports every change to a grid's blocks to the <see cref="UndoHistory"/>: the primitives every way of adding,
+/// removing and painting blocks goes through, and grids closing. Grids appearing come from MyEntities.OnEntityAdd.
+/// </summary>
+[HarmonyPatch]
+public static class UndoHooksPatch
+{
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(MyCubeGrid), "RemoveBlockInternal")]
+    // ReSharper disable once UnusedMember.Local
+    private static void RemoveBlockInternalPrefix(MyCubeGrid __instance, MySlimBlock block)
+    {
+        if (UndoHistory.Recording && block != null && block.CubeGrid == __instance)
+            UndoHistory.OnRemoving(__instance, block);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(MyCubeGrid), "NotifyBlockAdded")]
+    // ReSharper disable once UnusedMember.Local
+    private static void NotifyBlockAddedPostfix(MyCubeGrid __instance, MySlimBlock block)
+    {
+        if (UndoHistory.Recording && block != null)
+            UndoHistory.OnAdded(__instance, block);
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(MyCubeGrid), nameof(MyCubeGrid.ChangeColorAndSkin))]
+    // ReSharper disable once UnusedMember.Local
+    private static void ChangeColorAndSkinPrefix(MyCubeGrid __instance, MySlimBlock block, Vector3? newHSV, MyStringHash? skinSubtypeId)
+    {
+        if (UndoHistory.Recording && block != null)
+            UndoHistory.OnPainting(__instance, block, newHSV, skinSubtypeId);
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(MyEntity), nameof(MyEntity.Close))]
+    // ReSharper disable once UnusedMember.Local
+    private static void ClosePrefix(MyEntity __instance)
+    {
+        if (UndoHistory.Recording && __instance is MyCubeGrid grid && !grid.MarkedForClose)
+            UndoHistory.OnGridClosing(grid);
+    }
+}

@@ -138,6 +138,7 @@ public static class CopyPaste
             targets.AddRange(TouchingGrids(clipboard) ?? new List<MyCubeGrid>());
 
             var before = ExistingGridIds();
+            UndoHistory.Label("Paste {n}");
             if (!HandleLeftMouseButton(component, context))
                 return false;
 

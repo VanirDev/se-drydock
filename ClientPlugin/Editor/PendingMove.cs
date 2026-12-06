@@ -45,30 +45,6 @@ public sealed class PendingMove : IDisposable
     private const float GhostTransparency = 0.25f;
     private const float OriginalDithering = 0.6f;
 
-    // The grid internals the game moves blocks with when grids split or merge (MyCubeGrid.MoveBlocks, MoveBlocksAndClose)
-    private static readonly Action<MyCubeGrid, MySlimBlock, bool, bool> RemoveBlockInternal =
-        AccessTools.MethodDelegate<Action<MyCubeGrid, MySlimBlock, bool, bool>>(AccessTools.Method(typeof(MyCubeGrid), "RemoveBlockInternal"));
-
-    private static readonly Action<MyCubeGrid, MySlimBlock> AddBlockInternal =
-        AccessTools.MethodDelegate<Action<MyCubeGrid, MySlimBlock>>(AccessTools.Method(typeof(MyCubeGrid), "AddBlockInternal"));
-
-    private delegate void TransformDelegate(MySlimBlock block, ref MatrixI transform);
-
-    private static readonly TransformDelegate TransformBlock =
-        AccessTools.MethodDelegate<TransformDelegate>(AccessTools.Method(typeof(MySlimBlock), "Transform"));
-
-    private static readonly Action<MyCubeGrid, bool> SetBlockTransferInProgress =
-        AccessTools.MethodDelegate<Action<MyCubeGrid, bool>>(AccessTools.PropertySetter(typeof(MyCubeGrid), nameof(MyCubeGrid.IsBlockTrasferInProgress)));
-
-    private static readonly AccessTools.FieldRef<MyCubeGrid, List<MyBlockGroup>> BlockGroups =
-        AccessTools.FieldRefAccess<MyCubeGrid, List<MyBlockGroup>>("BlockGroups");
-
-    private static readonly AccessTools.FieldRef<MyBlockGroup, HashSet<MyTerminalBlock>> GroupBlocks =
-        AccessTools.FieldRefAccess<MyBlockGroup, HashSet<MyTerminalBlock>>("Blocks");
-
-    private static readonly Action<MyCubeGrid, MyBlockGroup, bool> AddGroup =
-        AccessTools.MethodDelegate<Action<MyCubeGrid, MyBlockGroup, bool>>(AccessTools.Method(typeof(MyCubeGrid), "AddGroup", new[] { typeof(MyBlockGroup), typeof(bool) }));
-
     private readonly HashSet<MySlimBlock> moving;
     private readonly int piecesBefore;
     private readonly int lostBefore;
@@ -209,10 +185,8 @@ public sealed class PendingMove : IDisposable
     #region Apply and cancel
 
     /// <summary>
-    /// Moves the real blocks within their grid, the way the game moves blocks between grids when they split or merge:
-    /// the same block objects are taken out and put back at the new cells, so they keep everything (inventories,
-    /// settings, names, ids, groups). Pieces that end up loose are split off by the game when the editor closes.
-    /// False if blocked.
+    /// Moves the real blocks within their grid (<see cref="BlockMover"/>), so they keep everything. Pieces that end
+    /// up loose are split off by the game when the editor closes. False if blocked.
     /// </summary>
     public bool Apply()
     {
@@ -232,49 +206,8 @@ public sealed class PendingMove : IDisposable
         SetOriginalsFaded(false);
         disposed = true;
 
-        // Taking a block out also takes it out of its terminal groups, and drops groups left empty
-        var memberships = new List<(MyBlockGroup Group, List<MyTerminalBlock> Blocks)>();
-        foreach (var group in BlockGroups(grid))
-        {
-            var members = GroupBlocks(group).Where(block => moving.Contains(block.SlimBlock)).ToList();
-            if (members.Count > 0)
-                memberships.Add((group, members));
-        }
-
-        SetBlockTransferInProgress(grid, true);
-        try
-        {
-            // All out first: a block may move into cells another moved block leaves
-            foreach (var block in blocks)
-            {
-                block.IsMovedBySplit = true;
-                RemoveBlockInternal(grid, block, false, false);
-                grid.Physics?.AddDirtyBlock(block);
-            }
-
-            foreach (var block in blocks)
-            {
-                TransformBlock(block, ref transform);
-                AddBlockInternal(grid, block);
-                block.IsMovedBySplit = false;
-            }
-
-            // Adding the group again also updates the terminal system's own copy of it, which lost the blocks too
-            foreach (var (group, members) in memberships)
-            {
-                GroupBlocks(group).UnionWith(members);
-                AddGroup(grid, group, true);
-            }
-        }
-        finally
-        {
-            SetBlockTransferInProgress(grid, false);
-        }
-
-        foreach (var block in blocks)
-            block.UpdateVisual(updatePhysics: true);
-
-        grid.DetectDisconnectsAfterFrame();
+        var turned = transform.Forward != Base6Directions.Direction.Forward || transform.Up != Base6Directions.Direction.Up;
+        UndoHistory.MoveBlocks(grid, blocks, transform, $"{(turned ? "Turn" : "Move")} {Counts.Blocks(blocks.Count)}");
         return true;
     }
 

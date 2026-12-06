@@ -147,6 +147,10 @@ public sealed class ShipyardScreen : MyModScreen
         // Grids stay in one piece while editing, they split when the editor closes
         HeldSplits.Begin();
 
+        // Everything done to grids from here on can be undone
+        UndoHistory.Recording = true;
+        MyEntities.OnEntityAdd += OnEntityAdded;
+
         palette = new PalettePanel(BlockCatalog.Load());
         palette.BlockPicked += PickTile;
 
@@ -167,6 +171,9 @@ public sealed class ShipyardScreen : MyModScreen
         openMenu = Menu.None;
         Scene.LightDirection = null;
         MySector.ResetEyeAdaptation = true;
+
+        MyEntities.OnEntityAdd -= OnEntityAdded;
+        UndoHistory.Recording = false;
 
         // The grids that are in pieces split now, the editor asked before closing
         HeldSplits.End(isUnloading);
@@ -227,6 +234,7 @@ public sealed class ShipyardScreen : MyModScreen
             target = null;
 
         selection.Prune();
+        UndoHistory.Update();
         CopyPaste.Update();
         transform.Update();
 
@@ -460,6 +468,22 @@ public sealed class ShipyardScreen : MyModScreen
         if (selectTool.IsActive || transform.CapturesMouse)
             return;
 
+        // Undo and redo, also while a block is in hand
+        if (input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed())
+        {
+            if (input.IsNewKeyPressed(MyKeys.Z))
+            {
+                UndoOrRedo(!input.IsAnyShiftKeyPressed());
+                return;
+            }
+
+            if (input.IsNewKeyPressed(MyKeys.Y) && !input.IsAnyShiftKeyPressed())
+            {
+                UndoOrRedo(false);
+                return;
+            }
+        }
+
         // The tool keys, and Enter for a waiting move. While a move waits, the other selection keys wait.
         if (transform.HandleKeys(input))
             return;
@@ -494,6 +518,31 @@ public sealed class ShipyardScreen : MyModScreen
             RequestDelete();
         else if (input.IsAnyCtrlKeyPressed() && input.IsNewKeyPressed(MyKeys.A))
             SelectAll();
+    }
+
+    private void OnEntityAdded(MyEntity entity)
+    {
+        if (entity is MyCubeGrid grid)
+            UndoHistory.OnGridAdded(grid);
+    }
+
+    /// <summary>Undoes or redoes a step of the history. What it brings back or moves gets selected.</summary>
+    private void UndoOrRedo(bool undo)
+    {
+        // A waiting move or a paste preview would be left over things that changed under them
+        transform.Close();
+        CopyPaste.Cancel();
+        selectTool.Cancel();
+
+        var affected = new List<Sandbox.Game.Entities.Cube.MySlimBlock>();
+        var done = undo ? UndoHistory.Undo(affected, out var text) : UndoHistory.Redo(affected, out text);
+        ShowMessage(text, done ? Theme.Accent : Color.OrangeRed, done ? 2500 : 5000);
+
+        selection.Prune();
+        if (affected.Count > 0)
+            selection.Set(affected);
+        else
+            selection.Touch();
     }
 
     /// <summary>The grids a box selection or Ctrl + A covers: the target grid with its subgrids, and the grids of the selection.</summary>
@@ -548,6 +597,7 @@ public sealed class ShipyardScreen : MyModScreen
         if (selection.IsEmpty)
             return;
 
+        UndoHistory.Label($"Paint {Counts.Blocks(selection.Count)}");
         var painted = Painter.Paint(selection.Blocks);
         if (painted == 0)
             ShowMessage("The colour picker applies neither colour nor skin", Color.OrangeRed);
@@ -592,6 +642,7 @@ public sealed class ShipyardScreen : MyModScreen
 
     private void Delete(Dictionary<MyCubeGrid, List<Sandbox.Game.Entities.Cube.MySlimBlock>> byGrid)
     {
+        UndoHistory.Label($"Delete {Counts.Blocks(byGrid.Sum(pair => pair.Value.Count))}");
         var removed = 0;
         foreach (var pair in byGrid)
         {
@@ -757,6 +808,15 @@ public sealed class ShipyardScreen : MyModScreen
             transform.SetTool(EditTool.Move);
         if (ToolbarButton("Rotate", "Turn the selection in quarter turns (E)", !placing && transform.Tool == EditTool.Rotate))
             transform.SetTool(EditTool.Rotate);
+
+        x += gap * 2;
+
+        var undoName = UndoHistory.NextUndo;
+        if (ToolbarButton("Undo", undoName != null ? $"Undo {undoName} (Ctrl + Z)" : "Nothing to undo (Ctrl + Z)"))
+            UndoOrRedo(true);
+        var redoName = UndoHistory.NextRedo;
+        if (ToolbarButton("Redo", redoName != null ? $"Redo {redoName} (Ctrl + Y)" : "Nothing to redo (Ctrl + Y)"))
+            UndoOrRedo(false);
 
         x += gap * 2;
 

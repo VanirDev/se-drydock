@@ -29,6 +29,13 @@ public class Plugin : IPlugin
         Instance = this;
         Instance.settingsGenerator = new SettingsGenerator();
 
+        // History and held back splits belong to the world they were made in
+        Sandbox.Game.World.MySession.OnUnloading += () =>
+        {
+            UndoHistory.Clear();
+            Patches.DeferSplitsPatch.Forget();
+        };
+
         var harmony = new Harmony(Name);
         harmony.PatchAll(Assembly.GetExecutingAssembly());
     }
