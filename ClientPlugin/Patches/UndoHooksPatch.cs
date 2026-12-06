@@ -11,6 +11,7 @@ namespace ClientPlugin.Patches;
 /// <summary>
 /// Reports every change to a grid's blocks to the <see cref="UndoHistory"/>: the primitives every way of adding,
 /// removing and painting blocks goes through, and grids closing. Grids appearing come from MyEntities.OnEntityAdd.
+/// Whether a change is recorded is decided by the history alone (<c>UndoHistory.IsRecording</c>).
 /// </summary>
 [HarmonyPatch]
 public static class UndoHooksPatch
@@ -20,7 +21,7 @@ public static class UndoHooksPatch
     // ReSharper disable once UnusedMember.Local
     private static void RemoveBlockInternalPrefix(MyCubeGrid __instance, MySlimBlock block)
     {
-        if (UndoHistory.Recording && block != null && block.CubeGrid == __instance)
+        if (block != null && block.CubeGrid == __instance)
             UndoHistory.OnRemoving(__instance, block);
     }
 
@@ -29,7 +30,7 @@ public static class UndoHooksPatch
     // ReSharper disable once UnusedMember.Local
     private static void NotifyBlockAddedPostfix(MyCubeGrid __instance, MySlimBlock block)
     {
-        if (UndoHistory.Recording && block != null)
+        if (block != null)
             UndoHistory.OnAdded(__instance, block);
     }
 
@@ -38,7 +39,7 @@ public static class UndoHooksPatch
     // ReSharper disable once UnusedMember.Local
     private static void ChangeColorAndSkinPrefix(MyCubeGrid __instance, MySlimBlock block, Vector3? newHSV, MyStringHash? skinSubtypeId)
     {
-        if (UndoHistory.Recording && block != null)
+        if (block != null)
             UndoHistory.OnPainting(__instance, block, newHSV, skinSubtypeId);
     }
 
@@ -62,7 +63,7 @@ public static class UndoHooksPatch
     // ReSharper disable once UnusedMember.Local
     private static void MergeGridInternalPrefix(MyCubeGrid gridToMerge)
     {
-        if (UndoHistory.Recording && gridToMerge != null && !gridToMerge.MarkedForClose)
+        if (gridToMerge != null)
             UndoHistory.OnGridClosing(gridToMerge);
     }
 
@@ -71,7 +72,7 @@ public static class UndoHooksPatch
     // ReSharper disable once UnusedMember.Local
     private static void ClosePrefix(MyEntity __instance)
     {
-        if (UndoHistory.Recording && __instance is MyCubeGrid grid && !grid.MarkedForClose)
+        if (__instance is MyCubeGrid grid)
             UndoHistory.OnGridClosing(grid);
     }
 }
