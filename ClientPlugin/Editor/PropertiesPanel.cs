@@ -80,7 +80,7 @@ public sealed class PropertiesPanel
         ui.Label(new Vector2(paintRect.X + ui.Px(30), paintRect.Center.Y), paintLabel, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         bx += paintWidth + gap;
 
-        if (ActionButton("Copy", "Copy the selection and paste it with the mouse (Ctrl + C, Ctrl + V pastes again)"))
+        if (ActionButton("Copy", "Copy the selection on top of itself, to drag it somewhere free (Ctrl + C, Ctrl + V pastes it with the mouse)"))
             CopyRequested?.Invoke();
         if (ActionButton("Delete", "Remove the selected blocks (Del)"))
             DeleteRequested?.Invoke();

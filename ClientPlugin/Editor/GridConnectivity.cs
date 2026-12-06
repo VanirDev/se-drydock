@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
+using VRage.Game;
 using VRageMath;
 
 namespace ClientPlugin.Editor;
@@ -20,16 +22,8 @@ public static class GridConnectivity
     /// <summary>The pieces the grid is in now, largest first.</summary>
     public static List<GridPiece> Pieces(MyCubeGrid grid)
     {
-        var pieces = new UnionFind(grid);
-        for (var i = 0; i < pieces.Blocks.Count; i++)
-        {
-            foreach (var neighbour in pieces.Blocks[i].Neighbours)
-            {
-                if (pieces.Index.TryGetValue(neighbour, out var j))
-                    pieces.Union(i, j);
-            }
-        }
-
+        var pieces = new UnionFind(grid.GetBlocks().ToList());
+        pieces.JoinNeighbours();
         return pieces.Groups().OrderByDescending(piece => piece.Blocks.Count).ToList();
     }
 
@@ -41,43 +35,18 @@ public static class GridConnectivity
     /// </summary>
     public static int CountPieces(MyCubeGrid grid, HashSet<MySlimBlock> moving, MatrixI transform, out int lost)
     {
-        var pieces = new UnionFind(grid);
-        for (var i = 0; i < pieces.Blocks.Count; i++)
-        {
-            var moved = moving.Contains(pieces.Blocks[i]);
-            foreach (var neighbour in pieces.Blocks[i].Neighbours)
-            {
-                if (moving.Contains(neighbour) == moved && pieces.Index.TryGetValue(neighbour, out var j))
-                    pieces.Union(i, j);
-            }
-        }
+        var pieces = new UnionFind(grid.GetBlocks().ToList());
+        pieces.JoinNeighbours((block, neighbour) => moving.Contains(block) == moving.Contains(neighbour));
 
         foreach (var block in moving)
         {
             if (!pieces.Index.TryGetValue(block, out var self))
                 continue;
 
-            var definition = block.BlockDefinition;
-            var mountPoints = definition.GetBuildProgressModelMountPoints(block.BuildLevelRatio);
-            var orientation = MatrixI.Transform(ref block.Orientation, ref transform);
-            var position = Vector3I.Transform(block.Position, transform);
-            var box = CellTransform.Apply(transform, CellBox.Of(block));
-
-            foreach (var direction in Directions)
-            {
-                var normal = direction;
-                foreach (var cell in CellBox.FaceCells(box, direction))
-                {
-                    var other = grid.GetCubeBlock(cell + direction);
-                    if (other == null || moving.Contains(other) || pieces.Find(pieces.Index[other]) == pieces.Find(self))
-                        continue;
-
-                    var otherMountPoints = other.BlockDefinition.GetBuildProgressModelMountPoints(other.BuildLevelRatio);
-                    if (MyCubeGrid.CheckMountPointsForSide(definition, mountPoints, ref orientation, ref position, ref normal,
-                            other.BlockDefinition, otherMountPoints, ref other.Orientation, ref other.Position))
-                        pieces.Union(self, pieces.Index[other]);
-                }
-            }
+            // Blocks already in the same piece need no check
+            var connected = Connections(grid, block, transform, other => moving.Contains(other) || pieces.Find(pieces.Index[other]) == pieces.Find(self));
+            foreach (var other in connected)
+                pieces.Union(self, pieces.Index[other]);
         }
 
         var groups = pieces.Groups();
@@ -85,16 +54,62 @@ public static class GridConnectivity
         return groups.Count;
     }
 
-    /// <summary>The grid's blocks, joined into pieces as connections are found.</summary>
+    /// <summary>
+    /// How many pieces a copy of the <paramref name="blocks"/> at the transform would be in that don't hold on to the
+    /// grid (the blocks themselves stay where they are). <paramref name="lost"/> counts the copied blocks in such
+    /// pieces without any block that can stand alone.
+    /// </summary>
+    public static int LooseCopyPieces(MyCubeGrid grid, List<MySlimBlock> blocks, MatrixI transform, out int lost)
+    {
+        // The copy holds together like the blocks it copies
+        var copy = new UnionFind(blocks);
+        copy.JoinNeighbours();
+
+        var attached = new HashSet<MySlimBlock>(blocks.Where(block => Connections(grid, block, transform, skip: null).Any()));
+        var loose = copy.Groups().Where(piece => !piece.Blocks.Any(attached.Contains)).ToList();
+        lost = loose.Where(piece => !piece.StandsAlone).Sum(piece => piece.Blocks.Count);
+        return loose.Count;
+    }
+
+    /// <summary>
+    /// The blocks of the grid that the block, at the transform, would be connected to through mount points on the
+    /// faces they share, apart from those <paramref name="skip"/> leaves out. Found lazily, one at a time.
+    /// </summary>
+    private static IEnumerable<MySlimBlock> Connections(MyCubeGrid grid, MySlimBlock block, MatrixI transform, Func<MySlimBlock, bool> skip)
+    {
+        var definition = block.BlockDefinition;
+        var mountPoints = definition.GetBuildProgressModelMountPoints(block.BuildLevelRatio);
+        var orientation = MatrixI.Transform(ref block.Orientation, ref transform);
+        var position = Vector3I.Transform(block.Position, transform);
+        var box = CellTransform.Apply(transform, CellBox.Of(block));
+
+        foreach (var direction in Directions)
+        {
+            var normal = direction;
+            foreach (var cell in CellBox.FaceCells(box, direction))
+            {
+                var other = grid.GetCubeBlock(cell + direction);
+                if (other == null || skip?.Invoke(other) == true)
+                    continue;
+
+                var otherMountPoints = other.BlockDefinition.GetBuildProgressModelMountPoints(other.BuildLevelRatio);
+                if (MyCubeGrid.CheckMountPointsForSide(definition, mountPoints, ref orientation, ref position, ref normal,
+                        other.BlockDefinition, otherMountPoints, ref other.Orientation, ref other.Position))
+                    yield return other;
+            }
+        }
+    }
+
+    /// <summary>Blocks, joined into pieces as connections are found.</summary>
     private sealed class UnionFind
     {
         public readonly List<MySlimBlock> Blocks;
         public readonly Dictionary<MySlimBlock, int> Index;
         private readonly int[] parent;
 
-        public UnionFind(MyCubeGrid grid)
+        public UnionFind(List<MySlimBlock> blocks)
         {
-            Blocks = grid.GetBlocks().ToList();
+            Blocks = blocks;
             Index = new Dictionary<MySlimBlock, int>(Blocks.Count);
             parent = new int[Blocks.Count];
             for (var i = 0; i < Blocks.Count; i++)
@@ -112,6 +127,19 @@ public static class GridConnectivity
         }
 
         public void Union(int a, int b) => parent[Find(a)] = Find(b);
+
+        /// <summary>Joins the blocks the game already found connected (their neighbours), where <paramref name="joins"/> allows.</summary>
+        public void JoinNeighbours(Func<MySlimBlock, MySlimBlock, bool> joins = null)
+        {
+            for (var i = 0; i < Blocks.Count; i++)
+            {
+                foreach (var neighbour in Blocks[i].Neighbours)
+                {
+                    if (Index.TryGetValue(neighbour, out var j) && (joins == null || joins(Blocks[i], neighbour)))
+                        Union(i, j);
+                }
+            }
+        }
 
         public List<GridPiece> Groups()
         {

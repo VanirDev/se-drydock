@@ -58,6 +58,7 @@ public static partial class UndoHistory
             {
                 Commit();
                 MyEntities.OnEntityAdd -= OnEntityAdded;
+                ClosingAfterStep.Clear();
             }
 
             recording = value;
@@ -87,13 +88,13 @@ public static partial class UndoHistory
     /// <summary>
     /// Starts a step with this name for the changes that come next. "{n}" stands for the number of blocks it adds.
     /// The step waits <paramref name="waitFrames"/> for its first change (a paste lands some frames later), and is
-    /// dropped if nothing comes.
+    /// dropped if nothing comes. <paramref name="committed"/> gets the blocks it added once it is done.
     /// </summary>
-    public static void Label(string name, int waitFrames = QuietFrames)
+    public static void Label(string name, int waitFrames = QuietFrames, Action<List<MySlimBlock>> committed = null)
     {
         Commit();
         if (recording)
-            capture = new Capture(name, waitFrames);
+            capture = new Capture(name, waitFrames, committed);
     }
 
     /// <summary>Forgets the history, when the world unloads.</summary>
@@ -116,14 +117,20 @@ public static partial class UndoHistory
     /// <summary>Closes the step being recorded, so what comes next is a step of its own. A step without changes is dropped.</summary>
     public static void Commit()
     {
+        // A flagged grid that got a block back (or closed unseen) won't close for that step any more
+        ClosingAfterStep.RemoveWhere(grid => grid.Closed || grid.HasStandAloneBlocks());
+
         var current = capture;
         capture = null;
         if (current == null || !current.HasChanges)
             return;
 
-        var step = current.Finish();
-        if (step.Records.Count > 0)
-            Push(step);
+        var step = current.Finish(out var added);
+        if (step.Records.Count == 0)
+            return;
+
+        Push(step);
+        current.Committed?.Invoke(added.Select(entry => FindBlock(FindGrid(entry.Grid), entry.Min, entry.Subtype)).Where(block => block != null).ToList());
     }
 
     private static void Push(Step step)
@@ -202,7 +209,7 @@ public static partial class UndoHistory
 
     #region Recording, called by the grid hooks
 
-    private static Capture Current => capture ??= new Capture(null, QuietFrames);
+    private static Capture Current => capture ??= new Capture(null, QuietFrames, null);
 
     private static bool Watched(MyCubeGrid grid) => IsRecording && grid != null && !grid.IsPreview && grid.InScene && !grid.MarkedForClose;
 

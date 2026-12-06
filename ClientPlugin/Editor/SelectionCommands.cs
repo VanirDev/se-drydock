@@ -23,7 +23,13 @@ public sealed class SelectionCommands
     }
 
     /// <summary>Removes the selected blocks, after asking when that is a lot of blocks or a whole grid.</summary>
-    public void RequestDelete()
+    public void RequestDelete() => RequestRemove("Delete");
+
+    /// <summary>Removes the selected blocks after copying them (Ctrl + X), the same way.</summary>
+    public void RequestCut() => RequestRemove("Cut");
+
+    /// <param name="verb">Names the undo step.</param>
+    private void RequestRemove(string verb)
     {
         var byGrid = selection.ByGrid();
         if (byGrid.Count == 0)
@@ -33,7 +39,7 @@ public sealed class SelectionCommands
         var wholeGrids = byGrid.Where(pair => pair.Value.Count >= pair.Key.BlocksCount).Select(pair => pair.Key.DisplayName).ToList();
         if (total < 100 && wholeGrids.Count == 0)
         {
-            Delete(byGrid);
+            Delete(byGrid, verb);
             return;
         }
 
@@ -46,7 +52,7 @@ public sealed class SelectionCommands
             new StringBuilder("Remove blocks"), callback: result =>
             {
                 if (result == MyGuiScreenMessageBox.ResultEnum.YES)
-                    Delete(selection.ByGrid());
+                    Delete(selection.ByGrid(), verb);
             }, focusedResult: MyGuiScreenMessageBox.ResultEnum.NO));
     }
 
@@ -54,9 +60,9 @@ public sealed class SelectionCommands
     /// Removes the blocks as one undo step. Not through the block builder's removal, which drops inventories into
     /// space: an undo brings the blocks back with what they held.
     /// </summary>
-    private void Delete(Dictionary<MyCubeGrid, List<MySlimBlock>> byGrid)
+    private void Delete(Dictionary<MyCubeGrid, List<MySlimBlock>> byGrid, string verb)
     {
-        UndoHistory.Label($"Delete {Counts.Blocks(byGrid.Sum(pair => pair.Value.Count))}");
+        UndoHistory.Label($"{verb} {Counts.Blocks(byGrid.Sum(pair => pair.Value.Count))}");
         var removed = 0;
         foreach (var pair in byGrid)
         {

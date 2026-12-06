@@ -58,11 +58,14 @@ public static class CopyPaste
 
     public static bool HasCopy => Component?.Clipboard?.HasCopiedGrids() == true;
 
+    /// <summary>A paste landed: the blocks it placed, once they are all there.</summary>
+    public static event Action<List<MySlimBlock>> Pasted;
+
     /// <summary>
-    /// Copies the selected blocks, one grid per grid they are on, and shows the paste preview.
-    /// The preview hangs from <paramref name="anchor"/>, which should be a selected block.
+    /// Copies the selected blocks, one grid per grid they are on, and shows the paste preview if
+    /// <paramref name="showPreview"/>. The preview hangs from <paramref name="anchor"/>, which should be a selected block.
     /// </summary>
-    public static bool Copy(Selection selection, MySlimBlock anchor, Vector3D viewPosition)
+    public static bool Copy(Selection selection, MySlimBlock anchor, Vector3D viewPosition, bool showPreview)
     {
         var component = Component;
         var byGrid = selection.ByGrid();
@@ -85,8 +88,12 @@ public static class CopyPaste
         component.DeactivateCopyPasteFloatingObject(clear: true);
         var clipboard = component.Clipboard;
         clipboard.SetGridFromBuilders(builders, dragPointDelta, dragDistance);
-        clipboard.Activate();
-        ActivateComponent(component);
+        if (showPreview)
+        {
+            clipboard.Activate();
+            ActivateComponent(component);
+        }
+
         return true;
     }
 
@@ -139,7 +146,7 @@ public static class CopyPaste
 
             var before = ExistingGridIds();
             // A paste into empty space shows up as a new grid some frames later
-            UndoHistory.Label("Paste {n}", NewGridWatchFrames);
+            UndoHistory.Label("Paste {n}", NewGridWatchFrames, pasted => Pasted?.Invoke(pasted));
             if (!HandleLeftMouseButton(component, context))
             {
                 // Nothing is coming: the step's name must not go to the next change

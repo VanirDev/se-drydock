@@ -1,114 +1,31 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using ClientPlugin.UI;
-using HarmonyLib;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
-using Sandbox.Game.GameSystems;
-using VRage;
-using VRage.Game;
 using VRage.Game.Entity;
-using VRage.ModAPI;
-using VRage.Utils;
-using VRageMath;
 
 namespace ClientPlugin.Editor;
 
-/// <summary>What applying a move would do, the first that applies in this order.</summary>
-public enum MoveOutcome
-{
-    /// <summary>The blocks are where they started.</summary>
-    Unchanged,
-
-    /// <summary>Other blocks are in the moved blocks' cells.</summary>
-    Blocked,
-
-    /// <summary>Some blocks would end up hanging on nothing, and the game removes them when the editor closes.</summary>
-    LosesBlocks,
-
-    /// <summary>The grid would be in more pieces than it is now, which split off when the editor closes.</summary>
-    Splits,
-
-    /// <summary>Nothing in the way, the grid stays together.</summary>
-    Free,
-}
-
 /// <summary>
-/// Moving and turning selected blocks of one grid, shown as a see-through copy while the blocks stay where they are.
-/// Nothing on the grid changes until <see cref="Apply"/>, so the move can pass through blocked or disconnecting
-/// positions on its way. Applying moves the real blocks, keeping their state (inventories, settings, names, ids),
-/// the way merge blocks move blocks between grids.
+/// Moving and turning selected blocks of one grid. The real blocks are faded while the see-through copy shows where
+/// they go. Applying moves the very same blocks (<see cref="BlockMover"/>), keeping their state (inventories,
+/// settings, names, ids), as one undo step.
 /// </summary>
-public sealed class PendingMove : IDisposable
+public sealed class PendingMove : PendingTransform
 {
-    private const float GhostTransparency = 0.25f;
     private const float OriginalDithering = 0.6f;
 
     private readonly HashSet<MySlimBlock> moving;
     private readonly int piecesBefore;
     private readonly int lostBefore;
-    private MyCubeGrid ghost;
-    private bool disposed;
 
     private PendingMove(MyCubeGrid grid, List<MySlimBlock> blocks)
+        : base(grid, blocks)
     {
-        Grid = grid;
-        Blocks = blocks;
         moving = new HashSet<MySlimBlock>(blocks);
-        Bounds = CellBox.Of(blocks);
         piecesBefore = GridConnectivity.CountPieces(grid, moving, CellTransform.Identity, out lostBefore);
-        Transform = CellTransform.Identity;
     }
-
-    public MyCubeGrid Grid { get; }
-
-    public List<MySlimBlock> Blocks { get; }
-
-    /// <summary>The cells the blocks cover now.</summary>
-    public BoundingBoxI Bounds { get; }
-
-    public MatrixI Transform { get; private set; }
-
-    public BoundingBoxI TargetBounds => CellTransform.Apply(Transform, Bounds);
-
-    /// <summary>What applying the move now would do.</summary>
-    public MoveOutcome Outcome { get; private set; } = MoveOutcome.Unchanged;
-
-    /// <summary>Blocks that are not moved but are in the way of the moved blocks.</summary>
-    public List<MySlimBlock> Obstructions { get; } = new List<MySlimBlock>();
-
-    private int piecesAfter;
-
-    /// <summary>
-    /// Blocks that would end up in a loose piece without any block that can stand alone (lights, panels and the
-    /// like that hang on other blocks). The game removes such pieces once the editor closes.
-    /// </summary>
-    private int lostBlocks;
-
-    /// <summary>Grids don't split while the editor is open, so only blocks in the way stop a move.</summary>
-    public bool CanApply => Outcome != MoveOutcome.Blocked;
-
-    /// <summary>What applying the move now would do, in a few words.</summary>
-    public string Status => Outcome switch
-    {
-        MoveOutcome.Blocked => $"{Counts.Blocks(Obstructions.Count)} in the way",
-        MoveOutcome.LosesBlocks => $"{Counts.Blocks(lostBlocks)} would hang on nothing",
-        MoveOutcome.Splits => $"The grid would be in {piecesAfter} pieces",
-        MoveOutcome.Free => "Free",
-        _ => "Not moved yet",
-    };
-
-    /// <summary>The colour that stands for the outcome: fine, to be confirmed, or not possible.</summary>
-    public Color Color => Outcome switch
-    {
-        MoveOutcome.Blocked => Theme.Bad,
-        MoveOutcome.Splits or MoveOutcome.LosesBlocks => Theme.Warning,
-        MoveOutcome.Free => Theme.Good,
-        _ => Theme.Text,
-    };
-
-    public bool IsAlive => !disposed && !Grid.MarkedForClose && !Grid.Closed && Blocks.All(block => block.CubeGrid == Grid && Grid.GetCubeBlock(block.Position) == block);
 
     /// <summary>Starts moving blocks that are all on one grid, null if they aren't.</summary>
     public static PendingMove Start(IEnumerable<MySlimBlock> selected)
@@ -127,168 +44,43 @@ public sealed class PendingMove : IDisposable
         return move;
     }
 
-    public void SetTransform(MatrixI transform)
-    {
-        if (CellTransform.Equals(transform, Transform))
-            return;
+    public override string Verb => CellTransform.IsTurn(Transform) ? "Turning" : "Moving";
 
-        Transform = transform;
-        Check();
+    public override string CancelledMessage => "Move cancelled";
+
+    public override bool DropWhenUnchanged => true;
+
+    protected override string UnchangedStatus => "Not moved yet";
+
+    protected override ICollection<MySlimBlock> Leaving => moving;
+
+    protected override MoveOutcome CheckPieces()
+    {
+        PiecesAfter = GridConnectivity.CountPieces(Grid, moving, Transform, out var lost);
+        LostBlocks = Math.Max(0, lost - lostBefore);
+        return LostBlocks > 0 ? MoveOutcome.LosesBlocks : PiecesAfter > piecesBefore ? MoveOutcome.Splits : MoveOutcome.Free;
     }
 
-    /// <summary>The world matrix the moved blocks' grid space has, used for drawing them.</summary>
-    public MatrixD TargetWorld => (MatrixD)CellTransform.ToLocalMatrix(Transform, Grid.GridSize) * Grid.WorldMatrix;
-
-    /// <summary>Call once per frame: keeps the see-through copy on the moved position.</summary>
-    public void Update()
+    protected override List<MySlimBlock> ApplyTo(MyCubeGrid grid, out string message)
     {
-        if (ghost == null || ghost.MarkedForClose)
-            return;
-
-        var world = TargetWorld;
-        ghost.PositionComp.SetWorldMatrix(ref world, null, forceUpdate: true);
-    }
-
-    private void Check()
-    {
-        Obstructions.Clear();
-        piecesAfter = piecesBefore;
-        lostBlocks = 0;
-        if (CellTransform.IsIdentity(Transform))
-        {
-            Outcome = MoveOutcome.Unchanged;
-            return;
-        }
-
-        Obstructions.AddRange(BlockMover.InTheWay(Grid, Blocks.Select(block => CellTransform.Apply(Transform, CellBox.Of(block))), moving));
-
-        if (Obstructions.Count > 0)
-        {
-            Outcome = MoveOutcome.Blocked;
-            return;
-        }
-
-        piecesAfter = GridConnectivity.CountPieces(Grid, moving, Transform, out var lost);
-        lostBlocks = Math.Max(0, lost - lostBefore);
-        Outcome = lostBlocks > 0 ? MoveOutcome.LosesBlocks : piecesAfter > piecesBefore ? MoveOutcome.Splits : MoveOutcome.Free;
-    }
-
-    #region Apply and cancel
-
-    /// <summary>
-    /// Moves the real blocks within their grid (<see cref="BlockMover"/>), so they keep everything. Pieces that end
-    /// up loose are split off by the game when the editor closes. False if blocked.
-    /// </summary>
-    public bool Apply()
-    {
-        if (disposed || !CanApply || !IsAlive)
-            return false;
-
-        if (Outcome == MoveOutcome.Unchanged)
-        {
-            Dispose();
-            return true;
-        }
-
-        var grid = Grid;
         var blocks = Blocks.ToList();
         var transform = Transform;
-        RemoveGhost();
+        var outcome = Outcome;
+        var status = Status;
         SetOriginalsFaded(false);
-        disposed = true;
 
-        UndoHistory.MoveBlocks(grid, blocks, transform, $"{(CellTransform.IsTurn(transform) ? "Turn" : "Move")} {Counts.Blocks(blocks.Count)}");
-        return true;
+        var verb = CellTransform.IsTurn(transform) ? "Turn" : "Move";
+        UndoHistory.MoveBlocks(grid, blocks, transform, $"{verb} {Counts.Blocks(blocks.Count)}");
+
+        var done = $"{(CellTransform.IsTurn(transform) ? "Turned" : "Moved")} {Counts.Blocks(blocks.Count)}";
+        message = outcome is MoveOutcome.Splits or MoveOutcome.LosesBlocks ? $"{done}. {status}: it splits when the editor closes" : done;
+        return blocks;
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
-        if (disposed)
-            return;
-
-        disposed = true;
-        RemoveGhost();
+        base.Dispose();
         SetOriginalsFaded(false);
-    }
-
-    #endregion
-
-    #region Visuals
-
-    private void CreateGhost()
-    {
-        try
-        {
-            var builder = CopyPaste.BuildPart(Grid, Blocks);
-            builder.PositionAndOrientation = new MyPositionAndOrientation(Grid.WorldMatrix);
-            builder.CreatePhysics = false;
-            builder.IsStatic = Grid.IsStatic;
-            builder.LinearVelocity = default;
-            builder.AngularVelocity = default;
-            builder.DisplayName = Grid.DisplayName + " (moving)";
-            MyEntities.RemapObjectBuilder(builder);
-
-            if (MyEntities.CreateFromObjectBuilder(builder, fadeIn: false) is not MyCubeGrid created)
-                return;
-
-            created.IsPreview = true;
-            created.Save = false;
-            MakeSeeThrough(created);
-            MyEntities.Add(created);
-            DisableRecursively(created);
-            ghost = created;
-            Update();
-        }
-        catch (Exception e)
-        {
-            MyLog.Default.WriteLine($"{Plugin.Name}: could not create the move preview: {e}");
-            RemoveGhost();
-        }
-    }
-
-    private void RemoveGhost()
-    {
-        if (ghost == null)
-            return;
-
-        if (!ghost.MarkedForClose)
-            ghost.Close();
-        ghost = null;
-    }
-
-    private static void MakeSeeThrough(MyCubeGrid grid)
-    {
-        grid.Render.Transparency = GhostTransparency;
-        grid.Render.CastShadows = false;
-        var children = new HashSet<IMyEntity>();
-        grid.Hierarchy.GetChildrenRecursive(children);
-        foreach (var child in children)
-        {
-            if (child is MyCubeBlock block)
-                block.SlimBlock.Dithering = GhostTransparency;
-            child.Render.Transparency = GhostTransparency;
-            child.Render.CastShadows = false;
-        }
-    }
-
-    private static void DisableRecursively(MyEntity entity)
-    {
-        if (entity.Physics != null && entity.Physics.Enabled)
-            entity.Physics.Enabled = false;
-
-        if (entity is MyCubeBlock block)
-        {
-            var detector = block.UseObjectsComponent?.DetectorPhysics;
-            if (detector != null && detector.Enabled)
-                detector.Enabled = false;
-            block.DisableUpdates();
-        }
-
-        foreach (var child in entity.Hierarchy.Children)
-        {
-            if (child.Container.Entity is MyEntity childEntity)
-                DisableRecursively(childEntity);
-        }
     }
 
     /// <summary>Fades the blocks that are being moved, so the see-through copy reads as where they go.</summary>
@@ -320,6 +112,4 @@ public sealed class PendingMove : IDisposable
             SetSubpartTransparency(subpart, transparency);
         }
     }
-
-    #endregion
 }

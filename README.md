@@ -56,9 +56,9 @@ Early development. Planned order of work:
 | Delete | Remove the selected blocks (asks first for 100 or more, or a whole grid) |
 | Paint (properties panel) | Paint the selection with the colour and skin from the colour picker |
 | P, or Colors in the toolbar | Open the game's colour picker |
-| Ctrl + C | Copy the selection and show its paste preview at the mouse |
-| Ctrl + X | Copy the selection, then remove it |
-| Ctrl + V | Paste what was copied last again |
+| Ctrl + C | Copy the selection: a see-through copy appears on top of it with the Move gizmo. Drag it somewhere free and let go to add it; the copy is then selected. Esc cancels. A selection on several grids is only copied, for Ctrl + V |
+| Ctrl + X | Copy the selection, then remove it and show the paste preview at the mouse |
+| Ctrl + V | Paste what was copied last with the mouse. What a paste places is selected |
 | While pasting | Left click pastes (snapping to and merging into a grid like the game's paste), rotation keys rotate, Ctrl + wheel moves the preview closer or further, Esc stops |
 | Leaving the editor | Grids don't split while the editor is open. If removing or moving blocks left a grid in pieces, leaving asks first: Leave splits it (pieces with nothing that can stand alone are removed), Stay selects the loose pieces |
 | Esc | Cancel a box or handle drag, cancel a waiting move, leave the search box, stop placing, clear the selection, then close the editor |

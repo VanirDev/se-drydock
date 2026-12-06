@@ -43,6 +43,7 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly TransformTool transform;
     private readonly SelectionCommands commands;
     private readonly UndoTool undo;
+    private readonly ClipboardTool clipboard;
 
     private PalettePanel palette;
     private MyCubeGrid target;
@@ -94,7 +95,8 @@ public sealed class ShipyardScreen : MyModScreen
         undo = new UndoTool(selection, ShowMessage, () => transform.HasWaitingMove && transform.TryCancel(), DropTransientState);
         properties.DeleteRequested += commands.RequestDelete;
         properties.PaintRequested += commands.Paint;
-        properties.CopyRequested += () => CopySelection();
+        clipboard = new ClipboardTool(selection, transform, commands, () => picker.Block, () => placement.RayStart, ShowMessage);
+        properties.CopyRequested += clipboard.CopyInPlace;
         DrawMouseCursor = true;
         CloseOnEscape = true;
         SkipTransition = true;
@@ -153,6 +155,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         // Everything done to grids from here on can be undone
         UndoHistory.Recording = true;
+        clipboard.Open();
 
         palette = new PalettePanel(BlockCatalog.Load());
         palette.BlockPicked += PickTile;
@@ -173,6 +176,8 @@ public sealed class ShipyardScreen : MyModScreen
         Scene.LightDirection = null;
         MySector.ResetEyeAdaptation = true;
 
+        // A paste committed by the end of recording must not select on a closing screen
+        clipboard.Close();
         UndoHistory.Recording = false;
 
         // The grids that are in pieces split now, the editor asked before closing
@@ -472,32 +477,13 @@ public sealed class ShipyardScreen : MyModScreen
         if (undo.HandleKeys(input))
             return;
 
-        // The tool keys, and Enter for a waiting move. While a move waits, the other selection keys wait.
-        if (transform.HandleKeys(input))
+        // Copy, cut and paste, also while a block is in hand or a move waits
+        if (clipboard.HandleKeys(input))
             return;
 
-        // Copy, cut and paste, also while a block is in hand
-        if (input.IsAnyCtrlKeyPressed() && !input.IsAnyShiftKeyPressed() && !input.IsAnyAltKeyPressed())
-        {
-            if (input.IsNewKeyPressed(MyKeys.C))
-            {
-                CopySelection();
-                return;
-            }
-
-            if (input.IsNewKeyPressed(MyKeys.X))
-            {
-                if (CopySelection())
-                    commands.RequestDelete();
-                return;
-            }
-
-            if (input.IsNewKeyPressed(MyKeys.V))
-            {
-                Paste();
-                return;
-            }
-        }
+        // The tool keys. While a move waits, the other selection keys wait.
+        if (transform.HandleKeys(input))
+            return;
 
         if (Builder?.IsActivated == true || CopyPaste.IsPasting)
             return;
@@ -532,35 +518,6 @@ public sealed class ShipyardScreen : MyModScreen
             grids.Add(block.CubeGrid);
 
         return grids;
-    }
-
-    /// <summary>Copies the selection and shows its paste preview, hanging from the selected block under the cursor if there is one.</summary>
-    private bool CopySelection()
-    {
-        if (selection.IsEmpty)
-        {
-            ShowMessage("Select blocks to copy first", Color.OrangeRed);
-            return false;
-        }
-
-        BlockInHand.PutAway();
-        if (!CopyPaste.Copy(selection, picker.Block, placement.RayStart))
-            return false;
-
-        ShowMessage($"Copied {Counts.Blocks(selection.Count)}: click to paste, Esc to stop", Theme.Accent);
-        return true;
-    }
-
-    private void Paste()
-    {
-        if (!CopyPaste.HasCopy)
-        {
-            ShowMessage("Nothing copied yet", Color.OrangeRed);
-            return;
-        }
-
-        BlockInHand.PutAway();
-        CopyPaste.StartPaste();
     }
 
     private void BeginDrag(IMyInput input, DragMode mode)
