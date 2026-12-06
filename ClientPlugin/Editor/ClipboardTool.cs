@@ -58,7 +58,7 @@ public sealed class ClipboardTool
         {
             transform.Close();
             if (Copy(showPreview: true))
-                commands.RequestDelete();
+                commands.RequestCut();
             return true;
         }
 
