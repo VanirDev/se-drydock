@@ -145,6 +145,14 @@ public static partial class UndoHistory
                 }
 
                 var log = grids[id];
+                if (log.Closed == null && !log.Grid.Closed && !log.Grid.HasStandAloneBlocks())
+                {
+                    // The step took the grid's last stand-alone block: the game closes the grid after this frame, as
+                    // part of this step
+                    log.Closed = (MyObjectBuilder_CubeGrid)log.Grid.GetObjectBuilder(copy: true);
+                    ClosingAfterStep.Add(log.Grid);
+                }
+
                 if (log.Closed != null)
                 {
                     records.Add(new GridRecord { Builder = StartOf(log), Appeared = false });

@@ -33,6 +33,9 @@ public static partial class UndoHistory
     private static readonly List<Step> RedoSteps = new List<Step>();
 
     private static Capture capture;
+
+    // Grids a step emptied, which the game closes a frame later: the step has their closing already
+    private static readonly HashSet<MyCubeGrid> ClosingAfterStep = new HashSet<MyCubeGrid>();
     private static int suppressed;
     private static int mainThread = -1;
     private static bool recording;
@@ -100,6 +103,7 @@ public static partial class UndoHistory
         UndoSteps.Clear();
         RedoSteps.Clear();
         RenumberedGrids.Clear();
+        ClosingAfterStep.Clear();
     }
 
     /// <summary>Call once per frame: closes the step being recorded once changes stop coming.</summary>
@@ -242,6 +246,9 @@ public static partial class UndoHistory
 
     internal static void OnGridClosing(MyCubeGrid grid)
     {
+        if (ClosingAfterStep.Remove(grid))
+            return;
+
         if (Watched(grid))
             Current.GridClosing(grid);
     }

@@ -114,7 +114,7 @@ public static partial class UndoHistory
             {
                 var block = FindBlock(grid, saved.Builder);
                 if (block != null)
-                    grid.RemoveBlock(block, updatePhysics: true);
+                    grid.RemoveBlock(block, updatePhysics: grid.Physics != null);
             }
 
             var failed = 0;
