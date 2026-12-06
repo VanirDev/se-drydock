@@ -58,6 +58,7 @@ public static partial class UndoHistory
             else
             {
                 Commit();
+                RotationalSymmetry.Reset();
                 MyEntities.OnEntityAdd -= OnEntityAdded;
                 ClosingAfterStep.Clear();
 
@@ -123,6 +124,9 @@ public static partial class UndoHistory
     /// <summary>Call once per frame: closes the step being recorded once changes stop coming.</summary>
     public static void Update()
     {
+        // What the block builder did gets its turned copies first, in the same step
+        RotationalSymmetry.Update();
+
         if (capture != null && held == 0 && capture.Tick())
             Commit();
     }
@@ -216,13 +220,13 @@ public static partial class UndoHistory
     }
 
     /// <summary>A change the editor made itself outside the grids' blocks (a mirror plane), as a step of its own.</summary>
-    public static void RecordChange(string name, Action undo, Action redo)
+    public static void RecordChange(MyCubeGrid grid, string name, Action<MyCubeGrid> undo, Action<MyCubeGrid> redo)
     {
         if (!IsRecording)
             return;
 
         Commit();
-        Push(new Step(name, new List<Record> { new DelegateRecord(undo, redo) }));
+        Push(new Step(name, new List<Record> { new DelegateRecord(grid, undo, redo) }));
     }
 
     /// <summary>Moves blocks within their grid (<see cref="BlockMover"/>), each by its own transform, as a step of its own.</summary>
@@ -263,6 +267,7 @@ public static partial class UndoHistory
             return;
 
         Current.Removing(grid, block, removingByBuilder);
+        RotationalSymmetry.OnBlockRemoving(grid, block);
 
         // A removed block leaves its subassembly, in this step; blocks moved to another grid take theirs along
         if (!grid.IsBlockTrasferInProgress)
@@ -278,8 +283,11 @@ public static partial class UndoHistory
 
     internal static void OnAdded(MyCubeGrid grid, MySlimBlock block)
     {
-        if (Watched(grid))
-            Current.Added(grid, block);
+        if (!Watched(grid))
+            return;
+
+        Current.Added(grid, block);
+        RotationalSymmetry.OnBlockAdded(grid, block);
     }
 
     internal static void OnPainting(MyCubeGrid grid, MySlimBlock block, Vector3? color, MyStringHash? skin)

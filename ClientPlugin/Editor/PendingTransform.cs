@@ -48,8 +48,8 @@ public abstract class PendingTransform : IDisposable
 
     /// <summary>
     /// What moves by one transform: the leading blocks (<see cref="Copy"/> null), or a symmetric copy of them.
-    /// <see cref="Blocks"/> are the blocks a move moves; a copy's symmetric parts have the
-    /// <see cref="Builders"/> of what they add, at the cells it starts on, instead.
+    /// A move's parts have the <see cref="Blocks"/> it moves; a copy's parts have the <see cref="Builders"/> of what
+    /// they add, at the cells it starts on.
     /// </summary>
     protected sealed class Part
     {

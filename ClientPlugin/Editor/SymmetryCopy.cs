@@ -11,7 +11,8 @@ namespace ClientPlugin.Editor;
 
 /// <summary>
 /// One symmetric copy of a grid's blocks: mirrored across zero or more of its planes, one after the other like the
-/// block builder's combined symmetry spaces (X, Y, Z, XY, YZ, XZ, XYZ).
+/// block builder's combined symmetry spaces (X, Y, Z, XY, YZ, XZ, XYZ), then turned around the grid's axis of
+/// rotational symmetry (<see cref="RotationalSymmetry"/>), or not.
 /// <para>
 /// Cells are mirrored the way the builder mirrors them (MyCubeBuilderGizmo.MirrorBlockByPlane), and blocks are
 /// turned and swapped for their mirrored variant by the block's own mirroring settings (MirrorGizmoSpace): the turn
@@ -22,19 +23,23 @@ namespace ClientPlugin.Editor;
 /// </summary>
 public sealed class SymmetryCopy
 {
-    public SymmetryCopy(List<(int Axis, int Doubled)> planes)
+    public SymmetryCopy(List<(int Axis, int Doubled)> planes, MatrixI turn)
     {
         Planes = planes;
+        Turn = turn;
         var matrix = CellTransform.Identity;
         foreach (var plane in planes)
             matrix = CellTransform.Then(matrix, PlaneCells(plane));
 
-        Cells = matrix;
-        Inverse = CellTransform.Inverse(matrix);
+        Cells = CellTransform.Then(matrix, turn);
+        Inverse = CellTransform.Inverse(Cells);
     }
 
     /// <summary>The planes, as (axis 0 X / 1 Y / 2 Z, twice the plane's cell coordinate).</summary>
     public List<(int Axis, int Doubled)> Planes { get; }
+
+    /// <summary>The turn after the planes; the identity for a mirrored copy.</summary>
+    public MatrixI Turn { get; }
 
     /// <summary>Where a cell's copy is.</summary>
     public MatrixI Cells { get; }
@@ -78,13 +83,18 @@ public sealed class SymmetryCopy
     /// </summary>
     public MySlimBlock CopyOf(MySlimBlock block)
     {
-        var grid = block.CubeGrid;
-        var box = Apply(CellBox.Of(block));
+        var other = CopyOf(block.CubeGrid, CellBox.Of(block), block.BlockDefinition);
+        return other == block ? null : other;
+    }
+
+    /// <summary>The same for a block that may be gone already, by its cells and kind.</summary>
+    public MySlimBlock CopyOf(MyCubeGrid grid, BoundingBoxI cells, MyCubeBlockDefinition definition)
+    {
+        var box = Apply(cells);
         var other = grid.GetCubeBlock(box.Min);
-        if (other == null || other == block || other.Min != box.Min || other.Max != box.Max)
+        if (other == null || other.Min != box.Min || other.Max != box.Max)
             return null;
 
-        var definition = block.BlockDefinition;
         return other.BlockDefinition == definition || other.BlockDefinition == Mirrored(definition) ? other : null;
     }
 
@@ -124,6 +134,14 @@ public sealed class SymmetryCopy
         }
 
         builder.Min = min;
+
+        // Then turned: the same block, on turned cells
+        orientation = builder.BlockOrientation;
+        var turn = Turn;
+        builder.BlockOrientation = MatrixI.Transform(ref orientation, ref turn);
+        min = builder.Min;
+        MySlimBlock.ComputeMax(definition, orientation, ref min, out var turnedMax);
+        builder.Min = CellTransform.Apply(turn, new BoundingBoxI(min, turnedMax)).Min;
         return builder;
     }
 

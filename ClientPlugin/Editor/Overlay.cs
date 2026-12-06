@@ -119,6 +119,41 @@ public static class Overlay
         MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref edge, MySimpleObjectRasterizer.Wireframe, 1, lineWidth, null, SelectionMaterial);
     }
 
+    /// <summary>
+    /// The axis of rotational symmetry: a line through the grid, and at the grid's middle a spoke towards each copy
+    /// (the spokes sit inside a hull built around the axis; "Axis to selection" moves them out).
+    /// </summary>
+    public static void DrawRotationAxis(Sandbox.Game.Entities.MyCubeGrid grid, int axis, Vector3I centerDoubled, int order)
+    {
+        var world = grid.PositionComp.WorldMatrixRef;
+        var size = grid.GridSize;
+        var center = (Vector3D)centerDoubled / 2.0 * size;
+        var direction = axis == 0 ? Vector3D.Right : axis == 1 ? Vector3D.Up : Vector3D.Backward;
+        var min = (Vector3D)grid.Min * size - size * 2;
+        var max = (Vector3D)grid.Max * size + size * 2;
+        var from = center;
+        var to = center;
+        from.SetDim(axis, min.GetDim(axis));
+        to.SetDim(axis, max.GetDim(axis));
+
+        var a = Vector3D.Transform(from, world);
+        var b = Vector3D.Transform(to, world);
+        var color = new Color(230, 90, 230);
+        var thickness = Math.Max(size * 0.06f, MySector.MainCamera != null ? (float)Vector3D.Distance(MySector.MainCamera.Position, (a + b) / 2) * 0.0015f : 0f);
+        MyTransparentGeometry.AddLineBillboard(LineMaterial, color.ToVector4(), a, (Vector3)(b - a), 1f, thickness, MyBillboard.BlendTypeEnum.Standard);
+
+        // Dots around the axis where the copies of a point next to it go
+        var worldDirection = Vector3D.TransformNormal(direction, world);
+        var side = Vector3D.CalculatePerpendicularVector(worldDirection);
+        var middle = Vector3D.Transform(center, world);
+        for (var i = 0; i < order; i++)
+        {
+            var angle = MathHelper.TwoPi * i / order;
+            var spoke = Vector3D.Transform(side, QuaternionD.CreateFromAxisAngle(worldDirection, angle)) * size * 2;
+            MyTransparentGeometry.AddLineBillboard(LineMaterial, (color * 0.7f).ToVector4(), middle, (Vector3)spoke, 1f, thickness * 0.7f, MyBillboard.BlendTypeEnum.Standard);
+        }
+    }
+
     /// <summary>A box around cells of a grid in the subassembly colour.</summary>
     public static void DrawCellBox(Sandbox.Game.Entities.MyCubeGrid grid, BoundingBoxI cells)
     {

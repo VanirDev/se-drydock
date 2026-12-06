@@ -243,23 +243,27 @@ public static partial class UndoHistory
         }
     }
 
-    /// <summary>A change with its own undo and redo.</summary>
+    /// <summary>A change to a grid's settings with its own undo and redo.</summary>
     private sealed class DelegateRecord : Record
     {
-        private readonly System.Action undo;
-        private readonly System.Action redo;
+        private readonly long gridId;
+        private readonly string gridName;
+        private readonly System.Action<MyCubeGrid> undo;
+        private readonly System.Action<MyCubeGrid> redo;
 
-        public DelegateRecord(System.Action undo, System.Action redo)
+        public DelegateRecord(MyCubeGrid grid, System.Action<MyCubeGrid> undo, System.Action<MyCubeGrid> redo)
         {
+            gridId = grid.EntityId;
+            gridName = grid.DisplayName;
             this.undo = undo;
             this.redo = redo;
         }
 
-        public override string Check(bool undoing) => null;
+        public override string Check(bool undoing) => FindGrid(gridId) == null ? $"the grid {gridName} is gone" : null;
 
         public override int Apply(bool undoing, List<MySlimBlock> affected)
         {
-            (undoing ? undo : redo)();
+            (undoing ? undo : redo)(FindGrid(gridId));
             return 0;
         }
     }

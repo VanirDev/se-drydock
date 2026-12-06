@@ -22,6 +22,11 @@ public sealed class PendingCopy : PendingTransform
         : base(grid, blocks)
     {
         piecesBefore = GridConnectivity.Pieces(grid).Count;
+
+        // Every part adds builders: the leading blocks' own, and those of their symmetric copies
+        var lead = SymmetricCopies.Of(grid, blocks);
+        Parts[0].Builders = lead.Builders;
+        Parts[0].Sources = lead.Sources;
         foreach (var set in SymmetricCopies.Symmetric(grid, blocks))
             Parts.Add(new Part { Copy = set.Copy, Builders = set.Builders, Sources = set.Sources });
     }
@@ -76,7 +81,7 @@ public sealed class PendingCopy : PendingTransform
         var newMins = new Dictionary<Vector3I, Vector3I>();
         foreach (var part in Parts)
         {
-            var set = part.Copy == null ? SymmetricCopies.Of(grid, Blocks) : new SymmetricCopies.Set { Copy = part.Copy, Builders = part.Builders, Sources = part.Sources };
+            var set = new SymmetricCopies.Set { Copy = part.Copy, Builders = part.Builders, Sources = part.Sources };
             var partMins = new Dictionary<Vector3I, Vector3I>();
             var added = SymmetricCopies.Add(grid, set, part.TransformFor(Transform), partMins, ref skipped);
             SymmetricCopies.CopySubassemblies(grid, partMins);

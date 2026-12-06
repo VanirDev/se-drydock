@@ -45,13 +45,31 @@ public static class GridConnectivity
             ? moving.Contains(neighbour) && CellTransform.Equals(transformOf(block), transformOf(neighbour))
             : !moving.Contains(neighbour));
 
+        // Where the moving blocks land: blocks that move differently (a block and its symmetric copy) can end up
+        // against each other there. The cells they leave are empty.
+        var landed = new Dictionary<Vector3I, MySlimBlock>();
+        foreach (var block in moving)
+        {
+            foreach (var cell in CellBox.Cells(CellTransform.Apply(transformOf(block), CellBox.Of(block))))
+                landed[cell] = block;
+        }
+
+        (MySlimBlock, MatrixI)? At(Vector3I cell)
+        {
+            if (landed.TryGetValue(cell, out var movedHere))
+                return (movedHere, transformOf(movedHere));
+
+            var staying = grid.GetCubeBlock(cell);
+            return staying == null || moving.Contains(staying) ? null : (staying, CellTransform.Identity);
+        }
+
         foreach (var block in moving)
         {
             if (!pieces.Index.TryGetValue(block, out var self))
                 continue;
 
             // Blocks already in the same piece need no check
-            var connected = Connections(grid, block, transformOf(block), other => moving.Contains(other) || pieces.Find(pieces.Index[other]) == pieces.Find(self));
+            var connected = Connections(block, transformOf(block), At, other => pieces.Find(pieces.Index[other]) == pieces.Find(self));
             foreach (var other in connected)
                 pieces.Union(self, pieces.Index[other]);
         }
@@ -72,17 +90,23 @@ public static class GridConnectivity
         var copy = new UnionFind(blocks);
         copy.JoinNeighbours();
 
-        var attached = new HashSet<MySlimBlock>(blocks.Where(block => Connections(grid, block, transform, skip: null).Any()));
+        var attached = new HashSet<MySlimBlock>(blocks.Where(block => Connections(block, transform, cell => InPlace(grid, cell), skip: null).Any()));
         var loose = copy.Groups().Where(piece => !piece.Blocks.Any(attached.Contains)).ToList();
         lost = loose.Where(piece => !piece.StandsAlone).Sum(piece => piece.Blocks.Count);
         return loose.Count;
     }
 
+    /// <summary>The grid's block at the cell, where it is.</summary>
+    private static (MySlimBlock, MatrixI)? InPlace(MyCubeGrid grid, Vector3I cell) =>
+        grid.GetCubeBlock(cell) is { } block ? (block, CellTransform.Identity) : null;
+
     /// <summary>
-    /// The blocks of the grid that the block, at the transform, would be connected to through mount points on the
-    /// faces they share, apart from those <paramref name="skip"/> leaves out. Found lazily, one at a time.
+    /// The blocks the block, at the transform, would be connected to through mount points on the faces they share,
+    /// apart from those <paramref name="skip"/> leaves out. <paramref name="at"/> gives the block at a cell with the
+    /// transform it is at. Found lazily, one at a time.
     /// </summary>
-    private static IEnumerable<MySlimBlock> Connections(MyCubeGrid grid, MySlimBlock block, MatrixI transform, Func<MySlimBlock, bool> skip)
+    private static IEnumerable<MySlimBlock> Connections(MySlimBlock block, MatrixI transform, Func<Vector3I, (MySlimBlock Block, MatrixI Transform)?> at,
+        Func<MySlimBlock, bool> skip)
     {
         var definition = block.BlockDefinition;
         var mountPoints = definition.GetBuildProgressModelMountPoints(block.BuildLevelRatio);
@@ -95,13 +119,20 @@ public static class GridConnectivity
             var normal = direction;
             foreach (var cell in CellBox.FaceCells(box, direction))
             {
-                var other = grid.GetCubeBlock(cell + direction);
-                if (other == null || skip?.Invoke(other) == true)
+                var found = at(cell + direction);
+                if (found == null)
                     continue;
 
+                // A copy can touch the very block it copies, so that one counts too
+                var (other, otherTransform) = found.Value;
+                if (skip?.Invoke(other) == true)
+                    continue;
+
+                var otherOrientation = MatrixI.Transform(ref other.Orientation, ref otherTransform);
+                var otherPosition = Vector3I.Transform(other.Position, otherTransform);
                 var otherMountPoints = other.BlockDefinition.GetBuildProgressModelMountPoints(other.BuildLevelRatio);
                 if (MyCubeGrid.CheckMountPointsForSide(definition, mountPoints, ref orientation, ref position, ref normal,
-                        other.BlockDefinition, otherMountPoints, ref other.Orientation, ref other.Position))
+                        other.BlockDefinition, otherMountPoints, ref otherOrientation, ref otherPosition))
                     yield return other;
             }
         }

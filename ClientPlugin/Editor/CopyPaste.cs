@@ -265,6 +265,10 @@ public static class CopyPaste
         // Subassemblies, with only the members that are copied
         GridStorage.Write(builder, Subassemblies.Key, Subassemblies.TextWithin(grid, keep));
 
+        // A grid's rotation axis is in its own cells: a part of it pasted elsewhere doesn't keep it
+        if (keep.Count < grid.BlocksCount)
+            GridStorage.Write(builder, RotationalSymmetry.Key, null);
+
         // As the game's own copy does
         foreach (var block in builder.CubeBlocks)
         {

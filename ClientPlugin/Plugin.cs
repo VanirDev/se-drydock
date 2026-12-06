@@ -38,6 +38,7 @@ public class Plugin : IPlugin
 
         // The grid storage entries the editor keeps, saved with grids
         GridStorage.Register(Subassemblies.Key);
+        GridStorage.Register(RotationalSymmetry.Key);
 
         var harmony = new Harmony(Name);
         harmony.PatchAll(Assembly.GetExecutingAssembly());
