@@ -123,6 +123,9 @@ public static partial class UndoHistory
     /// <summary>Call once per frame: closes the step being recorded once changes stop coming.</summary>
     public static void Update()
     {
+        // What the block builder did gets its turned copies first, in the same step
+        RotationalSymmetry.Update();
+
         if (capture != null && held == 0 && capture.Tick())
             Commit();
     }

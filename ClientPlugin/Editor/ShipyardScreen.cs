@@ -185,7 +185,6 @@ public sealed class ShipyardScreen : MyModScreen
         EndDrag();
         picker.Clear();
         DropTransientState();
-        RotationalSymmetry.Reset();
         selection.Clear();
         toolbar.Close();
         ShipyardController.HideBuilderGhost = false;
@@ -256,7 +255,6 @@ public sealed class ShipyardScreen : MyModScreen
         focus.Update();
 
         selection.Prune();
-        RotationalSymmetry.Update();
         UndoHistory.Update();
         CopyPaste.Update();
         transform.Update();
@@ -522,6 +520,7 @@ public sealed class ShipyardScreen : MyModScreen
     /// <summary>Drops what only lives while the user does something: a click or box, a waiting move, the paste preview.</summary>
     private void DropTransientState()
     {
+        RotationalSymmetry.Reset();
         paint.Reset();
         selectTool.Cancel();
         transform.Close();
