@@ -4,7 +4,6 @@ using System.Linq;
 using HarmonyLib;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
-using Sandbox.Game.GameSystems;
 using VRageMath;
 
 namespace ClientPlugin.Editor;
@@ -34,15 +33,6 @@ public static class BlockMover
     private static readonly Action<MyCubeGrid, bool> SetBlockTransferInProgress =
         AccessTools.MethodDelegate<Action<MyCubeGrid, bool>>(AccessTools.PropertySetter(typeof(MyCubeGrid), nameof(MyCubeGrid.IsBlockTrasferInProgress)));
 
-    internal static readonly AccessTools.FieldRef<MyCubeGrid, List<MyBlockGroup>> BlockGroups =
-        AccessTools.FieldRefAccess<MyCubeGrid, List<MyBlockGroup>>("BlockGroups");
-
-    internal static readonly AccessTools.FieldRef<MyBlockGroup, HashSet<MyTerminalBlock>> GroupBlocks =
-        AccessTools.FieldRefAccess<MyBlockGroup, HashSet<MyTerminalBlock>>("Blocks");
-
-    internal static readonly Action<MyCubeGrid, MyBlockGroup, bool> AddGroup =
-        AccessTools.MethodDelegate<Action<MyCubeGrid, MyBlockGroup, bool>>(AccessTools.Method(typeof(MyCubeGrid), "AddGroup", new[] { typeof(MyBlockGroup), typeof(bool) }));
-
     /// <summary>
     /// Moves the blocks by the transform. The cells they go to must be free or their own. The grid is checked for
     /// loose pieces afterwards (held back while the editor is open).
@@ -52,14 +42,7 @@ public static class BlockMover
         var moving = new HashSet<MySlimBlock>(blocks);
         var oldBoxes = blocks.Select(CellBox.Of).ToList();
 
-        // Taking a block out also takes it out of its terminal groups, and drops groups left empty
-        var memberships = new List<(MyBlockGroup Group, List<MyTerminalBlock> Blocks)>();
-        foreach (var group in BlockGroups(grid))
-        {
-            var members = GroupBlocks(group).Where(block => moving.Contains(block.SlimBlock)).ToList();
-            if (members.Count > 0)
-                memberships.Add((group, members));
-        }
+        var memberships = TerminalGroups.Memberships(grid, moving);
 
         SetBlockTransferInProgress(grid, true);
         try
@@ -80,12 +63,7 @@ public static class BlockMover
                 block.IsMovedBySplit = false;
             }
 
-            // Adding the group again also updates the terminal system's own copy of it, which lost the blocks too
-            foreach (var (group, members) in memberships)
-            {
-                GroupBlocks(group).UnionWith(members);
-                AddGroup(grid, group, true);
-            }
+            TerminalGroups.Restore(grid, memberships);
         }
         finally
         {
@@ -105,10 +83,24 @@ public static class BlockMover
         grid.DetectDisconnectsAfterFrame();
     }
 
-    /// <summary>The transform that undoes <paramref name="transform"/>.</summary>
-    public static MatrixI Inverse(MatrixI transform)
+    /// <summary>
+    /// The blocks in the way of blocks put into the cells of <paramref name="boxes"/>: every block in those cells
+    /// except the ones in <paramref name="leaving"/> (moved away or removed first).
+    /// </summary>
+    public static List<MySlimBlock> InTheWay(MyCubeGrid grid, IEnumerable<BoundingBoxI> boxes, ICollection<MySlimBlock> leaving)
     {
-        MatrixI.Invert(ref transform, out var result);
+        var found = new HashSet<MySlimBlock>();
+        var result = new List<MySlimBlock>();
+        foreach (var box in boxes)
+        {
+            foreach (var cell in CellBox.Cells(box))
+            {
+                var other = grid.GetCubeBlock(cell);
+                if (other != null && !leaving.Contains(other) && found.Add(other))
+                    result.Add(other);
+            }
+        }
+
         return result;
     }
 }

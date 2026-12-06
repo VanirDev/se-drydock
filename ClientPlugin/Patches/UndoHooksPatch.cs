@@ -42,6 +42,20 @@ public static class UndoHooksPatch
             UndoHistory.OnPainting(__instance, block, newHSV, skinSubtypeId);
     }
 
+    /// <summary>
+    /// The block builder's removal drops the block's inventory into space (OnRemovedByCubeBuilder), so the saved
+    /// block leaves it out: an undo must not bring the items back a second time.
+    /// </summary>
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(MyCubeGrid), "RemoveBlockByCubeBuilder")]
+    // ReSharper disable once UnusedMember.Local
+    private static void RemoveBlockByCubeBuilderPrefix() => UndoHistory.RemovingByBuilder = true;
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(MyCubeGrid), "RemoveBlockByCubeBuilder")]
+    // ReSharper disable once UnusedMember.Local
+    private static void RemoveBlockByCubeBuilderFinalizer() => UndoHistory.RemovingByBuilder = false;
+
     /// <summary>A grid merging into another goes away without closing the usual way (MoveBlocksAndClose).</summary>
     [HarmonyPrefix]
     [HarmonyPatch(typeof(MyCubeGrid), "MergeGridInternal")]

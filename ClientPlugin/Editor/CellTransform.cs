@@ -32,6 +32,16 @@ public static class CellTransform
 
     public static bool IsIdentity(MatrixI transform) => Equals(transform, Identity);
 
+    /// <summary>The transform turns cells, not only moves them.</summary>
+    public static bool IsTurn(MatrixI transform) => transform.Forward != Base6Directions.Direction.Forward || transform.Up != Base6Directions.Direction.Up;
+
+    /// <summary>The transform that undoes <paramref name="transform"/>.</summary>
+    public static MatrixI Inverse(MatrixI transform)
+    {
+        MatrixI.Invert(ref transform, out var result);
+        return result;
+    }
+
     /// <summary>
     /// Quarter turns around one of the grid's axes (0 X, 1 Y, 2 Z), turning the cells of <paramref name="box"/> into
     /// cells around its centre. Where the box has an odd size on one turned axis and an even size on the other, its

@@ -138,7 +138,8 @@ public static class CopyPaste
             targets.AddRange(TouchingGrids(clipboard) ?? new List<MyCubeGrid>());
 
             var before = ExistingGridIds();
-            UndoHistory.Label("Paste {n}");
+            // A paste into empty space shows up as a new grid some frames later
+            UndoHistory.Label("Paste {n}", NewGridWatchFrames);
             if (!HandleLeftMouseButton(component, context))
                 return false;
 

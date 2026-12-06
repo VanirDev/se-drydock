@@ -160,16 +160,7 @@ public sealed class PendingMove : IDisposable
             return;
         }
 
-        var found = new HashSet<MySlimBlock>();
-        foreach (var block in Blocks)
-        {
-            foreach (var cell in CellBox.Cells(CellTransform.Apply(Transform, CellBox.Of(block))))
-            {
-                var other = Grid.GetCubeBlock(cell);
-                if (other != null && !moving.Contains(other) && found.Add(other))
-                    Obstructions.Add(other);
-            }
-        }
+        Obstructions.AddRange(BlockMover.InTheWay(Grid, Blocks.Select(block => CellTransform.Apply(Transform, CellBox.Of(block))), moving));
 
         if (Obstructions.Count > 0)
         {
@@ -206,8 +197,7 @@ public sealed class PendingMove : IDisposable
         SetOriginalsFaded(false);
         disposed = true;
 
-        var turned = transform.Forward != Base6Directions.Direction.Forward || transform.Up != Base6Directions.Direction.Up;
-        UndoHistory.MoveBlocks(grid, blocks, transform, $"{(turned ? "Turn" : "Move")} {Counts.Blocks(blocks.Count)}");
+        UndoHistory.MoveBlocks(grid, blocks, transform, $"{(CellTransform.IsTurn(transform) ? "Turn" : "Move")} {Counts.Blocks(blocks.Count)}");
         return true;
     }
 

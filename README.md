@@ -51,7 +51,7 @@ Early development. Planned order of work:
 | Drag an arrow or a plane square (Move) | Move the selection in whole cells along the grid's axes |
 | Drag a ring (Rotate) | Turn the selection in quarter turns around its centre |
 | Releasing a move or turn | Applied right away when the blocks end up free. Otherwise the move waits as a see-through preview: keep dragging, Esc cancels. Taking a block or pasting cancels it too |
-| Ctrl + Z / Ctrl + Y (or Ctrl + Shift + Z), Undo / Redo in the toolbar | Undo and redo: placing, removing, painting, moving, turning, pasting and deleting blocks, also grids that appeared or went away. What an undo brings back or moves is selected |
+| Ctrl + Z / Ctrl + Y (or Ctrl + Shift + Z), Undo / Redo in the toolbar | Undo and redo: placing, removing, painting, moving, turning, pasting and deleting blocks, also grids that appeared or went away. What an undo brings back or moves is selected. The history is kept until the world unloads; a step that no longer fits the grid (something was built or removed in the meantime) clears it |
 | Ctrl + A | Select every block of the target grid and its subgrids |
 | Delete | Remove the selected blocks (asks first for 100 or more, or a whole grid) |
 | Paint (properties panel) | Paint the selection with the colour and skin from the colour picker |

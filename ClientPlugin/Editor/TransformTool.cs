@@ -349,7 +349,7 @@ public sealed class TransformTool
 
         var count = move.Blocks.Count;
         var outcome = move.Outcome;
-        var verb = move.Transform.Forward != VRageMath.Base6Directions.Direction.Forward || move.Transform.Up != VRageMath.Base6Directions.Direction.Up ? "Turned" : "Moved";
+        var verb = CellTransform.IsTurn(move.Transform) ? "Turned" : "Moved";
         var status = move.Status;
         var applied = move.Apply();
         move = null;

@@ -41,6 +41,8 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly SelectTool selectTool;
     private readonly PropertiesPanel properties;
     private readonly TransformTool transform;
+    private readonly SelectionCommands commands;
+    private readonly UndoTool undo;
 
     private PalettePanel palette;
     private MyCubeGrid target;
@@ -88,8 +90,10 @@ public sealed class ShipyardScreen : MyModScreen
         selectTool = new SelectTool(selection);
         properties = new PropertiesPanel(selection);
         transform = new TransformTool(selection, ui, ShowMessage);
-        properties.DeleteRequested += RequestDelete;
-        properties.PaintRequested += PaintSelection;
+        commands = new SelectionCommands(selection, ShowMessage);
+        undo = new UndoTool(selection, ShowMessage, () => transform.HasWaitingMove && transform.TryCancel(), DropTransientState);
+        properties.DeleteRequested += commands.RequestDelete;
+        properties.PaintRequested += commands.Paint;
         properties.CopyRequested += () => CopySelection();
         DrawMouseCursor = true;
         CloseOnEscape = true;
@@ -149,7 +153,6 @@ public sealed class ShipyardScreen : MyModScreen
 
         // Everything done to grids from here on can be undone
         UndoHistory.Recording = true;
-        MyEntities.OnEntityAdd += OnEntityAdded;
 
         palette = new PalettePanel(BlockCatalog.Load());
         palette.BlockPicked += PickTile;
@@ -161,10 +164,8 @@ public sealed class ShipyardScreen : MyModScreen
     {
         EndDrag();
         picker.Clear();
-        selectTool.Cancel();
-        transform.Close();
+        DropTransientState();
         selection.Clear();
-        CopyPaste.Cancel();
         toolbar.Close();
         ShipyardController.HideBuilderGhost = false;
         ShipyardController.CameraBeforeEditor = null;
@@ -172,7 +173,6 @@ public sealed class ShipyardScreen : MyModScreen
         Scene.LightDirection = null;
         MySector.ResetEyeAdaptation = true;
 
-        MyEntities.OnEntityAdd -= OnEntityAdded;
         UndoHistory.Recording = false;
 
         // The grids that are in pieces split now, the editor asked before closing
@@ -469,20 +469,8 @@ public sealed class ShipyardScreen : MyModScreen
             return;
 
         // Undo and redo, also while a block is in hand
-        if (input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed())
-        {
-            if (input.IsNewKeyPressed(MyKeys.Z))
-            {
-                UndoOrRedo(!input.IsAnyShiftKeyPressed());
-                return;
-            }
-
-            if (input.IsNewKeyPressed(MyKeys.Y) && !input.IsAnyShiftKeyPressed())
-            {
-                UndoOrRedo(false);
-                return;
-            }
-        }
+        if (undo.HandleKeys(input))
+            return;
 
         // The tool keys, and Enter for a waiting move. While a move waits, the other selection keys wait.
         if (transform.HandleKeys(input))
@@ -500,7 +488,7 @@ public sealed class ShipyardScreen : MyModScreen
             if (input.IsNewKeyPressed(MyKeys.X))
             {
                 if (CopySelection())
-                    RequestDelete();
+                    commands.RequestDelete();
                 return;
             }
 
@@ -515,41 +503,17 @@ public sealed class ShipyardScreen : MyModScreen
             return;
 
         if (input.IsNewKeyPressed(MyKeys.Delete))
-            RequestDelete();
+            commands.RequestDelete();
         else if (input.IsAnyCtrlKeyPressed() && input.IsNewKeyPressed(MyKeys.A))
-            SelectAll();
+            commands.SelectAll(SelectableGrids());
     }
 
-    private void OnEntityAdded(MyEntity entity)
+    /// <summary>Drops what only lives while the user does something: a click or box, a waiting move, the paste preview.</summary>
+    private void DropTransientState()
     {
-        if (entity is MyCubeGrid grid)
-            UndoHistory.OnGridAdded(grid);
-    }
-
-    /// <summary>Undoes or redoes a step of the history. What it brings back or moves gets selected.</summary>
-    private void UndoOrRedo(bool undo)
-    {
-        // The first Ctrl + Z drops a move that is waiting, like Esc
-        if (undo && transform.HasWaitingMove)
-        {
-            transform.TryCancel();
-            return;
-        }
-
-        // A waiting move or a paste preview would be left over things that changed under them
+        selectTool.Cancel();
         transform.Close();
         CopyPaste.Cancel();
-        selectTool.Cancel();
-
-        var affected = new List<Sandbox.Game.Entities.Cube.MySlimBlock>();
-        var done = undo ? UndoHistory.Undo(affected, out var text) : UndoHistory.Redo(affected, out text);
-        ShowMessage(text, done ? Theme.Accent : Color.OrangeRed, done ? 2500 : 5000);
-
-        selection.Prune();
-        if (affected.Count > 0)
-            selection.Set(affected);
-        else
-            selection.Touch();
     }
 
     /// <summary>The grids a box selection or Ctrl + A covers: the target grid with its subgrids, and the grids of the selection.</summary>
@@ -597,73 +561,6 @@ public sealed class ShipyardScreen : MyModScreen
 
         BlockInHand.PutAway();
         CopyPaste.StartPaste();
-    }
-
-    private void PaintSelection()
-    {
-        if (selection.IsEmpty)
-            return;
-
-        UndoHistory.Label($"Paint {Counts.Blocks(selection.Count)}");
-        var painted = Painter.Paint(selection.Blocks);
-        if (painted < 0)
-            ShowMessage("The colour picker applies neither colour nor skin", Color.OrangeRed);
-        else if (painted == 0)
-            ShowMessage("The selection has that colour and skin already", Theme.Accent);
-        else
-            ShowMessage($"Painted {Counts.Blocks(painted)}", Theme.Accent);
-    }
-
-    private void SelectAll()
-    {
-        var blocks = SelectableGrids().SelectMany(grid => grid.GetBlocks()).ToList();
-        selection.Set(blocks);
-        ShowMessage($"Selected {Counts.Blocks(selection.Count)}", Theme.Accent);
-    }
-
-    /// <summary>Removes the selected blocks, after asking when that is a lot of blocks or a whole grid.</summary>
-    private void RequestDelete()
-    {
-        var byGrid = selection.ByGrid();
-        if (byGrid.Count == 0)
-            return;
-
-        var total = selection.Count;
-        var wholeGrids = byGrid.Where(pair => pair.Value.Count >= pair.Key.BlocksCount).Select(pair => pair.Key.DisplayName).ToList();
-        if (total < 100 && wholeGrids.Count == 0)
-        {
-            Delete(byGrid);
-            return;
-        }
-
-        var text = new StringBuilder($"Remove {Counts.Blocks(total)}?");
-        if (wholeGrids.Count > 0)
-            text.Append($"\n\nThis removes every block of {string.Join(", ", wholeGrids)}, so the grid will be gone.");
-
-        // No has the focus, so Enter doesn't remove a whole ship
-        MyGuiSandbox.AddScreen(MyGuiSandbox.CreateMessageBox(MyMessageBoxStyleEnum.Info, MyMessageBoxButtonsType.YES_NO, text,
-            new StringBuilder("Remove blocks"), callback: result =>
-            {
-                if (result == MyGuiScreenMessageBox.ResultEnum.YES)
-                    Delete(selection.ByGrid());
-            }, focusedResult: MyGuiScreenMessageBox.ResultEnum.NO));
-    }
-
-    private void Delete(Dictionary<MyCubeGrid, List<Sandbox.Game.Entities.Cube.MySlimBlock>> byGrid)
-    {
-        UndoHistory.Label($"Delete {Counts.Blocks(byGrid.Sum(pair => pair.Value.Count))}");
-        var removed = 0;
-        foreach (var pair in byGrid)
-        {
-            if (pair.Key.MarkedForClose)
-                continue;
-
-            pair.Key.RazeBlocks(pair.Value.Select(block => block.Position).ToList());
-            removed += pair.Value.Count;
-        }
-
-        selection.Clear();
-        ShowMessage($"Removed {Counts.Blocks(removed)}", Theme.Accent);
     }
 
     private void BeginDrag(IMyInput input, DragMode mode)
@@ -820,12 +717,10 @@ public sealed class ShipyardScreen : MyModScreen
 
         x += gap * 2;
 
-        var undoName = UndoHistory.NextUndo;
-        if (ToolbarButton("Undo", undoName != null ? $"Undo {undoName} (Ctrl + Z)" : "Nothing to undo (Ctrl + Z)"))
-            UndoOrRedo(true);
-        var redoName = UndoHistory.NextRedo;
-        if (ToolbarButton("Redo", redoName != null ? $"Redo {redoName} (Ctrl + Y)" : "Nothing to redo (Ctrl + Y)"))
-            UndoOrRedo(false);
+        if (ToolbarButton("Undo", undo.UndoHint))
+            undo.Undo();
+        if (ToolbarButton("Redo", undo.RedoHint))
+            undo.Redo();
 
         x += gap * 2;
 
