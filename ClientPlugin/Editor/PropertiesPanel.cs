@@ -19,6 +19,7 @@ namespace ClientPlugin.Editor;
 public sealed class PropertiesPanel
 {
     private readonly Selection selection;
+    private readonly EditFocus focus;
 
     private readonly SubassemblyNameField nameField = new SubassemblyNameField();
     private int summaryVersion = -1;
@@ -34,9 +35,10 @@ public sealed class PropertiesPanel
     private int pcu;
     private float listScroll;
 
-    public PropertiesPanel(Selection selection)
+    public PropertiesPanel(Selection selection, EditFocus focus)
     {
         this.selection = selection;
+        this.focus = focus;
     }
 
     public event Action DeleteRequested;
@@ -130,7 +132,8 @@ public sealed class PropertiesPanel
         ui.Label(new Vector2(paintRect.X + ui.Px(30), paintRect.Center.Y), paintLabel, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         bx += paintWidth + gap;
 
-        if (wholeGrid != null && ActionButton("Focus", "Edit this grid: the camera centres on it (or double click it in the grids panel)"))
+        // The grid being edited already is the focus (Ctrl + A selects all of it)
+        if (wholeGrid != null && wholeGrid != focus.Grid && ActionButton("Focus", "Edit this grid: the camera centres on it (or double click it in the grids panel)"))
             FocusRequested?.Invoke(wholeGrid);
         if (ActionButton("Copy", "Copy the selection on top of itself, to drag it somewhere free (Ctrl + C, Ctrl + V pastes it with the mouse)"))
             CopyRequested?.Invoke();

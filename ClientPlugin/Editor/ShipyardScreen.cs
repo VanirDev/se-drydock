@@ -90,7 +90,7 @@ public sealed class ShipyardScreen : MyModScreen
     {
         toolbar = new ToolbarStrip(text => ShowMessage(text, Color.OrangeRed));
         selectTool = new SelectTool(selection, focus);
-        properties = new PropertiesPanel(selection);
+        properties = new PropertiesPanel(selection, focus);
         transform = new TransformTool(selection, ui, ShowMessage);
         paint = new PaintTool(ui, picker, () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting && openMenu == Menu.None,
             () => transform.SetTool(EditTool.Select), ShowMessage);

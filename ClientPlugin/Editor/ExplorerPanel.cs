@@ -43,7 +43,6 @@ public sealed class ExplorerPanel
         }
     }
 
-
     private int framesToRefresh;
     private int subassembliesVersion = -1;
     private float scroll;
@@ -151,7 +150,6 @@ public sealed class ExplorerPanel
             }
         }
     }
-
 
     private void DrawSubassemblyRow(Ui ui, RectangleF rect, Row row, Selection selection)
     {
