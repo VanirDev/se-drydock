@@ -55,8 +55,8 @@ public sealed class TransformTool
     /// <summary>For the status bar: the mouse and key controls of the tool.</summary>
     public string Hints => Tool switch
     {
-        EditTool.Move => "Drag an arrow: move along an axis   Drag a square: move in a plane   Enter: apply   Esc: cancel   MMB: orbit   Wheel: zoom",
-        EditTool.Rotate => "Drag a ring: turn in quarter turns   Enter: apply   Esc: cancel   MMB: orbit   Wheel: zoom",
+        EditTool.Move => "Drag an arrow: move along an axis   Drag a square: move in a plane   Esc: cancel   MMB: orbit   Wheel: zoom",
+        EditTool.Rotate => "Drag a ring: turn in quarter turns   Esc: cancel   MMB: orbit   Wheel: zoom",
         _ => "LMB: select   Shift / Ctrl: add / toggle   Drag: box   Drag a face handle: grow / shrink   Del: remove   MMB: orbit   Wheel: zoom",
     };
 
@@ -218,14 +218,14 @@ public sealed class TransformTool
 
         if (move != null)
         {
-            ShowMessage("Apply the move first (Enter), or cancel it (Esc)", Color.OrangeRed);
+            ShowMessage("Move it somewhere free first, or cancel it (Esc)", Color.OrangeRed);
             return true;
         }
 
         return false;
     }
 
-    /// <summary>Q, W and E pick the tool, Enter applies a waiting move. True while a move waits, the other selection keys wait too.</summary>
+    /// <summary>Q, W and E pick the tool. True while a move waits: the other selection keys wait too.</summary>
     public bool HandleKeys(IMyInput input)
     {
         if (!input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed())
@@ -238,12 +238,7 @@ public sealed class TransformTool
                 SetTool(EditTool.Rotate);
         }
 
-        if (move == null)
-            return false;
-
-        if (input.IsNewKeyPressed(MyKeys.Enter))
-            ApplyMove();
-        return true;
+        return move != null;
     }
 
     /// <summary>Leaves everything as it is on the grid: drags end and a waiting move is dropped.</summary>
@@ -407,7 +402,7 @@ public sealed class TransformTool
         }
     }
 
-    /// <summary>While a move waits: what it would do, with Apply and Cancel, centred below <paramref name="top"/>.</summary>
+    /// <summary>While a (blocked) move waits: what is in the way, with Cancel, centred below <paramref name="top"/>.</summary>
     public void DrawMoveBar(float top)
     {
         if (move == null || gizmo.IsDragging)
@@ -417,18 +412,14 @@ public sealed class TransformTool
         var padding = ui.Px(8);
         var rowHeight = ui.Px(28);
         var gap = ui.Px(6);
-        var applyWidth = ui.ButtonWidth("Apply");
         var cancelWidth = ui.ButtonWidth("Cancel");
         var textWidth = ui.MeasureText(text).X;
-        var width = 2 * padding + textWidth + ui.Px(16) + applyWidth + gap + cancelWidth;
+        var width = 2 * padding + textWidth + ui.Px(16) + cancelWidth;
         var rect = new RectangleF(ui.Screen.Center.X - width / 2, top, width, rowHeight + 2 * padding);
         ui.Panel(rect, Theme.Menu);
         ui.Label(new Vector2(rect.X + padding, rect.Center.Y), text, move.Color, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
         var x = rect.X + padding + textWidth + ui.Px(16);
-        if (ui.Button(new RectangleF(x, rect.Y + padding, applyWidth, rowHeight), "Apply", hint: "Move the blocks there (Enter)"))
-            ApplyMove();
-        x += applyWidth + gap;
         if (ui.Button(new RectangleF(x, rect.Y + padding, cancelWidth, rowHeight), "Cancel", hint: "Leave the blocks where they are (Esc)"))
         {
             CancelMove();
