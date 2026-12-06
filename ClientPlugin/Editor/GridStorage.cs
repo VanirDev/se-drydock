@@ -48,7 +48,51 @@ public static class GridStorage
             storage.Storage[key] = text;
     }
 
-    public static string Read(MyCubeGrid grid, Guid key) => grid.Storage is MyModStorageComponent storage && storage.TryGetValue(key, out var text) ? text : null;
+    // Entries changed since their text was last written, per grid: written when the game serializes the grid's
+    // storage (Flush), so editing a long list block by block doesn't format all of it each time
+    private static readonly ConditionalWeakTable<MyCubeGrid, HashSet<IGridStorageEntry>> Dirty = new ConditionalWeakTable<MyCubeGrid, HashSet<IGridStorageEntry>>();
+
+    /// <summary>The stored text, with any pending change written first.</summary>
+    public static string Read(MyCubeGrid grid, Guid key)
+    {
+        Flush(grid);
+        return Stored(grid, key);
+    }
+
+    private static string Stored(MyCubeGrid grid, Guid key) => grid.Storage is MyModStorageComponent storage && storage.TryGetValue(key, out var text) ? text : null;
+
+    /// <summary>
+    /// The entry's text is written later, by <see cref="Flush"/>. The game only serializes storage that holds
+    /// something, so an entry the grid doesn't have yet is written now.
+    /// </summary>
+    internal static void WriteLater(MyCubeGrid grid, IGridStorageEntry entry, Func<string> text)
+    {
+        if (Stored(grid, entry.Key) == null)
+        {
+            Write(grid, entry.Key, text());
+            return;
+        }
+
+        lock (Dirty)
+            Dirty.GetOrCreateValue(grid).Add(entry);
+    }
+
+    /// <summary>Writes the grid's pending entries, before anything reads the stored text (the game saving or copying it).</summary>
+    public static void Flush(MyCubeGrid grid)
+    {
+        List<IGridStorageEntry> entries;
+        lock (Dirty)
+        {
+            if (grid == null || !Dirty.TryGetValue(grid, out var set) || set.Count == 0)
+                return;
+
+            entries = set.ToList();
+            set.Clear();
+        }
+
+        foreach (var entry in entries)
+            entry.Flush(grid);
+    }
 
     /// <summary>Writes the entry, null removes it.</summary>
     public static void Write(MyCubeGrid grid, Guid key, string text)
@@ -66,8 +110,19 @@ public static class GridStorage
     }
 }
 
-/// <summary>One kind of entry in grids' mod storage, read once per grid and kept as <typeparamref name="T"/>.</summary>
-public sealed class GridStorageEntry<T> where T : class
+/// <summary>An entry kind whose changes can wait to be written.</summary>
+internal interface IGridStorageEntry
+{
+    Guid Key { get; }
+
+    void Flush(MyCubeGrid grid);
+}
+
+/// <summary>
+/// One kind of entry in grids' mod storage, read once per grid and kept as <typeparamref name="T"/>. Changes go to
+/// the kept value at once and to the stored text when the game next serializes the grid (<see cref="GridStorage.Flush"/>).
+/// </summary>
+public sealed class GridStorageEntry<T> : IGridStorageEntry where T : class
 {
     private readonly Func<string, T> parse;
     private readonly Func<T, string> serialize;
@@ -90,6 +145,7 @@ public sealed class GridStorageEntry<T> where T : class
         if (cache.TryGetValue(grid, out var value))
             return value;
 
+        // Not cached, so nothing of this entry waits to be written
         value = parse(GridStorage.Read(grid, Key));
         cache.Add(grid, value);
         return value;
@@ -99,7 +155,13 @@ public sealed class GridStorageEntry<T> where T : class
     {
         cache.Remove(grid);
         cache.Add(grid, value);
-        GridStorage.Write(grid, Key, serialize(value));
+        GridStorage.WriteLater(grid, this, () => serialize(value));
+    }
+
+    void IGridStorageEntry.Flush(MyCubeGrid grid)
+    {
+        if (cache.TryGetValue(grid, out var value))
+            GridStorage.Write(grid, Key, serialize(value));
     }
 
     public string Text(T value) => serialize(value);

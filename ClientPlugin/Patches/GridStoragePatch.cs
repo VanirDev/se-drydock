@@ -24,6 +24,9 @@ public static class GridStoragePatch
     // ReSharper disable once UnusedMember.Local
     private static void Prefix(MyModStorageComponent __instance, out Dictionary<Guid, string> __state)
     {
+        // Changes the editor kept back are written first
+        GridStorage.Flush(__instance.Entity as MyCubeGrid);
+
         __state = null;
         foreach (var key in GridStorage.RegisteredKeys)
         {

@@ -50,7 +50,8 @@ public static class Subassemblies
 
     /// <summary>
     /// The subassemblies of the grid. Members whose block isn't there any more (a split took it, or something
-    /// failed to be added) are dropped when read, so a block built there later doesn't join.
+    /// failed to be added) are dropped when read, so a block built there later doesn't join. Dropping them changes
+    /// the kept list only; the stored text follows when the game next saves the grid (<see cref="GridStorage.Flush"/>).
     /// </summary>
     public static IReadOnlyList<Subassembly> Of(MyCubeGrid grid)
     {

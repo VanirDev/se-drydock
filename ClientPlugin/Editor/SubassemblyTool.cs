@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.UI;
 using Sandbox.Game.Entities;
@@ -91,15 +92,29 @@ public sealed class SubassemblyTool
     /// <summary>A box around each subassembly the selection holds completely.</summary>
     public void DrawSelected()
     {
-        foreach (var grid in selection.Blocks.Select(block => block.CubeGrid).Distinct().ToList())
+        if (boxesSelection != selection.Version || boxesSubassemblies != Subassemblies.Version || selectedBoxes.Any(box => box.Grid.MarkedForClose))
         {
-            if (selection.ContainsGrid(grid))
-                continue;
+            boxesSelection = selection.Version;
+            boxesSubassemblies = Subassemblies.Version;
+            selectedBoxes.Clear();
+            foreach (var grid in selection.Blocks.Select(block => block.CubeGrid).Distinct().ToList())
+            {
+                if (selection.ContainsGrid(grid))
+                    continue;
 
-            foreach (var subassembly in Subassemblies.WholeIn(selection, grid))
-                Overlay.DrawCellBox(grid, CellBox.Of(Subassemblies.Blocks(grid, subassembly)));
+                foreach (var subassembly in Subassemblies.WholeIn(selection, grid))
+                    selectedBoxes.Add((grid, CellBox.Of(Subassemblies.Blocks(grid, subassembly))));
+            }
         }
+
+        foreach (var (grid, box) in selectedBoxes)
+            Overlay.DrawCellBox(grid, box);
     }
+
+    // The boxes DrawSelected draws, worked out again when the selection or the subassemblies change
+    private readonly List<(MyCubeGrid Grid, BoundingBoxI Box)> selectedBoxes = new List<(MyCubeGrid, BoundingBoxI)>();
+    private int boxesSelection = -1;
+    private int boxesSubassemblies = -1;
 
     /// <summary>
     /// The hovered block's whole subassembly lit up, with its box. False if the block is in none, or
