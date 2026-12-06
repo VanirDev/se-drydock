@@ -42,6 +42,16 @@ public static class UndoHooksPatch
             UndoHistory.OnPainting(__instance, block, newHSV, skinSubtypeId);
     }
 
+    /// <summary>A grid merging into another goes away without closing the usual way (MoveBlocksAndClose).</summary>
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(MyCubeGrid), "MergeGridInternal")]
+    // ReSharper disable once UnusedMember.Local
+    private static void MergeGridInternalPrefix(MyCubeGrid gridToMerge)
+    {
+        if (UndoHistory.Recording && gridToMerge != null && !gridToMerge.MarkedForClose)
+            UndoHistory.OnGridClosing(gridToMerge);
+    }
+
     [HarmonyPrefix]
     [HarmonyPatch(typeof(MyEntity), nameof(MyEntity.Close))]
     // ReSharper disable once UnusedMember.Local

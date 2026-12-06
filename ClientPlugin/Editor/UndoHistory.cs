@@ -335,8 +335,13 @@ public static class UndoHistory
             var remove = undo ? After : Before;
             var add = undo ? Before : After;
 
-            if (remove.Count > 0)
-                grid.RazeGeneratedBlocks(remove.Select(saved => (Vector3I)saved.Builder.Min).ToList());
+            // Removed without the block builder's side effects (it drops inventories into space)
+            foreach (var saved in remove)
+            {
+                var block = FindBlock(grid, saved.Builder);
+                if (block != null)
+                    grid.RemoveBlock(block, updatePhysics: true);
+            }
 
             var failed = 0;
             foreach (var saved in add)

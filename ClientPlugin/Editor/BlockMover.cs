@@ -22,6 +22,10 @@ public static class BlockMover
     private static readonly Action<MyCubeGrid, MySlimBlock> AddBlockInternal =
         AccessTools.MethodDelegate<Action<MyCubeGrid, MySlimBlock>>(AccessTools.Method(typeof(MyCubeGrid), "AddBlockInternal"));
 
+    // Run by RemoveBlockInternal on a worker thread, where it would read the block's position after it was moved
+    private static readonly Action<MyCubeGrid, MySlimBlock> RemoveBlockEdges =
+        AccessTools.MethodDelegate<Action<MyCubeGrid, MySlimBlock>>(AccessTools.Method(typeof(MyCubeGrid), "RemoveBlockEdges"));
+
     private delegate void TransformDelegate(MySlimBlock block, ref MatrixI transform);
 
     private static readonly TransformDelegate TransformBlock =
@@ -63,6 +67,7 @@ public static class BlockMover
             foreach (var block in blocks)
             {
                 block.IsMovedBySplit = true;
+                RemoveBlockEdges(grid, block);
                 RemoveBlockInternal(grid, block, false, false);
                 grid.Physics?.AddDirtyBlock(block);
             }
