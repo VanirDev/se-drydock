@@ -47,7 +47,8 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly PaintTool paint;
 
     private PalettePanel palette;
-    private MyCubeGrid target;
+    private readonly EditFocus focus = new EditFocus();
+    private readonly ExplorerPanel explorer = new ExplorerPanel();
     private float previousIntersectionDistance;
     private bool placerWasInHand;
 
@@ -89,7 +90,7 @@ public sealed class ShipyardScreen : MyModScreen
         : base("Shipyard")
     {
         toolbar = new ToolbarStrip(text => ShowMessage(text, Color.OrangeRed));
-        selectTool = new SelectTool(selection);
+        selectTool = new SelectTool(selection, focus);
         properties = new PropertiesPanel(selection);
         transform = new TransformTool(selection, ui, ShowMessage);
         paint = new PaintTool(ui, picker, () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting && openMenu == Menu.None,
@@ -98,6 +99,10 @@ public sealed class ShipyardScreen : MyModScreen
         undo = new UndoTool(selection, ShowMessage, () => transform.HasWaitingMove && transform.TryCancel(), DropTransientState);
         properties.DeleteRequested += commands.RequestDelete;
         properties.PaintRequested += commands.Paint;
+        properties.FocusRequested += Focus;
+        explorer.GridClicked += PickGrid;
+        explorer.FocusClicked += Focus;
+        focus.Changed += explorer.Invalidate;
         clipboard = new ClipboardTool(selection, transform, commands, () => picker.Block, () => placement.RayStart, ShowMessage, DropTransientState);
         properties.CopyRequested += clipboard.CopyInPlace;
         DrawMouseCursor = true;
@@ -125,7 +130,8 @@ public sealed class ShipyardScreen : MyModScreen
         var gameCamera = MySector.MainCamera;
         var cameraPosition = gameCamera?.Position ?? Vector3D.Zero;
 
-        target = FindTargetGrid();
+        focus.Set(EditFocus.FindInView());
+        var target = focus.Grid;
         if (target != null)
         {
             camera.SetFrame(target.WorldMatrix);
@@ -238,8 +244,7 @@ public sealed class ShipyardScreen : MyModScreen
 
     protected override void OnUpdate(bool hasFocus)
     {
-        if (target != null && target.MarkedForClose)
-            target = null;
+        focus.Update();
 
         selection.Prune();
         UndoHistory.Update();
@@ -410,9 +415,7 @@ public sealed class ShipyardScreen : MyModScreen
             }
             else
             {
-                var clicked = selectTool.Update(input, held, SelectableGrids);
-                if (clicked != null)
-                    target = clicked.CubeGrid;
+                selectTool.Update(input, held, () => focus.GridsWith(selection));
             }
 
             return;
@@ -456,8 +459,13 @@ public sealed class ShipyardScreen : MyModScreen
         // With nothing in hand the left button drags a handle under the cursor, or selects
         if (input.IsNewLeftMousePressed() && Builder?.IsActivated != true && !CopyPaste.IsPasting && !ui.IsDragging && TryGetCursor(out var cursor))
         {
-            if (!paint.TryPress(input) && !transform.TryPress())
-                selectTool.Press(cursor, picker.Block);
+            if (paint.TryPress(input) || transform.TryPress())
+                return;
+
+            // With no grid being edited yet, the first grid clicked becomes the focus
+            if (focus.Grid == null && picker.Grid != null)
+                Focus(picker.Grid);
+            selectTool.Press(cursor, picker.Block);
             return;
         }
 
@@ -498,7 +506,7 @@ public sealed class ShipyardScreen : MyModScreen
         if (input.IsNewKeyPressed(MyKeys.Delete))
             commands.RequestDelete();
         else if (input.IsAnyCtrlKeyPressed() && input.IsNewKeyPressed(MyKeys.A))
-            commands.SelectAll(SelectableGrids());
+            commands.SelectAll(focus.GridsWith(selection));
     }
 
     /// <summary>Drops what only lives while the user does something: a click or box, a waiting move, the paste preview.</summary>
@@ -508,24 +516,6 @@ public sealed class ShipyardScreen : MyModScreen
         selectTool.Cancel();
         transform.Close();
         CopyPaste.Cancel();
-    }
-
-    /// <summary>The grids a box selection or Ctrl + A covers: the target grid with its subgrids, and the grids of the selection.</summary>
-    private IEnumerable<MyCubeGrid> SelectableGrids()
-    {
-        var grids = new HashSet<MyCubeGrid>();
-        if (target != null && !target.MarkedForClose)
-        {
-            grids.Add(target);
-            var group = MyCubeGridGroups.Static?.Mechanical.GetGroupNodes(target);
-            if (group != null)
-                grids.UnionWith(group);
-        }
-
-        foreach (var block in selection.Blocks)
-            grids.Add(block.CubeGrid);
-
-        return grids;
     }
 
     private void BeginDrag(IMyInput input, DragMode mode)
@@ -599,11 +589,17 @@ public sealed class ShipyardScreen : MyModScreen
 
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
-        Overlay.DrawSelection(selection.Blocks);
+        Overlay.DrawSelection(selection);
         transform.Draw();
         paint.Draw();
-        if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle && !paint.InUse)
-            Overlay.DrawHoverHighlight(picker.Block);
+        if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle && !paint.InUse && !CopyPaste.IsPasting)
+        {
+            // Another grid is picked as a whole first
+            if (selectTool.PicksWholeGrid(picker.Block))
+                Overlay.DrawGridBox(picker.Grid, hovered: true);
+            else
+                Overlay.DrawHoverHighlight(picker.Block);
+        }
 
         if (drag != DragMode.None)
             Overlay.DrawPivot(camera);
@@ -615,6 +611,7 @@ public sealed class ShipyardScreen : MyModScreen
         var current = placing ? Builder.CurrentBlockDefinition : null;
         DrawToolbar(placing);
         palette.Draw(ui, PaletteArea, current);
+        explorer.Draw(ui, ExplorerArea, focus, selection);
         properties.Draw(ui, PropertiesArea);
         transform.DrawMoveBar(ui.Screen.Y + ToolbarHeight + ui.Px(36));
         paint.DrawBar(ui.Screen.Y + ToolbarHeight + ui.Px(8));
@@ -638,8 +635,10 @@ public sealed class ShipyardScreen : MyModScreen
     private RectangleF PaletteArea =>
         new RectangleF(ui.Screen.X, ui.Screen.Y + ToolbarHeight, ui.Px(500), ui.Screen.Height - ToolbarHeight - StatusBarHeight);
 
+    private RectangleF ExplorerArea => new RectangleF(ui.Screen.Right - ui.Px(400), ui.Screen.Y + ToolbarHeight, ui.Px(400), explorer.Height(ui));
+
     private RectangleF PropertiesArea =>
-        new RectangleF(ui.Screen.Right - ui.Px(400), ui.Screen.Y + ToolbarHeight, ui.Px(400), ui.Screen.Height - ToolbarHeight - StatusBarHeight);
+        new RectangleF(ui.Screen.Right - ui.Px(400), ExplorerArea.Bottom + ui.Px(6), ui.Px(400), ui.Screen.Bottom - StatusBarHeight - ExplorerArea.Bottom - ui.Px(6));
 
     /// <summary>The box of a box selection: blue for a window (left to right), green for crossing (right to left).</summary>
     private void DrawSelectionBox()
@@ -698,7 +697,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         x += gap * 2;
 
-        if (ToolbarButton("Frame", "Fit the target grid in view (F)"))
+        if (ToolbarButton("Frame", "Fit the grid you are editing in view (F)"))
             FrameTarget();
 
         bool MenuButton(string label, string hint, Menu menu, out RectangleF rect)
@@ -996,7 +995,7 @@ public sealed class ShipyardScreen : MyModScreen
     private string DescribeHover()
     {
         if (!picker.HasBlock)
-            return target != null ? $"Target: {target.DisplayName}" : "No grid in view";
+            return focus.Grid != null ? $"Editing: {focus.Grid.DisplayName}" : "No grid in view";
 
         var block = picker.Block;
         var name = block.BlockDefinition.DisplayNameText;
@@ -1017,10 +1016,7 @@ public sealed class ShipyardScreen : MyModScreen
 
     private void FrameTarget()
     {
-        // Prefer the grid under the cursor, so F also works to switch the target
-        if (picker.Grid != null)
-            target = picker.Grid;
-
+        var target = focus.Grid;
         if (target == null)
             return;
 
@@ -1028,43 +1024,27 @@ public sealed class ShipyardScreen : MyModScreen
         camera.FrameBox(target.PositionComp.WorldAABB, VerticalFov);
     }
 
-    /// <summary>The grid at the screen centre, or failing that the closest grid in range.</summary>
-    private static MyCubeGrid FindTargetGrid()
+    /// <summary>Makes the grid the one being edited and centres the camera on it. Its blocks stay selected one by one.</summary>
+    private void Focus(MyCubeGrid grid)
     {
-        var gameCamera = MySector.MainCamera;
-        if (gameCamera == null)
-            return null;
+        if (grid == null || grid.MarkedForClose)
+            return;
 
-        var from = gameCamera.Position;
-        var to = from + gameCamera.WorldMatrix.Forward * TargetSearchRange;
-        var hits = new List<MyPhysics.HitInfo>();
-        MyPhysics.CastRay(from, to, hits, MyPhysics.CollisionLayers.CollisionLayerWithoutCharacter);
-        hits.Sort((a, b) => a.HkHitInfo.HitFraction.CompareTo(b.HkHitInfo.HitFraction));
-
-        foreach (var hit in hits)
-        {
-            var entity = hit.HkHitInfo.GetHitEntity() as MyEntity;
-            if (entity?.GetTopMostParent() is MyCubeGrid aimed)
-                return aimed;
-        }
-
-        MyCubeGrid closest = null;
-        var closestDistance = TargetSearchRange;
-        foreach (var entity in MyEntities.GetEntities())
-        {
-            if (entity is not MyCubeGrid grid || grid.IsPreview || grid.Physics == null || grid.MarkedForClose)
-                continue;
-
-            var distance = grid.PositionComp.WorldAABB.Distance(from);
-            if (distance < closestDistance)
-            {
-                closest = grid;
-                closestDistance = distance;
-            }
-        }
-
-        return closest;
+        if (grid != focus.Grid)
+            ShowMessage($"Editing {grid.DisplayName}", Theme.Accent);
+        focus.Set(grid);
+        FrameTarget();
     }
+
+    /// <summary>A grid picked in the panel: the focus is framed, other grids are selected as a whole (Shift adds, Ctrl toggles).</summary>
+    private void PickGrid(MyCubeGrid grid)
+    {
+        if (grid == focus.Grid)
+            FrameTarget();
+        else
+            selection.Apply(grid.GetBlocks().ToList(), Selection.ModeFromKeys(MyInput.Static));
+    }
+
 
     #endregion
 

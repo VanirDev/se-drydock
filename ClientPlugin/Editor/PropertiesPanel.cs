@@ -38,6 +38,9 @@ public sealed class PropertiesPanel
 
     public event Action CopyRequested;
 
+    /// <summary>Make the grid the one being edited.</summary>
+    public event Action<MyCubeGrid> FocusRequested;
+
     public void Draw(Ui ui, RectangleF area)
     {
         if (selection.IsEmpty)
@@ -54,7 +57,11 @@ public sealed class PropertiesPanel
         var rowHeight = ui.Px(28);
         var gap = ui.Px(6);
 
-        var title = selection.Count == 1 ? "SELECTED BLOCK" : $"SELECTED  {selection.Count} BLOCKS";
+        var wholeGrids = selection.IsWholeGrids ? selection.WholeGrids() : null;
+        var wholeGrid = wholeGrids?.Count == 1 ? wholeGrids[0] : null;
+        var title = wholeGrid != null ? "SELECTED GRID"
+            : selection.Count == 1 ? "SELECTED BLOCK"
+            : $"SELECTED  {selection.Count} BLOCKS";
         ui.Label(new Vector2(x, y + rowHeight / 2), title, Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         y += rowHeight + gap;
 
@@ -80,6 +87,8 @@ public sealed class PropertiesPanel
         ui.Label(new Vector2(paintRect.X + ui.Px(30), paintRect.Center.Y), paintLabel, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         bx += paintWidth + gap;
 
+        if (wholeGrid != null && ActionButton("Focus", "Edit this grid: the camera centres on it (or double click it in the grids panel)"))
+            FocusRequested?.Invoke(wholeGrid);
         if (ActionButton("Copy", "Copy the selection on top of itself, to drag it somewhere free (Ctrl + C, Ctrl + V pastes it with the mouse)"))
             CopyRequested?.Invoke();
         if (ActionButton("Delete", "Remove the selected blocks (Del)"))
@@ -88,7 +97,9 @@ public sealed class PropertiesPanel
             selection.Clear();
 
         var content = new RectangleF(x, y, width, buttonsTop - gap - y);
-        if (selection.Count == 1)
+        if (wholeGrid != null)
+            DrawGrid(ui, content, wholeGrid);
+        else if (selection.Count == 1)
             DrawBlock(ui, content, selection.Blocks.First());
         else
             DrawSummary(ui, content);
@@ -152,6 +163,24 @@ public sealed class PropertiesPanel
                 }
             }
         }
+    }
+
+    /// <summary>A grid selected as a whole: what it is.</summary>
+    private void DrawGrid(Ui ui, RectangleF area, MyCubeGrid grid)
+    {
+        var y = area.Y;
+        ui.Label(new Vector2(area.X, y), grid.DisplayName, Theme.TextBright, maxWidth: area.Width);
+        y += ui.LineHeight + ui.Px(8);
+        var x = area.X;
+        var width = area.Width;
+        Row(ui, x, width, ref y, "Grid size", $"{(grid.GridSizeEnum == MyCubeSize.Large ? "Large" : "Small")}, {(grid.IsStatic ? "station" : "ship")}");
+        Row(ui, x, width, ref y, "Blocks", grid.BlocksCount.ToString("N0"));
+        var size = grid.Max - grid.Min + Vector3I.One;
+        Row(ui, x, width, ref y, "Size", $"{size.X} x {size.Y} x {size.Z}");
+        Row(ui, x, width, ref y, "Mass", FormatMass(mass));
+        Row(ui, x, width, ref y, "PCU", pcu.ToString("N0"));
+        y += ui.LineHeight / 2;
+        ui.Label(new Vector2(x, y), "Click one of its blocks to select just that block", Theme.TextDim, maxWidth: width);
     }
 
     private static void DrawBlock(Ui ui, RectangleF area, MySlimBlock block)
