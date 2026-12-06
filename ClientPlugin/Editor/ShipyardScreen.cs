@@ -520,7 +520,6 @@ public sealed class ShipyardScreen : MyModScreen
     /// <summary>Drops what only lives while the user does something: a click or box, a waiting move, the paste preview.</summary>
     private void DropTransientState()
     {
-        RotationalSymmetry.Reset();
         paint.Reset();
         selectTool.Cancel();
         transform.Close();

@@ -58,6 +58,7 @@ public static partial class UndoHistory
             else
             {
                 Commit();
+                RotationalSymmetry.Reset();
                 MyEntities.OnEntityAdd -= OnEntityAdded;
                 ClosingAfterStep.Clear();
 
