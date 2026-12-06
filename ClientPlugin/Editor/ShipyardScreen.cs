@@ -1043,7 +1043,6 @@ public sealed class ShipyardScreen : MyModScreen
             selection.Apply(grid.GetBlocks().ToList(), Selection.ModeFromKeys(MyInput.Static));
     }
 
-
     #endregion
 
     private static readonly HarmonyLib.AccessTools.FieldRef<MyThirdPersonSpectator, bool> ThirdPersonSaveSettingsPending =
