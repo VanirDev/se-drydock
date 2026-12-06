@@ -141,7 +141,11 @@ public static class CopyPaste
             // A paste into empty space shows up as a new grid some frames later
             UndoHistory.Label("Paste {n}", NewGridWatchFrames);
             if (!HandleLeftMouseButton(component, context))
+            {
+                // Nothing is coming: the step's name must not go to the next change
+                UndoHistory.Commit();
                 return false;
+            }
 
             PastedInto.Clear();
             PastedInto.AddRange(targets.Distinct());
