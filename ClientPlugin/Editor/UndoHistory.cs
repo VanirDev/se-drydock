@@ -401,6 +401,8 @@ public static class UndoHistory
 
             // Later records find the grid by its id
             Builder.EntityId = grid.EntityId;
+            foreach (var block in grid.GetBlocks())
+                ForgetDefaultName(block);
             affected.AddRange(grid.GetBlocks());
             return 0;
         }
@@ -455,6 +457,19 @@ public static class UndoHistory
         }
     }
 
+    private static readonly HarmonyLib.AccessTools.FieldRef<MyTerminalBlock, StringBuilder> DefaultCustomName =
+        HarmonyLib.AccessTools.FieldRefAccess<MyTerminalBlock, StringBuilder>("m_defaultCustomName");
+
+    /// <summary>
+    /// A block brought back gets a new number while it is set up, and its default name ("Thruster 20") is made from
+    /// that before its own number is restored. Cleared, the name is made again from the restored number.
+    /// </summary>
+    private static void ForgetDefaultName(MySlimBlock block)
+    {
+        if (block.FatBlock is MyTerminalBlock terminal)
+            DefaultCustomName(terminal)?.Clear();
+    }
+
     /// <summary>A block as it was, with the terminal groups it was in.</summary>
     private sealed class SavedBlock
     {
@@ -485,6 +500,8 @@ public static class UndoHistory
             var block = ((IMyCubeGrid)grid).AddBlock(builder, false) as MySlimBlock;
             if (block == null)
                 return null;
+
+            ForgetDefaultName(block);
 
             if (Groups != null && block.FatBlock is MyTerminalBlock terminal)
             {

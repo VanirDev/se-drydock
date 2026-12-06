@@ -50,6 +50,7 @@ public static class BlockMover
     public static void Move(MyCubeGrid grid, List<MySlimBlock> blocks, MatrixI transform)
     {
         var moving = new HashSet<MySlimBlock>(blocks);
+        var oldBoxes = blocks.Select(CellBox.Of).ToList();
 
         // Taking a block out also takes it out of its terminal groups, and drops groups left empty
         var memberships = new List<(MyBlockGroup Group, List<MyTerminalBlock> Blocks)>();
@@ -93,6 +94,13 @@ public static class BlockMover
 
         foreach (var block in blocks)
             block.UpdateVisual(updatePhysics: true);
+
+        // The faces of the blocks around both the old and the new cells are shown or hidden again
+        foreach (var box in oldBoxes.Concat(blocks.Select(CellBox.Of)))
+        {
+            foreach (var cell in CellBox.Cells(new BoundingBoxI(box.Min - Vector3I.One, box.Max + Vector3I.One)))
+                grid.SetCubeDirty(cell);
+        }
 
         grid.DetectDisconnectsAfterFrame();
     }

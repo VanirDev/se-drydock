@@ -529,6 +529,13 @@ public sealed class ShipyardScreen : MyModScreen
     /// <summary>Undoes or redoes a step of the history. What it brings back or moves gets selected.</summary>
     private void UndoOrRedo(bool undo)
     {
+        // The first Ctrl + Z drops a move that is waiting, like Esc
+        if (undo && transform.HasWaitingMove)
+        {
+            transform.TryCancel();
+            return;
+        }
+
         // A waiting move or a paste preview would be left over things that changed under them
         transform.Close();
         CopyPaste.Cancel();
@@ -599,8 +606,10 @@ public sealed class ShipyardScreen : MyModScreen
 
         UndoHistory.Label($"Paint {Counts.Blocks(selection.Count)}");
         var painted = Painter.Paint(selection.Blocks);
-        if (painted == 0)
+        if (painted < 0)
             ShowMessage("The colour picker applies neither colour nor skin", Color.OrangeRed);
+        else if (painted == 0)
+            ShowMessage("The selection has that colour and skin already", Theme.Accent);
         else
             ShowMessage($"Painted {Counts.Blocks(painted)}", Theme.Accent);
     }
