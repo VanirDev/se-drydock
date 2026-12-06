@@ -144,6 +144,9 @@ public sealed class ShipyardScreen : MyModScreen
         UpdateRay();
         MyBlockBuilderBase.PlacementProvider = placement;
 
+        // Grids stay in one piece while editing, they split when the editor closes
+        Patches.DeferSplitsPatch.Active = true;
+
         palette = new PalettePanel(BlockCatalog.Load());
         palette.BlockPicked += PickTile;
 
@@ -164,6 +167,13 @@ public sealed class ShipyardScreen : MyModScreen
         openMenu = Menu.None;
         Scene.LightDirection = null;
         MySector.ResetEyeAdaptation = true;
+
+        // The grids that are in pieces split now, the editor asked before closing
+        Patches.DeferSplitsPatch.Active = false;
+        if (isUnloading)
+            Patches.DeferSplitsPatch.Forget();
+        else
+            Patches.DeferSplitsPatch.RunDeferred();
 
         // Scene and camera choices made in the editor are kept
         try
@@ -289,8 +299,69 @@ public sealed class ShipyardScreen : MyModScreen
             return false;
         }
 
-        return true;
+        RequestClose();
+        return false;
     }
+
+    /// <summary>
+    /// Closes the editor, after asking first when grids are in pieces: the game splits them into separate grids
+    /// once the editor is closed, and removes pieces that have no block that can stand on its own.
+    /// </summary>
+    public void RequestClose()
+    {
+        if (closeAsked)
+            return;
+
+        var splits = new List<(MyCubeGrid Grid, List<(List<Sandbox.Game.Entities.Cube.MySlimBlock> Blocks, bool StandsAlone)> Pieces)>();
+        foreach (var grid in Patches.DeferSplitsPatch.DeferredGrids())
+        {
+            var pieces = GridConnectivity.Pieces(grid);
+            if (pieces.Count > 1 || pieces.Any(piece => !piece.StandsAlone))
+                splits.Add((grid, pieces));
+        }
+
+        if (splits.Count == 0)
+        {
+            Close();
+            return;
+        }
+
+        var text = new StringBuilder("Grids are not split while the editor is open. Closing it now will change these grids:\n");
+        foreach (var (grid, pieces) in splits)
+        {
+            var grids = pieces.Count(piece => piece.StandsAlone);
+            var lost = pieces.Where(piece => !piece.StandsAlone).Sum(piece => piece.Blocks.Count);
+            text.Append($"\n{grid.DisplayName}: ");
+            if (grids > 1)
+                text.Append($"splits into {grids} grids");
+            if (lost > 0)
+                text.Append($"{(grids > 1 ? ", " : "")}{Counts.Blocks(lost)} hanging on nothing will be removed");
+        }
+
+        text.Append("\n\nLeave anyway, or stay and see the loose pieces selected?");
+
+        // Stay has the focus, so Enter doesn't split a ship
+        closeAsked = true;
+        MyGuiSandbox.AddScreen(MyGuiSandbox.CreateMessageBox(MyMessageBoxStyleEnum.Info, MyMessageBoxButtonsType.YES_NO, text,
+            new StringBuilder("Grids will split"), yesButtonText: MyStringId.GetOrCompute("Leave"), noButtonText: MyStringId.GetOrCompute("Stay"),
+            callback: result =>
+            {
+                closeAsked = false;
+                if (result == MyGuiScreenMessageBox.ResultEnum.YES)
+                {
+                    Close();
+                    return;
+                }
+
+                // Everything but the biggest piece of each grid
+                var loose = splits.SelectMany(split => split.Pieces.Skip(1).SelectMany(piece => piece.Blocks))
+                    .Concat(splits.SelectMany(split => split.Pieces.Take(1).Where(piece => !piece.StandsAlone).SelectMany(piece => piece.Blocks)));
+                selection.Set(loose);
+                ShowMessage($"Selected the loose pieces: {Counts.Blocks(selection.Count)}", Theme.Warning, 4000);
+            }, focusedResult: MyGuiScreenMessageBox.ResultEnum.NO));
+    }
+
+    private bool closeAsked;
 
     #endregion
 
@@ -773,7 +844,7 @@ public sealed class ShipyardScreen : MyModScreen
         var closeWidth = ui.ButtonWidth(closeLabel);
         var closeRect = new RectangleF(bar.Right - closeWidth - ui.Px(14), y, closeWidth, buttonHeight);
         if (ui.Button(closeRect, closeLabel, hint: "Leave the editor (Esc)"))
-            Close();
+            RequestClose();
     }
 
     private static int Now => Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;

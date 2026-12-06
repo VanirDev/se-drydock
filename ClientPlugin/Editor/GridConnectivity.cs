@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Sandbox.Game.Entities;
@@ -79,11 +80,57 @@ public static class GridConnectivity
             }
         }
 
+        return Count(all, Find, out lost);
+    }
+
+    /// <summary>The pieces the grid is in now, largest first, and whether each has a block that can stand alone.</summary>
+    public static List<(List<MySlimBlock> Blocks, bool StandsAlone)> Pieces(MyCubeGrid grid)
+    {
+        var all = grid.GetBlocks().ToList();
+        var index = new Dictionary<MySlimBlock, int>(all.Count);
+        for (var i = 0; i < all.Count; i++)
+            index[all[i]] = i;
+
+        var parent = new int[all.Count];
+        for (var i = 0; i < parent.Length; i++)
+            parent[i] = i;
+
+        int Find(int i)
+        {
+            while (parent[i] != i)
+                i = parent[i] = parent[parent[i]];
+            return i;
+        }
+
+        for (var i = 0; i < all.Count; i++)
+        {
+            foreach (var neighbour in all[i].Neighbours)
+            {
+                if (index.TryGetValue(neighbour, out var j))
+                    parent[Find(i)] = Find(j);
+            }
+        }
+
+        var pieces = new Dictionary<int, (List<MySlimBlock> Blocks, bool StandsAlone)>();
+        for (var i = 0; i < all.Count; i++)
+        {
+            var root = Find(i);
+            if (!pieces.TryGetValue(root, out var piece))
+                piece = (new List<MySlimBlock>(), false);
+            piece.Blocks.Add(all[i]);
+            pieces[root] = (piece.Blocks, piece.StandsAlone || all[i].BlockDefinition.IsStandAlone);
+        }
+
+        return pieces.Values.OrderByDescending(piece => piece.Blocks.Count).ToList();
+    }
+
+    private static int Count(List<MySlimBlock> all, Func<int, int> find, out int lost)
+    {
         var pieces = 0;
         var standAlone = new HashSet<int>();
         for (var i = 0; i < all.Count; i++)
         {
-            var root = Find(i);
+            var root = find(i);
             if (root == i)
                 pieces++;
             if (all[i].BlockDefinition.IsStandAlone)
@@ -93,7 +140,7 @@ public static class GridConnectivity
         lost = 0;
         for (var i = 0; i < all.Count; i++)
         {
-            if (!standAlone.Contains(Find(i)))
+            if (!standAlone.Contains(find(i)))
                 lost++;
         }
 

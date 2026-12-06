@@ -18,7 +18,7 @@ public enum EditTool
 /// <summary>
 /// The Select, Move and Rotate tools: the selection box whose faces grow and shrink the selection, the gizmo that
 /// moves and turns it, and the move the gizmo makes. A move that ends somewhere free is applied on release; one that
-/// ends blocked, or would split the grid, waits to be moved on, applied (Enter) or cancelled (Esc).
+/// ends blocked waits to be moved on or cancelled (Esc).
 /// </summary>
 public sealed class TransformTool
 {
@@ -124,7 +124,7 @@ public sealed class TransformTool
             else if (IsMouseTaken)
             {
                 // Taking a block or pasting ends the move. It is never applied without asking: a waiting move is
-                // one that is blocked or splits the grid.
+                // one that is blocked.
                 gizmo.EndDrag();
                 CancelMove();
                 ShowMessage("Move cancelled", Theme.Accent);
@@ -304,8 +304,8 @@ public sealed class TransformTool
     }
 
     /// <summary>
-    /// A move that ends somewhere free and keeps the grid in one piece is applied right away. Otherwise it waits, so
-    /// it can be moved on from there, applied anyway with Enter (when only splitting), or cancelled.
+    /// A move that ends somewhere free is applied right away, also when it leaves the grid in pieces (they split off
+    /// when the editor closes, which asks first). A blocked move waits, so it can be moved on from there or cancelled.
     /// </summary>
     private void FinishGizmoDrag()
     {
@@ -317,10 +317,9 @@ public sealed class TransformTool
                 CancelMove();
                 break;
             case MoveOutcome.Free:
-                ApplyMove();
-                break;
             case MoveOutcome.Splits:
-                ShowMessage("This would split the grid: Enter applies, or move on, or Esc to cancel", move.Color, 4000);
+            case MoveOutcome.LosesBlocks:
+                ApplyMove();
                 break;
             default:
                 ShowMessage($"{move.Status}: move on, or Esc to cancel", move.Color, 4000);
@@ -352,6 +351,7 @@ public sealed class TransformTool
 
         var count = move.Blocks.Count;
         var outcome = move.Outcome;
+        var status = move.Status;
         var applied = move.Apply();
         move = null;
 
@@ -360,8 +360,10 @@ public sealed class TransformTool
 
         if (!applied)
             ShowMessage("The blocks could not be moved", Color.OrangeRed);
+        else if (outcome is MoveOutcome.Splits or MoveOutcome.LosesBlocks)
+            ShowMessage($"Moved {Counts.Blocks(count)}. {status}: it splits when the editor closes", Theme.Warning, 4000);
         else if (outcome != MoveOutcome.Unchanged)
-            ShowMessage(outcome == MoveOutcome.Splits ? $"Moved {Counts.Blocks(count)}, the grid split" : $"Moved {Counts.Blocks(count)}", Theme.Accent);
+            ShowMessage($"Moved {Counts.Blocks(count)}", Theme.Accent);
     }
 
     private void CancelMove()
