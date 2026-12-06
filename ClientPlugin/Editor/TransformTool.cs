@@ -30,8 +30,8 @@ public sealed class TransformTool
     private readonly SelectionVolume volume;
     private readonly TransformGizmo gizmo = new TransformGizmo();
 
-    // The move waiting to be applied, and where the current gizmo drag started
-    private PendingMove move;
+    // The move or copy waiting to be applied, and where the current gizmo drag started
+    private PendingTransform move;
     private MatrixI dragBaseTransform;
     private BoundingBoxI dragBaseBounds;
 
@@ -69,7 +69,7 @@ public sealed class TransformTool
                 return null;
 
             var offset = move.TargetBounds.Min - move.Bounds.Min;
-            return $"Moving {Counts.Blocks(move.Blocks.Count)}   offset ({offset.X}, {offset.Y}, {offset.Z})   {move.Status}";
+            return $"{move.Verb} {Counts.Blocks(move.Blocks.Count)}   offset ({offset.X}, {offset.Y}, {offset.Z})   {move.Status}";
         }
     }
 
@@ -97,6 +97,27 @@ public sealed class TransformTool
 
     private void ShowMessage(string text, Color color, int milliseconds = 2500) => showMessage(text, color, milliseconds);
 
+    /// <summary>
+    /// Starts placing a copy of the selection: a see-through copy on top of it, with the Move tool's gizmo to drag
+    /// it somewhere free. It is added where it is let go once nothing is in the way. False if the selection isn't
+    /// on one grid.
+    /// </summary>
+    public bool StartCopy()
+    {
+        gizmo.EndDrag();
+        volume.CancelDrag();
+        CancelMove();
+
+        var copy = PendingCopy.Start(selection.Blocks);
+        if (copy == null)
+            return false;
+
+        move = copy;
+        if (Tool is not (EditTool.Move or EditTool.Rotate))
+            SetTool(EditTool.Move);
+        return true;
+    }
+
     public void SetTool(EditTool value)
     {
         if (IsBuilderActive)
@@ -119,15 +140,16 @@ public sealed class TransformTool
             {
                 gizmo.EndDrag();
                 CancelMove();
-                ShowMessage("The blocks being moved changed, the move was cancelled", Color.OrangeRed);
+                ShowMessage($"The blocks changed under it. {move.CancelledMessage}", Color.OrangeRed);
             }
             else if (IsMouseTaken)
             {
-                // Taking a block or pasting ends the move. It is never applied without asking: a waiting move is
-                // one that is blocked.
+                // Taking a block or pasting ends the move or copy. It is never applied without asking: a waiting one
+                // is blocked, or a copy not moved yet.
+                var cancelled = move.CancelledMessage;
                 gizmo.EndDrag();
                 CancelMove();
-                ShowMessage("Move cancelled", Theme.Accent);
+                ShowMessage(cancelled, Theme.Accent);
             }
             else
             {
@@ -171,8 +193,9 @@ public sealed class TransformTool
 
         if (move != null)
         {
+            var cancelled = move.CancelledMessage;
             CancelMove();
-            ShowMessage("Move cancelled", Theme.Accent);
+            ShowMessage(cancelled, Theme.Accent);
             return true;
         }
 
@@ -311,7 +334,7 @@ public sealed class TransformTool
         {
             case null:
                 return;
-            case MoveOutcome.Unchanged:
+            case MoveOutcome.Unchanged when move.DropWhenUnchanged:
                 CancelMove();
                 break;
             case MoveOutcome.Free:
@@ -320,7 +343,7 @@ public sealed class TransformTool
                 ApplyMove();
                 break;
             default:
-                ShowMessage($"{move.Status}: move on, or Esc to cancel", move.Color, 4000);
+                ShowMessage($"{move.Status}: drag it on, or Esc to cancel", move.Color, 4000);
                 break;
         }
     }
@@ -332,7 +355,7 @@ public sealed class TransformTool
             return;
 
         move.SetTransform(dragBaseTransform);
-        if (move.Outcome == MoveOutcome.Unchanged)
+        if (move.Outcome == MoveOutcome.Unchanged && move.DropWhenUnchanged)
             CancelMove();
     }
 
@@ -347,22 +370,20 @@ public sealed class TransformTool
             return;
         }
 
-        var count = move.Blocks.Count;
-        var outcome = move.Outcome;
-        var verb = CellTransform.IsTurn(move.Transform) ? "Turned" : "Moved";
-        var status = move.Status;
-        var applied = move.Apply();
+        var warn = move.Outcome is MoveOutcome.Splits or MoveOutcome.LosesBlocks;
+        var blocks = move.Apply(out var message);
         move = null;
 
-        // The selection box and the gizmo follow the blocks to where they are now
-        selection.Touch();
+        // The selection box and the gizmo follow the blocks (or go to the copy, which a following drag moves)
+        if (blocks == null)
+        {
+            selection.Touch();
+            ShowMessage(message ?? "The blocks could not be moved", Color.OrangeRed);
+            return;
+        }
 
-        if (!applied)
-            ShowMessage("The blocks could not be moved", Color.OrangeRed);
-        else if (outcome is MoveOutcome.Splits or MoveOutcome.LosesBlocks)
-            ShowMessage($"{verb} {Counts.Blocks(count)}. {status}: it splits when the editor closes", Theme.Warning, 4000);
-        else if (outcome != MoveOutcome.Unchanged)
-            ShowMessage($"{verb} {Counts.Blocks(count)}", Theme.Accent);
+        selection.Set(blocks);
+        ShowMessage(message, warn ? Theme.Warning : Theme.Accent, warn ? 4000 : 2500);
     }
 
     private void CancelMove()
@@ -412,7 +433,7 @@ public sealed class TransformTool
         if (move == null || gizmo.IsDragging)
             return;
 
-        var text = $"Moving {Counts.Blocks(move.Blocks.Count)}:  {move.Status}";
+        var text = $"{move.Verb} {Counts.Blocks(move.Blocks.Count)}: {move.Status}";
         var padding = ui.Px(8);
         var rowHeight = ui.Px(28);
         var gap = ui.Px(6);
@@ -424,11 +445,8 @@ public sealed class TransformTool
         ui.Label(new Vector2(rect.X + padding, rect.Center.Y), text, move.Color, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
         var x = rect.X + padding + textWidth + ui.Px(16);
-        if (ui.Button(new RectangleF(x, rect.Y + padding, cancelWidth, rowHeight), "Cancel", hint: "Leave the blocks where they are (Esc)"))
-        {
-            CancelMove();
-            ShowMessage("Move cancelled", Theme.Accent);
-        }
+        if (ui.Button(new RectangleF(x, rect.Y + padding, cancelWidth, rowHeight), "Cancel", hint: "Leave everything as it is (Esc)"))
+            TryCancel();
     }
 
     #endregion

@@ -41,11 +41,15 @@ public static partial class UndoHistory
 
         /// <param name="label">The step's name, null to describe what it did.</param>
         /// <param name="waitFrames">How long to wait for the first change.</param>
-        public Capture(string label, int waitFrames)
+        /// <param name="committed">Gets the blocks the step added once it is done.</param>
+        public Capture(string label, int waitFrames, Action<List<MySlimBlock>> committed)
         {
             this.label = label;
             this.waitFrames = waitFrames;
+            Committed = committed;
         }
+
+        public Action<List<MySlimBlock>> Committed { get; }
 
         public bool HasChanges => order.Count > 0;
 
@@ -125,8 +129,10 @@ public static partial class UndoHistory
             Log(grid).Closed = (MyObjectBuilder_CubeGrid)grid.GetObjectBuilder(copy: true);
         }
 
-        public Step Finish()
+        /// <summary>The step, and the blocks it added (grid, min, subtype).</summary>
+        public Step Finish(out List<(long Grid, Vector3I Min, string Subtype)> added)
         {
+            added = new List<(long, Vector3I, string)>();
             var records = new List<Record>();
             int placed = 0, removed = 0, painted = 0, gridsAdded = 0, gridsRemoved = 0;
 
@@ -139,6 +145,7 @@ public static partial class UndoHistory
 
                     var builder = (MyObjectBuilder_CubeGrid)newGrid.GetObjectBuilder(copy: true);
                     records.Add(new GridRecord { Builder = builder, Appeared = true });
+                    added.AddRange(newGrid.GetBlocks().Select(block => (id, block.Min, block.BlockDefinition.Id.SubtypeName)));
                     placed += newGrid.BlocksCount;
                     gridsAdded++;
                     continue;
@@ -171,6 +178,7 @@ public static partial class UndoHistory
                     continue;
 
                 records.Add(record);
+                added.AddRange(record.After.Select(saved => (id, (Vector3I)saved.Builder.Min, saved.Builder.SubtypeName)));
                 placed += record.After.Count;
                 removed += record.Before.Count;
                 painted += record.Paints.Count;

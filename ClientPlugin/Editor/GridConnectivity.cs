@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
+using VRage.Game;
 using VRageMath;
 
 namespace ClientPlugin.Editor;
@@ -83,6 +84,91 @@ public static class GridConnectivity
         var groups = pieces.Groups();
         lost = groups.Where(piece => !piece.StandsAlone).Sum(piece => piece.Blocks.Count);
         return groups.Count;
+    }
+
+    /// <summary>
+    /// How many pieces a copy of the <paramref name="blocks"/> at the transform would be in that don't hold on to the
+    /// grid (the blocks themselves stay where they are). <paramref name="lost"/> counts the copied blocks in such
+    /// pieces without any block that can stand alone.
+    /// </summary>
+    public static int LooseCopyPieces(MyCubeGrid grid, List<MySlimBlock> blocks, MatrixI transform, out int lost)
+    {
+        var index = new Dictionary<MySlimBlock, int>(blocks.Count);
+        for (var i = 0; i < blocks.Count; i++)
+            index[blocks[i]] = i;
+
+        var parent = Enumerable.Range(0, blocks.Count).ToArray();
+        int Find(int i)
+        {
+            while (parent[i] != i)
+                i = parent[i] = parent[parent[i]];
+            return i;
+        }
+
+        // The copy holds together like the blocks it copies
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            foreach (var neighbour in blocks[i].Neighbours)
+            {
+                if (index.TryGetValue(neighbour, out var j))
+                    parent[Find(i)] = Find(j);
+            }
+        }
+
+        var attached = new HashSet<int>();
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            if (attached.Contains(Find(i)))
+                continue;
+
+            var block = blocks[i];
+            var definition = block.BlockDefinition;
+            var mountPoints = definition.GetBuildProgressModelMountPoints(block.BuildLevelRatio);
+            var orientation = MatrixI.Transform(ref block.Orientation, ref transform);
+            var position = Vector3I.Transform(block.Position, transform);
+            var box = CellTransform.Apply(transform, CellBox.Of(block));
+            if (TouchesGrid(grid, definition, mountPoints, orientation, position, box))
+                attached.Add(Find(i));
+        }
+
+        var loose = new HashSet<int>();
+        var standAlone = new HashSet<int>();
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var root = Find(i);
+            if (attached.Contains(root))
+                continue;
+
+            loose.Add(root);
+            if (blocks[i].BlockDefinition.IsStandAlone)
+                standAlone.Add(root);
+        }
+
+        lost = Enumerable.Range(0, blocks.Count).Count(i => loose.Contains(Find(i)) && !standAlone.Contains(Find(i)));
+        return loose.Count;
+    }
+
+    /// <summary>A block at the orientation and position would be connected to a block of the grid next to it.</summary>
+    private static bool TouchesGrid(MyCubeGrid grid, Sandbox.Definitions.MyCubeBlockDefinition definition, Sandbox.Definitions.MyCubeBlockDefinition.MountPoint[] mountPoints,
+        MyBlockOrientation orientation, Vector3I position, BoundingBoxI box)
+    {
+        foreach (var direction in Directions)
+        {
+            var normal = direction;
+            foreach (var cell in CellBox.FaceCells(box, direction))
+            {
+                var other = grid.GetCubeBlock(cell + direction);
+                if (other == null)
+                    continue;
+
+                var otherMountPoints = other.BlockDefinition.GetBuildProgressModelMountPoints(other.BuildLevelRatio);
+                if (MyCubeGrid.CheckMountPointsForSide(definition, mountPoints, ref orientation, ref position, ref normal,
+                        other.BlockDefinition, otherMountPoints, ref other.Orientation, ref other.Position))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The grid's blocks, joined into pieces as connections are found.</summary>
