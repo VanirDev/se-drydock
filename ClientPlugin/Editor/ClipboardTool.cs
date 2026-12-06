@@ -24,12 +24,14 @@ public sealed class ClipboardTool
     private readonly Func<MySlimBlock> blockUnderCursor;
     private readonly Func<Vector3D> viewPosition;
     private readonly Action<string, Color, int> showMessage;
+    private readonly Action dropTransientState;
 
     /// <param name="blockUnderCursor">The paste preview hangs from this block when it is selected.</param>
     /// <param name="viewPosition">Where the paste preview is seen from.</param>
     public ClipboardTool(Selection selection, TransformTool transform, SelectionCommands commands, Func<MySlimBlock> blockUnderCursor,
-        Func<Vector3D> viewPosition, Action<string, Color, int> showMessage)
+        Func<Vector3D> viewPosition, Action<string, Color, int> showMessage, Action dropTransientState)
     {
+        this.dropTransientState = dropTransientState;
         this.selection = selection;
         this.transform = transform;
         this.commands = commands;
@@ -96,6 +98,8 @@ public sealed class ClipboardTool
             return false;
         }
 
+        // Previews (the paint tool's colours) must not be copied
+        dropTransientState();
         BlockInHand.PutAway();
         if (!CopyPaste.Copy(selection, blockUnderCursor(), viewPosition(), showPreview))
             return false;

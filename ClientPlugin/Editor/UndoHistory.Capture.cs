@@ -184,7 +184,7 @@ public static partial class UndoHistory
                 painted += record.Paints.Count;
             }
 
-            var name = label?.Replace("{n}", Counts.Blocks(placed)) ?? Describe(placed, removed, painted, gridsAdded, gridsRemoved);
+            var name = label?.Replace("{n}", Counts.Blocks(placed)).Replace("{p}", Counts.Blocks(painted)) ?? Describe(placed, removed, painted, gridsAdded, gridsRemoved);
             return new Step(name, records);
         }
 

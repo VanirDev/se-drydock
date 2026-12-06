@@ -13,6 +13,7 @@ public enum EditTool
     Select,
     Move,
     Rotate,
+    Paint,
 }
 
 /// <summary>
@@ -78,7 +79,7 @@ public sealed class TransformTool
     /// <summary>A block in hand or a paste preview has the mouse.</summary>
     private static bool IsMouseTaken => IsBuilderActive || CopyPaste.IsPasting;
 
-    private bool IsGizmoShown => Tool != EditTool.Select && !IsMouseTaken && GizmoTarget(out _, out _);
+    private bool IsGizmoShown => Tool is EditTool.Move or EditTool.Rotate && !IsMouseTaken && GizmoTarget(out _, out _);
 
     private bool IsVolumeShown => Tool == EditTool.Select && move == null && !IsMouseTaken && volume.IsVisible;
 
@@ -123,6 +124,18 @@ public sealed class TransformTool
         if (IsBuilderActive)
             BlockInHand.PutAway();
         CopyPaste.Cancel();
+
+        // The handles belong to their tools: leaving Move and Rotate ends a gizmo drag and a waiting move or copy,
+        // leaving Select ends a face drag
+        if (Tool is EditTool.Move or EditTool.Rotate && value is not (EditTool.Move or EditTool.Rotate))
+        {
+            gizmo.EndDrag();
+            CancelMove();
+        }
+
+        if (value != EditTool.Select)
+            volume.CancelDrag();
+
         Tool = value;
         gizmo.RotateMode = value == EditTool.Rotate;
     }
@@ -259,6 +272,8 @@ public sealed class TransformTool
                 SetTool(EditTool.Move);
             else if (input.IsNewKeyPressed(MyKeys.E))
                 SetTool(EditTool.Rotate);
+            else if (input.IsNewKeyPressed(MyKeys.B))
+                SetTool(EditTool.Paint);
         }
 
         return move != null;

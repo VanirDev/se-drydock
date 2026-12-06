@@ -46,7 +46,7 @@ Early development. Planned order of work:
 | PgUp / PgDn / Home / End / Ins / Del | Rotate the block (vanilla rotation keys) |
 | Left click, nothing in hand | Select a block (Shift adds, Ctrl toggles, empty space clears) |
 | Left drag, nothing in hand | Box select: left to right selects blocks inside, right to left also blocks it touches (Shift adds, Ctrl removes) |
-| Q / W / E, or Select / Move / Rotate in the toolbar | Switch tool |
+| Q / W / E / B, or Select / Move / Rotate / Paint in the toolbar | Switch tool |
 | Drag a face handle of the selection box (Select) | Grow or shrink the box one cell at a time: blocks it grows over are selected, blocks it leaves are deselected |
 | Drag an arrow or a plane square (Move) | Move the selection in whole cells along the grid's axes |
 | Drag a ring (Rotate) | Turn the selection in quarter turns around its centre |
@@ -54,6 +54,7 @@ Early development. Planned order of work:
 | Ctrl + Z / Ctrl + Y (or Ctrl + Shift + Z), Undo / Redo in the toolbar | Undo and redo: placing, removing, painting, moving, turning, pasting and deleting blocks, also grids that appeared or went away. What an undo brings back or moves is selected. The history is kept until the world unloads; a step that no longer fits the grid (something was built or removed in the meantime) clears it |
 | Ctrl + A | Select every block of the target grid and its subgrids |
 | Delete | Remove the selected blocks (asks first for 100 or more, or a whole grid) |
+| B, or Paint in the toolbar | Paint tool: the blocks where the cursor points show the colour and skin from the colour picker before you click. Click paints them, drag keeps painting (one undo step per stroke). Radius (Shift + wheel, [ and ], or the slider in the tool's bar) paints the blocks around the cursor too; "Surface only" keeps to the surface the cursor points at. Alt + click takes a block's colour and skin. Esc goes back to Select |
 | Paint (properties panel) | Paint the selection with the colour and skin from the colour picker |
 | P, or Colors in the toolbar | Open the game's colour picker |
 | Ctrl + C | Copy the selection: a see-through copy appears on top of it with the Move gizmo. Drag it somewhere free and let go to add it; the copy is then selected. Esc cancels. A selection on several grids is only copied, for Ctrl + V |
