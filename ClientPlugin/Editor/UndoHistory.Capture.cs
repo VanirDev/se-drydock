@@ -155,9 +155,14 @@ public static partial class UndoHistory
 
                 if (log.Closed != null)
                 {
-                    records.Add(new GridRecord { Builder = StartOf(log), Appeared = false });
+                    // A grid that had no blocks before the step has nothing to bring back
+                    var start = StartOf(log);
+                    if (start.CubeBlocks.Count == 0)
+                        continue;
+
+                    records.Add(new GridRecord { Builder = start, Appeared = false });
                     gridsRemoved++;
-                    removed += log.Closed.CubeBlocks.Count + log.Start.Values.Count(saved => saved != null);
+                    removed += start.CubeBlocks.Count;
                     continue;
                 }
 
