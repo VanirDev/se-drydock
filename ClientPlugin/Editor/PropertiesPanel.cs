@@ -20,7 +20,14 @@ public sealed class PropertiesPanel
 {
     private readonly Selection selection;
 
+    private readonly SubassemblyNameField nameField = new SubassemblyNameField();
     private int summaryVersion = -1;
+    private int subassembliesVersion = -1;
+
+    // The grid the selected blocks are on (null for several), and the subassemblies they hold completely
+    private MyCubeGrid blocksGrid;
+    private List<Subassembly> wholeSubassemblies = new List<Subassembly>();
+    private bool exactlyOneSubassembly;
     private List<(MyCubeBlockDefinition Definition, int Count)> groups = new List<(MyCubeBlockDefinition, int)>();
     private int gridCount;
     private float mass;
@@ -41,12 +48,21 @@ public sealed class PropertiesPanel
     /// <summary>Make the grid the one being edited.</summary>
     public event Action<MyCubeGrid> FocusRequested;
 
+    /// <summary>Make a subassembly of the selected blocks.</summary>
+    public event Action MakeSubassemblyRequested;
+
+    /// <summary>Break up the selected subassemblies.</summary>
+    public event Action BreakUpRequested;
+
     public void Draw(Ui ui, RectangleF area)
     {
         if (selection.IsEmpty)
+        {
+            nameField.Draw(ui, default, null, null);
             return;
+        }
 
-        if (summaryVersion != selection.Version)
+        if (summaryVersion != selection.Version || subassembliesVersion != Subassemblies.Version)
             Summarize();
 
         ui.Panel(area);
@@ -60,13 +76,40 @@ public sealed class PropertiesPanel
         var wholeGrids = selection.IsWholeGrids ? selection.WholeGrids() : null;
         var wholeGrid = wholeGrids?.Count == 1 ? wholeGrids[0] : null;
         var title = wholeGrid != null ? "SELECTED GRID"
+            : exactlyOneSubassembly ? $"SUBASSEMBLY  {selection.Count} BLOCKS"
             : selection.Count == 1 ? "SELECTED BLOCK"
             : $"SELECTED  {selection.Count} BLOCKS";
         ui.Label(new Vector2(x, y + rowHeight / 2), title, Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         y += rowHeight + gap;
 
-        // Actions at the bottom
+        // The subassembly's name, changed by typing into it
+        nameField.Draw(ui, new RectangleF(x, y, width, rowHeight), blocksGrid, exactlyOneSubassembly ? wholeSubassemblies[0] : null);
+        if (exactlyOneSubassembly)
+            y += rowHeight + gap;
+
+        // Actions at the bottom, with the subassembly actions on a row of their own above them
         var buttonsTop = area.Bottom - padding - rowHeight;
+        var contentBottom = buttonsTop;
+        if (blocksGrid != null && wholeGrid == null)
+        {
+            contentBottom = buttonsTop - rowHeight - gap;
+            var gx = x;
+            if (!exactlyOneSubassembly)
+            {
+                var w = ui.ButtonWidth("Make subassembly");
+                if (ui.Button(new RectangleF(gx, contentBottom, w, rowHeight), "Make subassembly", hint: "Group the selected blocks so they are selected, moved and copied as one (Ctrl + G)"))
+                    MakeSubassemblyRequested?.Invoke();
+                gx += w + gap;
+            }
+
+            if (wholeSubassemblies.Count > 0)
+            {
+                var label = wholeSubassemblies.Count == 1 ? "Break up" : $"Break up {wholeSubassemblies.Count}";
+                if (ui.Button(new RectangleF(gx, contentBottom, ui.ButtonWidth(label), rowHeight), label, hint: "Turn the subassembly back into single blocks, the blocks stay (Ctrl + Shift + G)"))
+                    BreakUpRequested?.Invoke();
+            }
+        }
+
         var bx = x;
         bool ActionButton(string label, string hint)
         {
@@ -96,7 +139,7 @@ public sealed class PropertiesPanel
         if (ActionButton("Clear", "Clear the selection (Esc)"))
             selection.Clear();
 
-        var content = new RectangleF(x, y, width, buttonsTop - gap - y);
+        var content = new RectangleF(x, y, width, contentBottom - gap - y);
         if (wholeGrid != null)
             DrawGrid(ui, content, wholeGrid);
         else if (selection.Count == 1)
@@ -122,6 +165,11 @@ public sealed class PropertiesPanel
         }
 
         gridCount = grids.Count;
+
+        subassembliesVersion = Subassemblies.Version;
+        blocksGrid = grids.Count == 1 ? grids.First() : null;
+        wholeSubassemblies = blocksGrid == null ? new List<Subassembly>() : Subassemblies.WholeIn(selection, blocksGrid);
+        exactlyOneSubassembly = wholeSubassemblies.Count == 1 && Subassemblies.Blocks(blocksGrid, wholeSubassemblies[0]).Count == selection.Count;
         groups = counts.Select(pair => (pair.Key, pair.Value))
             .OrderByDescending(group => group.Item2)
             .ThenBy(group => group.Item1.DisplayNameText)

@@ -242,6 +242,29 @@ public static partial class UndoHistory
         }
     }
 
+    /// <summary>A grid's subassemblies before and after the step.</summary>
+    private sealed class SubassemblyRecord : Record
+    {
+        private readonly long gridId;
+        private readonly string before;
+        private readonly string after;
+
+        public SubassemblyRecord(long gridId, string before, string after)
+        {
+            this.gridId = gridId;
+            this.before = before;
+            this.after = after;
+        }
+
+        public override string Check(bool undo) => FindGrid(gridId) == null ? "its grid is gone" : null;
+
+        public override int Apply(bool undo, List<MySlimBlock> affected)
+        {
+            Subassemblies.Restore(FindGrid(gridId), undo ? before : after);
+            return 0;
+        }
+    }
+
     /// <summary>A block as it was, with the terminal groups it was in.</summary>
     private sealed class SavedBlock
     {

@@ -235,8 +235,21 @@ public static partial class UndoHistory
 
     internal static void OnRemoving(MyCubeGrid grid, MySlimBlock block)
     {
+        if (!Watched(grid))
+            return;
+
+        Current.Removing(grid, block, removingByBuilder);
+
+        // A removed block leaves its subassembly, in this step; blocks moved to another grid take theirs along
+        if (!grid.IsBlockTrasferInProgress)
+            Subassemblies.Removing(grid, block);
+    }
+
+    /// <summary>The grid's subassemblies are about to change: the step being recorded notes them as they were.</summary>
+    internal static void OnSubassembliesChanging(MyCubeGrid grid)
+    {
         if (Watched(grid))
-            Current.Removing(grid, block, removingByBuilder);
+            Current.SubassembliesChanging(grid);
     }
 
     internal static void OnAdded(MyCubeGrid grid, MySlimBlock block)

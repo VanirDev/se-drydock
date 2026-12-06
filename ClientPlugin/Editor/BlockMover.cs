@@ -40,6 +40,7 @@ public static class BlockMover
     public static void Move(MyCubeGrid grid, List<MySlimBlock> blocks, MatrixI transform)
     {
         var moving = new HashSet<MySlimBlock>(blocks);
+        var before = blocks.Select(block => block.Min).ToList();
         var oldBoxes = blocks.Select(CellBox.Of).ToList();
 
         var memberships = TerminalGroups.Memberships(grid, moving);
@@ -80,6 +81,8 @@ public static class BlockMover
                 grid.SetCubeDirty(cell);
         }
 
+        // Subassemblies keep their moved members
+        Subassemblies.Moved(grid, before, blocks.Select(block => block.Min).ToList());
         grid.DetectDisconnectsAfterFrame();
     }
 

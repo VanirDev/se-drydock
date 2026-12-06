@@ -84,10 +84,12 @@ public sealed class SelectTool
         if (input.IsLeftMousePressed())
             return;
 
+        // Alt picks single blocks inside subassemblies, otherwise a subassembly is picked as a whole
+        var single = input.IsAnyAltKeyPressed();
         if (IsBoxing)
-            ApplyBox(boxGrids(), Selection.ModeFromKeys(input, SelectionMode.Remove));
+            ApplyBox(boxGrids(), Selection.ModeFromKeys(input, SelectionMode.Remove), single);
         else
-            ApplyClick(pressedBlock, Selection.ModeFromKeys(input));
+            ApplyClick(pressedBlock, Selection.ModeFromKeys(input), single);
 
         Cancel();
     }
@@ -98,7 +100,7 @@ public sealed class SelectTool
     /// </summary>
     public bool PicksWholeGrid(MySlimBlock block) => block != null && !focus.Contains(block.CubeGrid) && !selection.ContainsGrid(block.CubeGrid);
 
-    private void ApplyClick(MySlimBlock block, SelectionMode mode)
+    private void ApplyClick(MySlimBlock block, SelectionMode mode, bool single)
     {
         if (block == null)
         {
@@ -107,11 +109,11 @@ public sealed class SelectTool
             return;
         }
 
-        var picked = PicksWholeGrid(block) ? block.CubeGrid.GetBlocks().ToList() : new List<MySlimBlock> { block };
+        var picked = PicksWholeGrid(block) ? block.CubeGrid.GetBlocks().ToList() : Subassemblies.Pick(block, single);
         selection.Apply(picked, mode);
     }
 
-    private void ApplyBox(IEnumerable<MyCubeGrid> grids, SelectionMode mode)
+    private void ApplyBox(IEnumerable<MyCubeGrid> grids, SelectionMode mode, bool single)
     {
         var box = Box;
         var crossing = IsCrossing;
@@ -128,7 +130,7 @@ public sealed class SelectTool
             }
         }
 
-        selection.Apply(found, mode);
+        selection.Apply(single ? found : Subassemblies.Expand(found), mode);
     }
 
     private bool IsInBox(MySlimBlock block, RectangleF box, bool crossing)

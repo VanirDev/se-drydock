@@ -31,4 +31,7 @@ public static class Theme
     public static readonly Color Good = new Color(90, 220, 110);
     public static readonly Color Warning = new Color(255, 160, 40);
     public static readonly Color Bad = new Color(255, 70, 60);
+
+    // Subassemblies in the world and in the grids panel
+    public static readonly Color Subassembly = new Color(200, 120, 255);
 }

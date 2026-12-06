@@ -163,6 +163,9 @@ public sealed class Ui
 
     public void ClearFocus() => focusedId = null;
 
+    /// <summary>The text box with this id has the keyboard.</summary>
+    public bool IsFocused(string id) => focusedId == id;
+
     public void Hint(string text) => tooltip = text;
 
     /// <summary>Marks an area drawn by something else (e.g. a game control) as UI, so world input ignores the mouse there.</summary>

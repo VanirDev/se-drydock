@@ -26,6 +26,17 @@ public sealed class BlockPicker
 
     public bool HasBlock => Block != null;
 
+    /// <summary>The block under the cursor for the status bar, null if there is none.</summary>
+    public string Describe()
+    {
+        if (Block == null)
+            return null;
+
+        var size = Grid.GridSizeEnum == VRage.Game.MyCubeSize.Large ? "Large" : "Small";
+        var position = Block.Position;
+        return $"{Block.BlockDefinition.DisplayNameText}   {size} grid \"{Grid.DisplayName}\"   ({position.X}, {position.Y}, {position.Z})";
+    }
+
     public void Clear()
     {
         Grid = null;

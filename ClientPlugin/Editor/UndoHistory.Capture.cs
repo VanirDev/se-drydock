@@ -36,6 +36,9 @@ public static partial class UndoHistory
         private readonly Dictionary<long, GridLog> grids = new Dictionary<long, GridLog>();
         private readonly Dictionary<long, MyCubeGrid> created = new Dictionary<long, MyCubeGrid>();
         private readonly List<long> order = new List<long>();
+
+        // Each grid's subassemblies as they were before the step, the first time the step changes them
+        private readonly Dictionary<MyCubeGrid, string> subassembliesBefore = new Dictionary<MyCubeGrid, string>();
         private int waitFrames;
         private int quietFrames;
 
@@ -113,6 +116,15 @@ public static partial class UndoHistory
                 log.Painted[block.Min] = (block.ColorMaskHSV, block.SkinSubtypeId);
         }
 
+        public void SubassembliesChanging(MyCubeGrid grid)
+        {
+            if (created.ContainsKey(grid.EntityId) || subassembliesBefore.ContainsKey(grid))
+                return;
+
+            Log(grid);
+            subassembliesBefore[grid] = Subassemblies.Snapshot(grid);
+        }
+
         public void GridAdded(MyCubeGrid grid)
         {
             Changed();
@@ -167,6 +179,9 @@ public static partial class UndoHistory
                     if (start.CubeBlocks.Count == 0)
                         continue;
 
+                    if (subassembliesBefore.TryGetValue(log.Grid, out var subassemblies))
+                        GridStorage.Write(start, Subassemblies.Key, subassemblies);
+
                     records.Add(new GridRecord { Builder = start, Appeared = false });
                     gridsRemoved++;
                     removed += start.CubeBlocks.Count;
@@ -182,6 +197,18 @@ public static partial class UndoHistory
                 placed += record.After.Count;
                 removed += record.Before.Count;
                 painted += record.Paints.Count;
+            }
+
+            // Subassemblies of grids that are there before and after, after their blocks (undone first)
+            foreach (var pair in subassembliesBefore)
+            {
+                var grid = pair.Key;
+                if (grid.MarkedForClose || grid.Closed || grids[grid.EntityId].Closed != null)
+                    continue;
+
+                var after = Subassemblies.Snapshot(grid);
+                if (after != pair.Value)
+                    records.Add(new SubassemblyRecord(grid.EntityId, pair.Value, after));
             }
 
             var name = label?.Replace("{n}", Counts.Blocks(placed)).Replace("{p}", Counts.Blocks(painted)) ?? Describe(placed, removed, painted, gridsAdded, gridsRemoved);

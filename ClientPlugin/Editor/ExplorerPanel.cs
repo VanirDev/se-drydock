@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.UI;
 using Sandbox.Game.Entities;
+using Sandbox.Game.Entities.Cube;
 using Sandbox.Game.World;
 using VRage.Game;
 using VRage.Input;
@@ -22,8 +23,29 @@ public sealed class ExplorerPanel
     private const int MaxVisibleRows = 9;
     private const int DoubleClickMilliseconds = 400;
 
-    private readonly List<(MyCubeGrid Grid, int Depth)> rows = new List<(MyCubeGrid, int)>();
+    private readonly List<Row> rows = new List<Row>();
+
+    /// <summary>A grid, or a subassembly of the grid above it.</summary>
+    private readonly struct Row
+    {
+        public readonly MyCubeGrid Grid;
+        public readonly int Depth;
+        public readonly Subassembly Subassembly;
+        /// <summary>The subassembly's blocks when the list was made.</summary>
+        public readonly List<MySlimBlock> Blocks;
+
+        public Row(MyCubeGrid grid, int depth, Subassembly subassembly = null, List<MySlimBlock> blocks = null)
+        {
+            Grid = grid;
+            Depth = depth;
+            Subassembly = subassembly;
+            Blocks = blocks;
+        }
+    }
+
+
     private int framesToRefresh;
+    private int subassembliesVersion = -1;
     private float scroll;
     private MyCubeGrid lastClicked;
     private int lastClickTime;
@@ -33,6 +55,9 @@ public sealed class ExplorerPanel
 
     /// <summary>Focus was clicked, or a row double clicked: edit that grid.</summary>
     public event Action<MyCubeGrid> FocusClicked;
+
+    /// <summary>A subassembly row was clicked: select its blocks.</summary>
+    public event Action<MyCubeGrid, Subassembly> SubassemblyClicked;
 
     /// <summary>The height the panel needs at the current UI scale.</summary>
     public float Height(Ui ui) => ui.Px(34) + Math.Max(1, Math.Min(rows.Count, MaxVisibleRows)) * RowHeight(ui) + ui.Px(10);
@@ -53,26 +78,41 @@ public sealed class ExplorerPanel
         }
 
         var listed = new HashSet<MyCubeGrid>();
-        if (focus.Grid != null && grids.Contains(focus.Grid))
-        {
-            rows.Add((focus.Grid, 0));
-            listed.Add(focus.Grid);
 
-            // The focus's subgrids (rotor heads, pistons, hinges) right under it
-            foreach (var subgrid in focus.Subgrids().Where(grids.Contains).OrderBy(grid => grid.DisplayName))
+        void AddGrid(MyCubeGrid grid, int depth)
+        {
+            rows.Add(new Row(grid, depth));
+            listed.Add(grid);
+            foreach (var subassembly in Subassemblies.Of(grid).OrderBy(subassembly => subassembly.Name))
             {
-                rows.Add((subgrid, 1));
-                listed.Add(subgrid);
+                var blocks = Subassemblies.Blocks(grid, subassembly);
+                if (blocks.Count > 0)
+                    rows.Add(new Row(grid, depth + 1, subassembly, blocks));
             }
         }
 
+        if (focus.Grid != null && grids.Contains(focus.Grid))
+        {
+            AddGrid(focus.Grid, 0);
+
+            // The focus's subgrids (rotor heads, pistons, hinges) right under it
+            foreach (var subgrid in focus.Subgrids().Where(grids.Contains).OrderBy(grid => grid.DisplayName))
+                AddGrid(subgrid, 1);
+        }
+
         var camera = MySector.MainCamera?.Position ?? Vector3D.Zero;
-        foreach (var grid in grids.Where(grid => !listed.Contains(grid)).OrderBy(grid => grid.PositionComp.WorldAABB.Distance(camera)))
-            rows.Add((grid, 0));
+        foreach (var grid in grids.Where(grid => !listed.Contains(grid)).OrderBy(grid => grid.PositionComp.WorldAABB.Distance(camera)).ToList())
+            AddGrid(grid, 0);
     }
 
     public void Draw(Ui ui, RectangleF area, EditFocus focus, Selection selection)
     {
+        if (subassembliesVersion != Subassemblies.Version)
+        {
+            subassembliesVersion = Subassemblies.Version;
+            framesToRefresh = 0;
+        }
+
         if (--framesToRefresh <= 0 || rows.Any(row => row.Grid.MarkedForClose))
         {
             Refresh(focus);
@@ -83,7 +123,7 @@ public sealed class ExplorerPanel
         var padding = ui.Px(10);
         var header = new Vector2(area.X + padding, area.Y + ui.Px(17));
         ui.Label(header, "GRIDS", Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-        ui.Label(new Vector2(area.Right - padding, header.Y), $"{rows.Count}", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+        ui.Label(new Vector2(area.Right - padding, header.Y), $"{rows.Count(row => row.Subassembly == null)}", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
 
         var rowHeight = RowHeight(ui);
         var viewport = new RectangleF(area.X + ui.Px(4), area.Y + ui.Px(34), area.Width - ui.Px(8), area.Bottom - ui.Px(6) - (area.Y + ui.Px(34)));
@@ -97,16 +137,44 @@ public sealed class ExplorerPanel
         using (ui.Clip(viewport))
         {
             var y = viewport.Y - scroll;
-            foreach (var (grid, depth) in rows)
+            foreach (var row in rows)
             {
                 var rect = new RectangleF(viewport.X, y, viewport.Width - ui.Px(6), rowHeight);
                 y += rowHeight;
                 if (rect.Bottom < viewport.Y || rect.Y > viewport.Bottom)
                     continue;
 
-                DrawRow(ui, rect, grid, depth, grid == focus.Grid, selection.ContainsGrid(grid));
+                if (row.Subassembly != null)
+                    DrawSubassemblyRow(ui, rect, row, selection);
+                else
+                    DrawRow(ui, rect, row.Grid, row.Depth, row.Grid == focus.Grid, selection.ContainsGrid(row.Grid));
             }
         }
+    }
+
+
+    private void DrawSubassemblyRow(Ui ui, RectangleF rect, Row row, Selection selection)
+    {
+        var hovered = ui.IsHovered(rect);
+        var selected = row.Blocks.All(selection.Contains);
+        if (selected)
+            ui.Fill(rect, Theme.ButtonActive);
+        else if (hovered)
+            ui.Fill(rect, Theme.ButtonHover);
+
+        var x = rect.X + ui.Px(10) + row.Depth * ui.Px(16);
+        ui.Fill(new RectangleF(x, rect.Center.Y - ui.Px(4), ui.Px(8), ui.Px(8)), Theme.Subassembly);
+        x += ui.Px(14);
+        var countText = row.Blocks.Count.ToString("N0");
+        var right = rect.Right - ui.Px(8);
+        ui.Label(new Vector2(x, rect.Center.Y), row.Subassembly.Name, selected || hovered ? Theme.TextBright : Theme.Text,
+            MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, right - ui.MeasureText(countText).X - ui.Px(90) - x));
+        ui.Label(new Vector2(right - ui.MeasureText(countText).X - ui.Px(10), rect.Center.Y), "subassembly", Theme.TextDim,
+            MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+        ui.Label(new Vector2(right, rect.Center.Y), countText, Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+
+        if (hovered && MyInput.Static.IsNewLeftMousePressed())
+            SubassemblyClicked?.Invoke(row.Grid, row.Subassembly);
     }
 
     private void DrawRow(Ui ui, RectangleF rect, MyCubeGrid grid, int depth, bool focused, bool selected)
