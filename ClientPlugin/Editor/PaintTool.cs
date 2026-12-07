@@ -467,7 +467,7 @@ public sealed class PaintTool
 
         if (eyedropBlock != null && IsLive(eyedropBlock))
         {
-            Overlay.DrawHoverHighlight(eyedropBlock);
+            Overlay.DrawFindHighlight(eyedropBlock);
             return;
         }
 

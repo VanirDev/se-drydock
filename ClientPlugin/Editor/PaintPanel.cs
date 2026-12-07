@@ -137,7 +137,7 @@ public sealed class PaintPanel
             if (!IsLive(block))
                 continue;
 
-            Overlay.DrawHoverHighlight(block);
+            Overlay.DrawFindHighlight(block);
             if (++shown >= MaxHighlights)
                 break;
         }
@@ -411,9 +411,28 @@ public sealed class PaintPanel
         usesFrame = frame;
         uses = GridColors.Of(focus.Grids());
 
-        // The colour in use being edited is the one with its colour and skin now (a change may have merged it into another)
+        // The colour in use being edited is the one with its colour and skin now (a change may have merged it into
+        // another). When that colour is gone (an undo, a redo, painting elsewhere), it is the one most of its blocks
+        // have now, and the picker follows them.
+        if (editing == null)
+            return;
+
+        var before = editing.Blocks;
+        editing = uses.FirstOrDefault(use => use.Is(editColor, editSkin));
         if (editing != null)
-            editing = uses.FirstOrDefault(use => use.Is(editColor, editSkin));
+            return;
+
+        var picked = new HashSet<MySlimBlock>(before);
+        editing = uses.Select(use => (Use: use, Count: use.Blocks.Count(picked.Contains)))
+            .Where(pair => pair.Count > 0)
+            .OrderByDescending(pair => pair.Count)
+            .Select(pair => pair.Use)
+            .FirstOrDefault();
+        if (editing != null)
+        {
+            editColor = editing.Color;
+            editSkin = editing.Skin;
+        }
     }
 
     #endregion

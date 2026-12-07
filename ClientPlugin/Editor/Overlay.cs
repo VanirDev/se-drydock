@@ -38,6 +38,16 @@ public static class Overlay
 
     private static readonly Color ObstructionColor = new Color(255, 60, 50);
 
+    private static readonly Color FindColor = new Color(255, 240, 120);
+
+    /// <summary>
+    /// A block to find among others (a colour in use in the paint panel, the eyedropper's block): a pale yellow
+    /// outline twice as thick as a hover, pulsing, so it reads on any paint without covering it.
+    /// </summary>
+    public static void DrawFindHighlight(MySlimBlock block) => DrawBlockOutline(block, FindColor * FindPulse, SelectionMaterial, null, 2f);
+
+    private static float FindPulse => 0.7f + 0.3f * (float)Math.Sin(Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds * 0.008);
+
     /// <summary>Red wireframe around a block that is in the way of a move.</summary>
     public static void DrawObstruction(MySlimBlock block) => DrawBlockOutline(block, ObstructionColor, SelectionMaterial, null);
 
@@ -234,7 +244,7 @@ public static class Overlay
         }
     }
 
-    private static void DrawBlockOutline(MySlimBlock block, Color color, MyStringId material, GridFrame frame)
+    private static void DrawBlockOutline(MySlimBlock block, Color color, MyStringId material, GridFrame frame, float widthScale = 1f)
     {
         frame ??= new GridFrame(block.CubeGrid);
         var grid = block.CubeGrid;
@@ -252,6 +262,8 @@ public static class Overlay
             var distance = (float)Vector3D.Distance(camera.Position, blockWorld.Translation);
             lineWidth = Math.Max(lineWidth, distance * 0.0025f);
         }
+
+        lineWidth *= widthScale;
         var half = new Vector3(0.5f);
         var margin = new Vector3(0.05f);
         var box = new BoundingBoxD(-definition.Center - half - margin, definition.Size - definition.Center - half + margin);
