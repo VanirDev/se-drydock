@@ -87,7 +87,16 @@ public static partial class Overlay
         }
     }
 
-    /// <summary>A box around cells of the grid, for more cells than a shell is drawn for.</summary>
+    /// <summary>Where blocks will go: the symmetric colour.</summary>
+    public static readonly Color GhostColor = new Color(60, 255, 215);
+
+    /// <summary>What will be removed, or a copy that won't fit.</summary>
+    public static readonly Color RemovalColor = new Color(255, 60, 50);
+
+    /// <summary>A see-through ghost of blocks to come: the shell of their cells, with tinted faces.</summary>
+    public static void DrawGhost(MyCubeGrid grid, ICollection<Vector3I> cells, Color color) => DrawCellShell(grid, cells, color * 0.8f, color * 0.16f);
+
+    /// <summary>A box around cells of the grid, for more cells than a ghost is drawn for.</summary>
     public static void DrawGhostBox(MyCubeGrid grid, ICollection<Vector3I> cells, Color color)
     {
         if (cells.Count == 0 || grid == null || grid.MarkedForClose)
@@ -101,8 +110,18 @@ public static partial class Overlay
             max = Vector3I.Max(max, cell);
         }
 
-        DrawCellBox(grid, new BoundingBoxI(min, max), color, 0.05);
+        DrawGhostBox(grid, new BoundingBoxI(min, max), color);
     }
+
+    public static void DrawGhostBox(MyCubeGrid grid, BoundingBoxI cells, Color color)
+    {
+        if (grid != null && !grid.MarkedForClose)
+            DrawCellBox(grid, cells, color, 0.05);
+    }
+
+    /// <summary>What a right click with a block in hand removes besides the block the builder outlines: in red.</summary>
+    public static void DrawRemoval(SymmetrySplit split) =>
+        DrawShell(split.All.Take(MaxTargetOutlines), RemovalColor * 0.9f, RemovalColor * 0.14f);
 
     /// <summary>Two axes along a face with the normal.</summary>
     private static (Vector3I U, Vector3I V) Tangents(Vector3I normal) =>

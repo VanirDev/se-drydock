@@ -46,7 +46,7 @@ public static class WholeSubassemblyRemoval
 
         var removes = Targets.Of(target);
         if (removes.Leads.Count > 1 || removes.Copies.Count > 0)
-            Overlay.DrawTarget(removes);
+            Overlay.DrawRemoval(removes);
     }
 
     /// <summary>Called for every block about to be removed, before it leaves its subassembly.</summary>

@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
+using Sandbox;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
 using VRageMath;
@@ -47,15 +49,70 @@ public sealed class SymmetrySplit
 /// </summary>
 public static class Symmetry
 {
-    /// <summary>Mirror mode is on (the builder's symmetry switch).</summary>
+    private static readonly AccessTools.FieldRef<MyCubeBuilder, bool> BuilderUseSymmetry = AccessTools.FieldRefAccess<MyCubeBuilder, bool>("m_useSymmetry");
+
+    // While the editor is open it has mirror mode and makes every copy itself (BuilderSymmetry); the builder's own
+    // switch stays off, so its mirrored blocks and ghosts aren't made twice
+    private static MyCubeBuilder owner;
+    private static bool editorMirrorMode;
+
+    /// <summary>Mirror mode is on: the builder's symmetry switch, which the editor has while it is open.</summary>
     public static bool MirrorMode
     {
-        get => MyCubeBuilder.Static?.UseSymmetry == true;
+        get => owner != null ? editorMirrorMode : MyCubeBuilder.Static?.UseSymmetry == true;
         set
         {
-            if (MyCubeBuilder.Static != null)
+            if (owner != null)
+                editorMirrorMode = value;
+            else if (MyCubeBuilder.Static != null)
                 MyCubeBuilder.Static.UseSymmetry = value;
         }
+    }
+
+    /// <summary>The editor takes the builder's mirror mode over (true), or hands it back as it is now (false).</summary>
+    public static void TakeOver(bool take)
+    {
+        var builder = MyCubeBuilder.Static;
+        if (take == (owner != null))
+            return;
+
+        if (take)
+        {
+            if (builder == null)
+                return;
+
+            // The field, not the property: setting the property saves the game's settings file
+            editorMirrorMode = BuilderUseSymmetry(builder);
+            BuilderUseSymmetry(builder) = false;
+            owner = builder;
+            return;
+        }
+
+        var mode = editorMirrorMode;
+        if (owner == builder && builder != null)
+        {
+            BuilderUseSymmetry(builder) = mode;
+            if (MySandboxGame.Config.CubeBuilderUseSymmetry != mode)
+            {
+                MySandboxGame.Config.CubeBuilderUseSymmetry = mode;
+                MySandboxGame.Config.Save();
+            }
+        }
+
+        owner = null;
+    }
+
+    /// <summary>
+    /// Once per frame while the editor has mirror mode: the builder turns its own switch on when its planes are set
+    /// with its keys. That turns the editor's on instead.
+    /// </summary>
+    public static void KeepBuilderOff()
+    {
+        if (owner == null || owner != MyCubeBuilder.Static || !BuilderUseSymmetry(owner))
+            return;
+
+        BuilderUseSymmetry(owner) = false;
+        editorMirrorMode = true;
     }
 
     /// <summary>

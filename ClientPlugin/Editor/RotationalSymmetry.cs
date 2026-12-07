@@ -42,8 +42,8 @@ public readonly record struct RotationSettings(bool Enabled, int Axis, int Order
 /// <summary>
 /// Rotational symmetry of a grid: copies turned around an axis through the grid, two (half turns) or four (quarter
 /// turns) in all. Its turns are symmetric copies like the mirror planes' (<see cref="Symmetry.Of"/>), so selections,
-/// moves, copies, pastes and painting take them along; blocks the block builder places or removes get the same done
-/// to their turned copies here. The setting is kept in the grid's mod storage.
+/// moves, copies, pastes and painting take them along, and so do blocks the block builder places or removes
+/// (<see cref="BuilderSymmetry"/>). The setting is kept in the grid's mod storage.
 /// </summary>
 public static class RotationalSymmetry
 {
@@ -58,11 +58,6 @@ public static class RotationalSymmetry
 
         public StrongBox(RotationSettings settings) => Settings = settings;
     }
-
-    // Blocks the block builder added or removed, to do the same to their turned copies on the next update
-    private static readonly List<MySlimBlock> Added = new List<MySlimBlock>();
-    private static readonly List<(MyCubeGrid Grid, MySlimBlock Block)> Removed = new List<(MyCubeGrid, MySlimBlock)>();
-    private static bool applying;
 
     public static RotationSettings Of(MyCubeGrid grid) => Entry.Get(grid).Settings;
 
@@ -111,91 +106,4 @@ public static class RotationalSymmetry
         Vector3I? center = parts.Length == 7 ? new Vector3I(Int(4), Int(5), Int(6)) : null;
         return new RotationSettings(parts[1] == "1", MathHelper.Clamp(Int(2), 0, 2), Int(3) == 2 ? 2 : 4, center).Fitted();
     }
-
-    #region Following the block builder
-
-    /// <summary>Called for every block added to a grid: one the builder placed gets its turned copies.</summary>
-    internal static void OnBlockAdded(MyCubeGrid grid, MySlimBlock block)
-    {
-        if (IsBuilderChange(grid))
-            Added.Add(block);
-    }
-
-    /// <summary>Called for every block about to be removed: one the builder removes takes its turned copies along.</summary>
-    internal static void OnBlockRemoving(MyCubeGrid grid, MySlimBlock block)
-    {
-        if (IsBuilderChange(grid) && !grid.IsBlockTrasferInProgress)
-            Removed.Add((grid, block));
-    }
-
-    /// <summary>
-    /// A change made by the block builder: in the editor, with a block in hand, and not by the editor itself or an
-    /// undo. Cut (Ctrl + X) also works with a block in hand, but puts it away first.
-    /// </summary>
-    private static bool IsBuilderChange(MyCubeGrid grid)
-    {
-        return !applying && ShipyardController.IsOpen && MyCubeBuilder.Static?.IsActivated == true && UndoHistory.Recording
-               && grid.InScene && !grid.IsPreview && Of(grid).Enabled;
-    }
-
-    /// <summary>Forgets what the builder did, when the editor closes.</summary>
-    public static void Reset()
-    {
-        Added.Clear();
-        Removed.Clear();
-    }
-
-    /// <summary>
-    /// Once per frame while the editor is open: does to the turned copies what the builder did. The builder makes
-    /// the mirrored copies itself; the copies with a turn are made and removed here, the way the editor's own
-    /// copies are (<see cref="SymmetryCopy"/>).
-    /// </summary>
-    public static void Update()
-    {
-        if (Added.Count == 0 && Removed.Count == 0)
-            return;
-
-        applying = true;
-        try
-        {
-            foreach (var (grid, block) in Removed)
-            {
-                if (grid.MarkedForClose)
-                    continue;
-
-                foreach (var copy in Turned(grid))
-                {
-                    // The block is gone already: its copy is found by its cells and kind
-                    var other = copy.CopyOf(grid, CellBox.Of(block), block.BlockDefinition);
-                    if (other != null)
-                        grid.RemoveBlock(other, updatePhysics: true);
-                }
-            }
-
-            foreach (var block in Added)
-            {
-                var grid = block.CubeGrid;
-                if (grid == null || grid.MarkedForClose || grid.GetCubeBlock(block.Min) != block)
-                    continue;
-
-                foreach (var copy in Turned(grid))
-                {
-                    var builder = copy.Builder(block.GetObjectBuilder(copy: true), block.BlockDefinition);
-                    builder.EntityId = 0;
-                    if (!CellBox.Cells(SymmetricCopies.Cells(builder)).Any(grid.CubeExists))
-                        ((IMyCubeGrid)grid).AddBlock(builder, false);
-                }
-            }
-        }
-        finally
-        {
-            applying = false;
-            Reset();
-        }
-    }
-
-    /// <summary>The grid's symmetric copies that turn: the builder makes the purely mirrored ones itself.</summary>
-    private static IEnumerable<SymmetryCopy> Turned(MyCubeGrid grid) => Symmetry.Of(grid).Where(copy => !CellTransform.IsIdentity(copy.Turn));
-
-    #endregion
 }

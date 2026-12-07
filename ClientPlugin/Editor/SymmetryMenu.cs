@@ -34,6 +34,15 @@ public sealed class SymmetryMenu
     /// <summary>The rows the menu needs.</summary>
     public int Rows => 7 + 3;
 
+    /// <summary>Turns mirror mode on or off; on, a grid without planes gets one across its middle on X.</summary>
+    public void SetMirrorMode(bool on)
+    {
+        Symmetry.MirrorMode = on;
+        var grid = focus.Grid;
+        if (on && grid != null && Enumerable.Range(0, 3).All(axis => Symmetry.PlaneDoubled(grid, axis) == null))
+            SetPlane(grid, 0, Center(grid, 0), null);
+    }
+
     public void Draw(RectangleF area, float rowHeight)
     {
         var y = area.Y;
@@ -43,11 +52,7 @@ public sealed class SymmetryMenu
         var toggled = ui.Checkbox(new RectangleF(area.X, y, area.Width, rowHeight), "Mirror mode", enabled,
             "Placing, removing, selecting, moving, turning, copying, pasting and painting also do it mirrored across the planes");
         if (toggled != enabled)
-        {
-            Symmetry.MirrorMode = toggled;
-            if (toggled && grid != null && Enumerable.Range(0, 3).All(axis => Symmetry.PlaneDoubled(grid, axis) == null))
-                SetPlane(grid, 0, Center(grid, 0), null);
-        }
+            SetMirrorMode(toggled);
 
         y += rowHeight + ui.Px(6);
         if (grid == null)

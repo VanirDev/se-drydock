@@ -15,9 +15,6 @@ public static class PasteGhosts
     // Above this many cells, each copy is shown as a box around it
     private const int MaxShellCells = 6000;
 
-    private static readonly Color FitColor = new Color(60, 255, 215);
-    private static readonly Color BlockedColor = new Color(255, 60, 50);
-
     private static string shown;
     private static MyCubeGrid target;
     private static readonly List<HashSet<Vector3I>> Fits = new List<HashSet<Vector3I>>();
@@ -63,14 +60,14 @@ public static class PasteGhosts
         if (total > MaxShellCells)
         {
             foreach (var cells in Fits)
-                Overlay.DrawGhostBox(target, cells, FitColor);
-            Overlay.DrawGhostBox(target, Blocked, BlockedColor);
+                Overlay.DrawGhostBox(target, cells, Overlay.GhostColor);
+            Overlay.DrawGhostBox(target, Blocked, Overlay.RemovalColor);
             return;
         }
 
         foreach (var cells in Fits)
-            Overlay.DrawCellShell(target, cells, FitColor * 0.8f, FitColor * 0.16f);
-        Overlay.DrawCellShell(target, Blocked, BlockedColor * 0.8f, BlockedColor * 0.2f);
+            Overlay.DrawGhost(target, cells, Overlay.GhostColor);
+        Overlay.DrawGhost(target, Blocked, Overlay.RemovalColor);
     }
 
     /// <summary>The copies of the preview's blocks in the grid's cells, in the order they will be added after the paste.</summary>
