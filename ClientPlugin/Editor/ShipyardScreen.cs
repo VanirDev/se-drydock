@@ -594,6 +594,10 @@ public sealed class ShipyardScreen : MyModScreen
         transform.Draw();
         paint.Draw();
         side.DrawWorld();
+        if (CopyPaste.IsPasting)
+            PasteGhosts.Draw(CopyPaste.Target, CopyPaste.PreviewGrids);
+        else
+            PasteGhosts.Reset();
         if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle && !paint.InUse && !CopyPaste.IsPasting)
         {
             // Another grid is picked as a whole first
@@ -904,6 +908,16 @@ public sealed class ShipyardScreen : MyModScreen
         ui.Label(rect.Center, message, messageColor * alpha, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
     }
 
+    /// <summary>The paste and, onto a grid with symmetric copies, the copies it will get (<see cref="PasteGhosts"/>).</summary>
+    private static string PastingStatus()
+    {
+        if (PasteGhosts.Copies + PasteGhosts.Skipped == 0)
+            return "Pasting";
+
+        var copies = $"Pasting (+{PasteGhosts.Copies} symmetric";
+        return PasteGhosts.Skipped == 0 ? copies + ")" : copies + $", {PasteGhosts.Skipped} in red won't fit)";
+    }
+
     private void DrawStatusBar(bool placing)
     {
         var height = StatusBarHeight;
@@ -935,7 +949,7 @@ public sealed class ShipyardScreen : MyModScreen
         ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
             MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER, Math.Max(0, rightWidth));
 
-        var info = CopyPaste.IsPasting ? "Pasting" : placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : paint.Status ?? transform.Status ?? picker.Describe()
+        var info = CopyPaste.IsPasting ? PastingStatus() : placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : paint.Status ?? transform.Status ?? picker.Describe()
             ?? (focus.Grid != null ? $"Editing: {focus.Grid.DisplayName}" : "No grid in view");
         ui.Label(new Vector2(bar.X + padding, bar.Center.Y), info, Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, leftWidth));
