@@ -23,10 +23,20 @@ public static class Painter
     private static readonly Type ColorPickerType = AccessTools.TypeByName("Sandbox.Game.Gui.MyGuiScreenColorPicker");
     private static readonly Func<bool> GetApplyColor = Getter("ApplyColor");
     private static readonly Func<bool> GetApplySkin = Getter("ApplySkin");
+    private static readonly Action<bool> SetApplyColor = Setter("ApplyColor");
+    private static readonly Action<bool> SetApplySkin = Setter("ApplySkin");
 
-    public static bool ApplyColor => GetApplyColor?.Invoke() ?? true;
+    public static bool ApplyColor
+    {
+        get => GetApplyColor?.Invoke() ?? true;
+        set => SetApplyColor?.Invoke(value);
+    }
 
-    public static bool ApplySkin => GetApplySkin?.Invoke() ?? true;
+    public static bool ApplySkin
+    {
+        get => GetApplySkin?.Invoke() ?? true;
+        set => SetApplySkin?.Invoke(value);
+    }
 
     /// <summary>The colour blocks are painted and built with, as an RGB colour.</summary>
     public static Color CurrentColor => MyColorPickerConstants.HSVOffsetToHSV(MyPlayer.SelectedColor).HSVtoColor();
@@ -81,5 +91,11 @@ public static class Painter
     {
         var getter = ColorPickerType == null ? null : AccessTools.PropertyGetter(ColorPickerType, property);
         return getter == null ? null : AccessTools.MethodDelegate<Func<bool>>(getter);
+    }
+
+    private static Action<bool> Setter(string property)
+    {
+        var setter = ColorPickerType == null ? null : AccessTools.PropertySetter(ColorPickerType, property);
+        return setter == null ? null : AccessTools.MethodDelegate<Action<bool>>(setter);
     }
 }

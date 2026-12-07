@@ -104,6 +104,10 @@ public sealed class PaintTool
         Previewed.Clear();
     }
 
+    /// <summary>The colour and skin the block really has, under the preview it may be showing.</summary>
+    public static (Vector3 Color, MyStringHash Skin) RealColorAndSkin(MySlimBlock block) =>
+        Previewed.TryGetValue(block, out var original) ? original : (block.ColorMaskHSV, block.SkinSubtypeId);
+
     /// <summary>Ends the tool's work: a stroke ends, the preview goes away.</summary>
     public void Reset()
     {
@@ -240,15 +244,12 @@ public sealed class PaintTool
     /// <summary>Takes the colour and skin of the block as the ones to paint and build with.</summary>
     private static void PickColor(MySlimBlock block)
     {
-        var player = MySession.Static?.LocalHumanPlayer;
-        if (player == null || block == null)
+        if (block == null)
             return;
 
         // The block's own colour, not the preview it may be showing
         RestorePreview();
-
-        player.ChangeOrSwitchToColor(block.ColorMaskHSV);
-        player.BuildArmorSkin = block.SkinSubtypeId == MyStringHash.NullOrEmpty ? string.Empty : block.SkinSubtypeId.String;
+        ColorPalette.Take(block.ColorMaskHSV, block.SkinSubtypeId);
     }
 
     /// <summary>The grid direction the hit surface faces, zero if not known.</summary>

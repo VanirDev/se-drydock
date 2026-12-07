@@ -43,6 +43,8 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly UndoTool undo;
     private readonly ClipboardTool clipboard;
     private readonly PaintTool paint;
+    private readonly PaintPanel paintPanel;
+    private bool paintPanelShown;
     private readonly SubassemblyTool subassemblies;
 
     private PalettePanel palette;
@@ -99,6 +101,7 @@ public sealed class ShipyardScreen : MyModScreen
         paint = new PaintTool(ui, picker, () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting && openMenu == Menu.None,
             () => transform.SetTool(EditTool.Select), ShowMessage);
         commands = new SelectionCommands(selection, ShowMessage, DropTransientState);
+        paintPanel = new PaintPanel(selection, focus, ShowMessage, DropTransientState);
         undo = new UndoTool(selection, ShowMessage, () => transform.HasWaitingMove && transform.TryCancel(), DropTransientState);
         properties.DeleteRequested += commands.RequestDelete;
         properties.PaintRequested += commands.Paint;
@@ -185,6 +188,7 @@ public sealed class ShipyardScreen : MyModScreen
         EndDrag();
         picker.Clear();
         DropTransientState();
+        paintPanel.Reset();
         selection.Clear();
         toolbar.Close();
         ShipyardController.HideBuilderGhost = false;
@@ -601,6 +605,8 @@ public sealed class ShipyardScreen : MyModScreen
         subassemblies.DrawSelected();
         transform.Draw();
         paint.Draw();
+        if (ShowsPaintPanel(placing))
+            paintPanel.DrawWorld();
         if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle && !paint.InUse && !CopyPaste.IsPasting)
         {
             // Another grid is picked as a whole first
@@ -620,7 +626,19 @@ public sealed class ShipyardScreen : MyModScreen
 
         var current = placing ? Builder.CurrentBlockDefinition : null;
         DrawToolbar(placing);
-        palette.Draw(ui, PaletteArea, current);
+        if (ShowsPaintPanel(placing))
+        {
+            // The palette's search box must not keep the keyboard while it is hidden
+            if (!paintPanelShown)
+                ui.ClearFocus();
+            paintPanel.Draw(ui, PaletteArea);
+        }
+        else
+        {
+            palette.Draw(ui, PaletteArea, current);
+        }
+
+        paintPanelShown = ShowsPaintPanel(placing);
         explorer.Draw(ui, ExplorerArea, focus, selection);
         properties.Draw(ui, PropertiesArea);
         transform.DrawMoveBar(ui.Screen.Y + ToolbarHeight + ui.Px(36));
@@ -641,6 +659,9 @@ public sealed class ShipyardScreen : MyModScreen
     private float ToolbarHeight => ui.Px(40);
 
     private float StatusBarHeight => ui.Px(28);
+
+    /// <summary>The Paint tool's panel takes the block palette's place while the tool is chosen and no block is in hand.</summary>
+    private bool ShowsPaintPanel(bool placing) => transform.Tool == EditTool.Paint && !placing && !CopyPaste.IsPasting;
 
     private RectangleF PaletteArea =>
         new RectangleF(ui.Screen.X, ui.Screen.Y + ToolbarHeight, ui.Px(500), ui.Screen.Height - ToolbarHeight - StatusBarHeight);
