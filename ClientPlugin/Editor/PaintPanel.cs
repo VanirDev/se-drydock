@@ -417,17 +417,19 @@ public sealed class PaintPanel
         if (editing == null)
             return;
 
+        // A colour that looks the same can differ in its exact values (the hue of a grey), the picker shows the row's
         var before = editing.Blocks;
         editing = uses.FirstOrDefault(use => use.Is(editColor, editSkin));
-        if (editing != null)
-            return;
+        if (editing == null)
+        {
+            var picked = new HashSet<MySlimBlock>(before);
+            editing = uses.Select(use => (Use: use, Count: use.Blocks.Count(picked.Contains)))
+                .Where(pair => pair.Count > 0)
+                .OrderByDescending(pair => pair.Count)
+                .Select(pair => pair.Use)
+                .FirstOrDefault();
+        }
 
-        var picked = new HashSet<MySlimBlock>(before);
-        editing = uses.Select(use => (Use: use, Count: use.Blocks.Count(picked.Contains)))
-            .Where(pair => pair.Count > 0)
-            .OrderByDescending(pair => pair.Count)
-            .Select(pair => pair.Use)
-            .FirstOrDefault();
         if (editing != null)
         {
             editColor = editing.Color;
