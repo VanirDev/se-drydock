@@ -87,7 +87,9 @@ public static partial class Overlay
         var size = grid.GridSize;
         var minWidth = (grid.GridSizeEnum == MyCubeSize.Large ? 0.06f : 0.03f) * widthScale;
         var camera = MySector.MainCamera?.Position;
-        var edges = new HashSet<Vector3I>();
+
+        // Each edge once, by twice its middle (cell units)
+        var edges = new Dictionary<Vector3I, (Vector3D Middle, Vector3I Along)>();
 
         foreach (var cell in cells)
         {
@@ -108,17 +110,38 @@ public static partial class Overlay
                     if (flatNeighbour && !cells.Contains(cell + toward + side))
                         continue;
 
-                    // Each edge once, by twice its middle (cell units)
-                    if (!edges.Add(cell * 2 + side + toward))
+                    var key = cell * 2 + side + toward;
+                    if (edges.ContainsKey(key))
                         continue;
 
                     var along = toward == u || toward == -u ? v : u;
-                    var middle = face + (Vector3D)(Vector3)toward * (flatNeighbour ? 0.5 : 0.5 + ShellLift);
-                    AddEdge(frame, size, middle, along, line, minWidth, widthScale, camera, halo);
+                    edges[key] = (face + (Vector3D)(Vector3)toward * (flatNeighbour ? 0.5 : 0.5 + ShellLift), along);
                 }
             }
         }
+
+        // How many edges end at each corner, by twice its position
+        var ends = new Dictionary<Vector3I, int>();
+        foreach (var edge in edges)
+        {
+            foreach (var end in new[] { edge.Key - edge.Value.Along, edge.Key + edge.Value.Along })
+                ends[end] = ends.TryGetValue(end, out var count) ? count + 1 : 1;
+        }
+
+        foreach (var edge in edges)
+        {
+            var (middle, along) = edge.Value;
+            var before = Continues(edges, ends, edge.Key, middle, -along);
+            var after = Continues(edges, ends, edge.Key, middle, along);
+            AddEdge(frame, size, middle, along, line, minWidth, widthScale, camera, halo, before, after);
+        }
     }
+
+    /// <summary>The edge goes on in a straight line past its end toward <paramref name="along"/>, and nothing else meets it there.</summary>
+    private static bool Continues(Dictionary<Vector3I, (Vector3D Middle, Vector3I Along)> edges, Dictionary<Vector3I, int> ends, Vector3I key, Vector3D middle,
+        Vector3I along) =>
+        ends[key + along] == 2 && edges.TryGetValue(key + along * 2, out var next) &&
+        Vector3D.DistanceSquared(next.Middle, middle + (Vector3D)(Vector3)along) < 1e-6;
 
     /// <summary>Where blocks will go: the symmetric colour.</summary>
     public static readonly Color GhostColor = new Color(60, 255, 215);
@@ -174,11 +197,15 @@ public static partial class Overlay
             Point3 = ToWorld(frame, size, center - halfU + halfV),
         };
         var position = ToWorld(frame, size, center);
-        MyTransparentGeometry.AddQuad(LineMaterial, ref quad, color.ToVector4(), ref position);
+        MyTransparentGeometry.AddQuad(EnsureShellMaterial(), ref quad, color.ToVector4(), ref position);
     }
 
+    /// <summary>
+    /// One cell long edge. <paramref name="before"/> and <paramref name="after"/> tell that the line goes on in a
+    /// straight line at that end, where its dark edges then run on rather than stop.
+    /// </summary>
     private static void AddEdge(GridFrame frame, float size, Vector3D middle, Vector3I along, Color color, float minWidth, float widthScale, Vector3D? camera,
-        bool halo)
+        bool halo, bool before, bool after)
     {
         var direction = (Vector3)Vector3D.Normalize(Vector3D.TransformNormal((Vector3D)(Vector3)along, frame.World));
         var start = ToWorld(frame, size, middle - (Vector3D)(Vector3)along * 0.5);
@@ -191,7 +218,9 @@ public static partial class Overlay
         AddLine(frame, material, color, start - direction * (width / 2), direction, size + width, width);
 
         // Dark edges on both sides, stopping short of the corners so they don't cover the lines meeting there
-        if (!halo || !camera.HasValue || size <= 3 * width)
+        var trimStart = before ? 0 : width;
+        var length = size - trimStart - (after ? 0 : width);
+        if (!halo || !camera.HasValue || length <= width)
             return;
 
         var side = Vector3.Cross(direction, (Vector3)Vector3D.Normalize(camera.Value - start));
@@ -201,8 +230,8 @@ public static partial class Overlay
         side.Normalize();
         var flank = width * 0.6f;
         var offset = side * (width + flank) / 2;
-        AddLine(frame, material, HaloColor, start + direction * width + offset, direction, size - 2 * width, flank);
-        AddLine(frame, material, HaloColor, start + direction * width - offset, direction, size - 2 * width, flank);
+        AddLine(frame, material, HaloColor, start + direction * trimStart + offset, direction, length, flank);
+        AddLine(frame, material, HaloColor, start + direction * trimStart - offset, direction, length, flank);
     }
 
     /// <summary>A line billboard, attached to the grid's render object when it has one, so it does not lag behind a moving grid.</summary>
