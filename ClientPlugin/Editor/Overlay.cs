@@ -14,7 +14,7 @@ namespace ClientPlugin.Editor;
 /// 3D overlays drawn into the world with billboards. Call these from the editor screen's draw,
 /// the game submits the billboards after all screens have drawn.
 /// </summary>
-public static class Overlay
+public static partial class Overlay
 {
     private static readonly MyStringId LineMaterial = MyStringId.GetOrCompute("Square");
 
@@ -26,10 +26,17 @@ public static class Overlay
     private static readonly Color SelectionColor = new Color(80, 190, 255) * 0.9f;
 
     /// <summary>
-    /// Selections bigger than this get one box around the selected blocks of each grid instead of an outline per
-    /// block, which costs about 10 microseconds each per frame.
+    /// Selections bigger than this get one box around the selected blocks of each grid instead of their shell
+    /// (<see cref="DrawShell(IEnumerable{MySlimBlock}, Color, Color?)"/>).
     /// </summary>
-    private const int MaxSelectionOutlines = 1000;
+    private const int MaxSelectionOutlines = 3000;
+
+    /// <summary>
+    /// The selection's faces are tinted as well as outlined. Off while painting, so the blocks show their true colours.
+    /// </summary>
+    public static bool TintSelection { get; set; } = true;
+
+    private static Color? SelectionTint => TintSelection ? SelectionColor * 0.14f : null;
 
     /// <summary>
     /// Wireframe around the block exactly like the one shown when aiming a hand welder at it.
@@ -52,8 +59,9 @@ public static class Overlay
     public static void DrawObstruction(MySlimBlock block) => DrawBlockOutline(block, ObstructionColor, SelectionMaterial, null);
 
     /// <summary>
-    /// The selection: one box around each grid selected as a whole, and the hover wireframe in the selection colour
-    /// around every other selected block.
+    /// The selection: one box around each grid selected as a whole, and the shell of the other selected blocks (with
+    /// the rest of their subassemblies, which go along) in the selection colour, and of their symmetric copies in the
+    /// symmetric colour.
     /// </summary>
     public static void DrawSelection(Editor.Selection selection)
     {
@@ -61,14 +69,9 @@ public static class Overlay
         foreach (var grid in wholeGrids)
             DrawGridBox(grid, hovered: false);
 
-        DrawSelection(wholeGrids.Count == 0 ? selection.Blocks : selection.Blocks.Where(block => !wholeGrids.Contains(block.CubeGrid)).ToList());
-
-        // The rest of a subassembly a single block of which is selected goes along too
         var split = selection.Symmetric();
-        var along = split.Leads.Where(block => !selection.Contains(block)).ToList();
-        if (along.Count > 0)
-            DrawSelection(along);
-        DrawSymmetric(split.Followers);
+        DrawSelection(wholeGrids.Count == 0 ? split.Leads : split.Leads.Where(block => !wholeGrids.Contains(block.CubeGrid)).ToList());
+        DrawSymmetric(wholeGrids.Count == 0 ? split.Followers : split.Followers.Where(block => !wholeGrids.Contains(block.CubeGrid)));
     }
 
     private static readonly Color GridHoverColor = new Color(90, 220, 110) * 0.8f;
@@ -90,21 +93,18 @@ public static class Overlay
 
     private static readonly Color SymmetricColor = new Color(60, 255, 215);
 
-    /// <summary>Outlines, in their own colour, of the symmetric copies that go along with the selection.</summary>
+    /// <summary>The shell, in its own colour, of the symmetric copies that go along with the selection.</summary>
     public static void DrawSymmetric(IEnumerable<MySlimBlock> blocks)
     {
-        GridFrame frame = null;
-        var shown = 0;
-        foreach (var block in blocks)
-        {
-            if (frame == null || frame.Grid != block.CubeGrid)
-                frame = new GridFrame(block.CubeGrid);
-
-            DrawBlockOutline(block, SymmetricColor, SelectionMaterial, frame);
-            if (++shown >= MaxSelectionOutlines)
-                break;
-        }
+        var list = blocks.Take(MaxSelectionOutlines + 1).ToList();
+        if (list.Count > MaxSelectionOutlines)
+            DrawSelectionBounds(list, SymmetricColor);
+        else
+            DrawShell(list, SymmetricColor, TintSelection ? SymmetricColor * 0.1f : null);
     }
+
+    /// <summary>Blocks to find among others (a colour in use in the paint panel): their shell as <see cref="DrawFindHighlight"/> draws one block.</summary>
+    public static void DrawFindShell(IEnumerable<MySlimBlock> blocks) => DrawShell(blocks.Take(MaxTargetOutlines), FindColor * FindPulse, null, 2f);
 
     // A large target (a big subassembly, a wide paint brush) is shown by its first blocks and its boxes
     private const int MaxTargetOutlines = 400;
@@ -115,19 +115,8 @@ public static class Overlay
     /// </summary>
     public static void DrawTarget(SymmetrySplit split)
     {
-        var shown = 0;
-        GridFrame frame = null;
-        foreach (var block in split.Leads)
-        {
-            if (frame == null || frame.Grid != block.CubeGrid)
-                frame = new GridFrame(block.CubeGrid);
-
-            DrawBlockOutline(block, HoverColor, HoverMaterial, frame);
-            if (++shown >= MaxTargetOutlines)
-                break;
-        }
-
-        DrawSymmetric(split.Followers.Take(MaxTargetOutlines));
+        DrawShell(split.Leads.Take(MaxTargetOutlines), HoverColor);
+        DrawShell(split.Followers.Take(MaxTargetOutlines), SymmetricColor);
 
         // The subassemblies among them, each with the members it has there
         var boxes = new Dictionary<Subassembly, (Sandbox.Game.Entities.MyCubeGrid Grid, BoundingBoxI Box)>();
@@ -218,28 +207,17 @@ public static class Overlay
         MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1, lineWidth, null, SelectionMaterial);
     }
 
-    /// <summary>The same wireframe in the selection colour around every block.</summary>
+    /// <summary>The shell of the blocks in the selection colour.</summary>
     private static void DrawSelection(IReadOnlyCollection<MySlimBlock> blocks)
     {
         if (blocks.Count > MaxSelectionOutlines)
-        {
-            DrawSelectionBounds(blocks);
-            return;
-        }
-
-        GridFrame frame = null;
-        foreach (var block in blocks)
-        {
-            // The grid's matrices are worked out once per grid, not per block
-            if (frame == null || frame.Grid != block.CubeGrid)
-                frame = new GridFrame(block.CubeGrid);
-
-            DrawBlockOutline(block, SelectionColor, SelectionMaterial, frame);
-        }
+            DrawSelectionBounds(blocks, SelectionColor);
+        else
+            DrawShell(blocks, SelectionColor, SelectionTint);
     }
 
-    /// <summary>One box per grid around its selected blocks, in grid space.</summary>
-    private static void DrawSelectionBounds(IEnumerable<MySlimBlock> blocks)
+    /// <summary>One box per grid around the blocks, in grid space.</summary>
+    private static void DrawSelectionBounds(IEnumerable<MySlimBlock> blocks, Color color)
     {
         var bounds = new Dictionary<Sandbox.Game.Entities.MyCubeGrid, BoundingBoxI>();
         foreach (var block in blocks)
@@ -255,7 +233,6 @@ public static class Overlay
             var world = MatrixD.CreateScale(grid.GridSize) * frame.World;
             var half = new Vector3D(0.5);
             var box = new BoundingBoxD((Vector3D)pair.Value.Min - half, (Vector3D)pair.Value.Max + half);
-            var color = SelectionColor;
             var lineWidth = grid.GridSizeEnum == MyCubeSize.Large ? 0.1f : 0.05f;
             var camera = MySector.MainCamera;
             if (camera != null)

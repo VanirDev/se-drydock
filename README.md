@@ -33,7 +33,8 @@ Early development. Planned order of work:
 | Grids panel (top right) | Every grid, the one you are editing (the focus) and its subgrids first. Click a grid to select it as a whole (Shift adds, Ctrl toggles), Focus (or a double click) edits it and centres the camera on it |
 | Click a block of another grid | Selects that whole grid (Move, Delete, Copy, Paint and Focus work on it). Click one of its blocks again to select just that block, while you keep editing your grid |
 | Numpad 1 / 3 / 7 / 5 | Front / right / top / isometric view (Ctrl flips to the opposite side) |
-| View menu (toolbar) | The standard views, and which side of the grid is up for the orbit camera |
+| View menu (toolbar) | The standard views, which side of the grid is up for the orbit camera, and whether selected blocks are tinted |
+| Outlines | Selected blocks, hovered blocks and symmetric copies are outlined as a shell: only the edges where their surface ends or turns a corner, so blocks next to each other read as one region and a block left out among them shows as a gap. Selected blocks' outer faces are tinted too (View menu), except in the Paint tool, where colours show true |
 | Scene menu (toolbar) | Sky or a plain grey / white backdrop, a custom light direction (optionally following the camera) and the ambient light strength |
 | Click a block in the palette | Start placing that block in the current grid size; click it again to switch size |
 | Drag a block from the palette onto the toolbar | Put it into that toolbar slot |

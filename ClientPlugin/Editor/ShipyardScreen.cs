@@ -592,6 +592,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
+        Overlay.TintSelection = Config.Current.SelectionTint && transform.Tool != EditTool.Paint;
         Overlay.DrawSelection(selection);
         subassemblies.Draw();
         transform.Draw();
@@ -724,7 +725,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         var layout = openMenu switch
         {
-            Menu.View => new MenuLayout(280, 7 + 1 + 2, DrawViewMenu),
+            Menu.View => new MenuLayout(280, 7 + 1 + 2 + 1, DrawViewMenu),
             Menu.Scene => new MenuLayout(340, 1 + 1 + 1 + 4 + 1 + 1 + 1, DrawSceneMenu),
             _ => new MenuLayout(420, symmetryMenu.Rows, symmetryMenu.Draw),
         };
@@ -791,6 +792,10 @@ public sealed class ShipyardScreen : MyModScreen
                 Config.Current.CameraUp = choice;
             }
         }
+
+        y += 2 * rowHeight + 2 * gap;
+        Config.Current.SelectionTint = ui.Checkbox(new RectangleF(area.X, y, area.Width, rowHeight), "Tint selected blocks", Config.Current.SelectionTint,
+            "Tint the faces of selected blocks as well as outlining them. Never while painting, so colours show true");
     }
 
     private void DrawSceneMenu(RectangleF area, float rowHeight)

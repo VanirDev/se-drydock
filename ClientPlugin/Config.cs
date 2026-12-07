@@ -27,6 +27,7 @@ public class Config : INotifyPropertyChanged
     private float ambientIntensity = 1f;
     private float paintRadius;
     private bool paintSurfaceOnly = true;
+    private bool selectionTint = true;
 
     #endregion
 
@@ -134,6 +135,13 @@ public class Config : INotifyPropertyChanged
     {
         get => paintSurfaceOnly;
         set => SetField(ref paintSurfaceOnly, value);
+    }
+
+    [Checkbox(description: "Tint the faces of selected blocks as well as outlining them (never while painting)")]
+    public bool SelectionTint
+    {
+        get => selectionTint;
+        set => SetField(ref selectionTint, value);
     }
 
     #endregion
