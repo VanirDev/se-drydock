@@ -5,6 +5,7 @@ using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
 using Sandbox.Game.World;
 using VRage.Game;
+using VRage.Utils;
 using VRageMath;
 using VRageRender;
 
@@ -17,22 +18,54 @@ public static partial class Overlay
     // How far off the blocks' faces the shell is drawn, in cells
     private const float ShellLift = 0.03f;
 
+    // Line width per metre from the camera, so lines keep about the same width on screen
+    private const float EdgeWidthPerMetre = 0.0035f;
+
+    // The dark edges along a line with a halo
+    private static readonly Color HaloColor = new Color(0, 0, 0, 150);
+
+    // A solid line that stays fully visible right up to the faces it is drawn on: the game's line materials fade out
+    // near surfaces like soft particles, and the shell is only a few centimetres off the blocks
+    private static readonly MyStringId ShellMaterial = MyStringId.GetOrCompute("ShipyardShellLine");
+
+    /// <summary>Registers <see cref="ShellMaterial"/> (a copy of the game's Square without the fading) when it is missing.</summary>
+    private static MyStringId EnsureShellMaterial()
+    {
+        if (MyTransparentMaterials.ContainsMaterial(ShellMaterial))
+            return ShellMaterial;
+        if (!MyTransparentMaterials.TryGetMaterial(LineMaterial, out var square))
+            return SelectionMaterial;
+
+        var material = new MyTransparentMaterial(ShellMaterial, square.TextureType, square.Texture, square.GlossTexture, 0f,
+            square.CanBeAffectedByOtherLights, square.AlphaMistingEnable, square.Color, square.ColorAdd, square.ShadowMultiplier, square.LightMultiplier,
+            square.IsFlareOccluder, square.TriangleFaceCulling, square.UseAtlas, square.AlphaMistingStart, square.AlphaMistingEnd, square.AlphaSaturation,
+            square.Reflectivity, square.AlphaCutout, square.TargetSize, square.Fresnel, square.ReflectionShadow, square.Gloss, square.GlossTextureAdd,
+            square.SpecularColorFactor)
+        {
+            UVOffset = square.UVOffset,
+            UVSize = square.UVSize,
+        };
+        MyTransparentMaterials.AddMaterial(material);
+        return ShellMaterial;
+    }
+
     /// <summary>
     /// Blocks drawn as one shell per grid: the edges where the surface they make up ends or turns a corner, and, with
     /// a <paramref name="tint"/>, their faces that face away from the other blocks. Blocks next to each other read as
     /// one region and a block left out among them shows as a gap, which an outline around each block hides (its
-    /// neighbours' outlines draw its edges too).
+    /// neighbours' outlines draw its edges too). With a <paramref name="halo"/> the lines have dark edges, so they
+    /// read on blocks of their own colour.
     /// </summary>
-    public static void DrawShell(IEnumerable<MySlimBlock> blocks, Color line, Color? tint = null, float widthScale = 1f)
+    public static void DrawShell(IEnumerable<MySlimBlock> blocks, Color line, Color? tint = null, float widthScale = 1f, bool halo = false)
     {
         foreach (var group in blocks.GroupBy(block => block.CubeGrid))
         {
             if (group.Key != null && !group.Key.MarkedForClose)
-                DrawShell(group.Key, group, line, tint, widthScale);
+                DrawShell(group.Key, group, line, tint, widthScale, halo);
         }
     }
 
-    private static void DrawShell(MyCubeGrid grid, IEnumerable<MySlimBlock> blocks, Color line, Color? tint, float widthScale)
+    private static void DrawShell(MyCubeGrid grid, IEnumerable<MySlimBlock> blocks, Color line, Color? tint, float widthScale, bool halo)
     {
         var cells = new HashSet<Vector3I>();
         foreach (var block in blocks)
@@ -41,11 +74,11 @@ public static partial class Overlay
                 cells.Add(cell);
         }
 
-        DrawCellShell(grid, cells, line, tint, widthScale);
+        DrawCellShell(grid, cells, line, tint, widthScale, halo);
     }
 
-    /// <summary>The shell of cells of the grid, as <see cref="DrawShell(IEnumerable{MySlimBlock}, Color, Color?, float)"/> draws blocks.</summary>
-    public static void DrawCellShell(MyCubeGrid grid, ICollection<Vector3I> cells, Color line, Color? tint = null, float widthScale = 1f)
+    /// <summary>The shell of cells of the grid, as <see cref="DrawShell(IEnumerable{MySlimBlock}, Color, Color?, float, bool)"/> draws blocks.</summary>
+    public static void DrawCellShell(MyCubeGrid grid, ICollection<Vector3I> cells, Color line, Color? tint = null, float widthScale = 1f, bool halo = false)
     {
         if (cells.Count == 0 || grid == null || grid.MarkedForClose)
             return;
@@ -81,7 +114,7 @@ public static partial class Overlay
 
                     var along = toward == u || toward == -u ? v : u;
                     var middle = face + (Vector3D)(Vector3)toward * (flatNeighbour ? 0.5 : 0.5 + ShellLift);
-                    AddEdge(frame, size, middle, along, line, minWidth, widthScale, camera);
+                    AddEdge(frame, size, middle, along, line, minWidth, widthScale, camera, halo);
                 }
             }
         }
@@ -94,7 +127,7 @@ public static partial class Overlay
     public static readonly Color RemovalColor = new Color(255, 60, 50);
 
     /// <summary>A see-through ghost of blocks to come: the shell of their cells, with tinted faces.</summary>
-    public static void DrawGhost(MyCubeGrid grid, ICollection<Vector3I> cells, Color color) => DrawCellShell(grid, cells, color * 0.8f, color * 0.16f);
+    public static void DrawGhost(MyCubeGrid grid, ICollection<Vector3I> cells, Color color) => DrawCellShell(grid, cells, color, color * 0.2f, halo: true);
 
     /// <summary>A box around cells of the grid, for more cells than a ghost is drawn for.</summary>
     public static void DrawGhostBox(MyCubeGrid grid, ICollection<Vector3I> cells, Color color)
@@ -121,7 +154,7 @@ public static partial class Overlay
 
     /// <summary>What a right click with a block in hand removes besides the block the builder outlines: in red.</summary>
     public static void DrawRemoval(SymmetrySplit split) =>
-        DrawShell(split.All.Take(MaxTargetOutlines), RemovalColor * 0.9f, RemovalColor * 0.14f);
+        DrawShell(split.All.Take(MaxTargetOutlines), RemovalColor, RemovalColor * 0.2f, halo: true);
 
     /// <summary>Two axes along a face with the normal.</summary>
     private static (Vector3I U, Vector3I V) Tangents(Vector3I normal) =>
@@ -144,24 +177,44 @@ public static partial class Overlay
         MyTransparentGeometry.AddQuad(LineMaterial, ref quad, color.ToVector4(), ref position);
     }
 
-    private static void AddEdge(GridFrame frame, float size, Vector3D middle, Vector3I along, Color color, float minWidth, float widthScale, Vector3D? camera)
+    private static void AddEdge(GridFrame frame, float size, Vector3D middle, Vector3I along, Color color, float minWidth, float widthScale, Vector3D? camera,
+        bool halo)
     {
         var direction = (Vector3)Vector3D.Normalize(Vector3D.TransformNormal((Vector3D)(Vector3)along, frame.World));
         var start = ToWorld(frame, size, middle - (Vector3D)(Vector3)along * 0.5);
         var width = minWidth;
         if (camera.HasValue)
-            width = Math.Max(minWidth, (float)Vector3D.Distance(camera.Value, start) * 0.0025f * widthScale);
+            width = Math.Max(minWidth, (float)Vector3D.Distance(camera.Value, start) * EdgeWidthPerMetre * widthScale);
 
         // Lengthened by the line's width, so lines meeting at a corner close it
-        start -= direction * (width / 2);
-        var length = size + width;
+        var material = EnsureShellMaterial();
+        AddLine(frame, material, color, start - direction * (width / 2), direction, size + width, width);
+
+        // Dark edges on both sides, stopping short of the corners so they don't cover the lines meeting there
+        if (!halo || !camera.HasValue || size <= 3 * width)
+            return;
+
+        var side = Vector3.Cross(direction, (Vector3)Vector3D.Normalize(camera.Value - start));
+        if (side.LengthSquared() < 1e-6f)
+            return;
+
+        side.Normalize();
+        var flank = width * 0.6f;
+        var offset = side * (width + flank) / 2;
+        AddLine(frame, material, HaloColor, start + direction * width + offset, direction, size - 2 * width, flank);
+        AddLine(frame, material, HaloColor, start + direction * width - offset, direction, size - 2 * width, flank);
+    }
+
+    /// <summary>A line billboard, attached to the grid's render object when it has one, so it does not lag behind a moving grid.</summary>
+    private static void AddLine(GridFrame frame, MyStringId material, Color color, Vector3D start, Vector3 direction, float length, float width)
+    {
         if (frame.RenderObjectId == uint.MaxValue)
         {
-            MyTransparentGeometry.AddLineBillboard(SelectionMaterial, color.ToVector4(), start, direction, length, width);
+            MyTransparentGeometry.AddLineBillboard(material, color.ToVector4(), start, direction, length, width);
             return;
         }
 
         var worldToLocal = frame.WorldToLocal;
-        MyTransparentGeometry.AddLineBillboard(SelectionMaterial, color.ToVector4(), start, frame.RenderObjectId, ref worldToLocal, direction, length, width);
+        MyTransparentGeometry.AddLineBillboard(material, color.ToVector4(), start, frame.RenderObjectId, ref worldToLocal, direction, length, width);
     }
 }
