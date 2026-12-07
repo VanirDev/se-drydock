@@ -52,6 +52,12 @@ public sealed class PaintPanel
     private int lastApplied;
 
     private ColorUse hovered;
+
+    // A colour taken with Alt + click, marked in the list for a moment
+    private ColorUse revealed;
+    private int revealedUntil;
+    private bool scrollToRevealed;
+
     private float usesScroll;
     private float skinsScroll;
 
@@ -65,6 +71,19 @@ public sealed class PaintPanel
 
     /// <summary>The colour the picker shows: the colour in use being edited, or the selected slot's.</summary>
     private Vector3 Current => editing != null ? editColor : ColorPalette.SelectedColor;
+
+    /// <summary>
+    /// Alt + click took a block's colour: the picker goes back to the slot, which has it now, and its row in the list
+    /// is shown and marked.
+    /// </summary>
+    public void OnColorTaken(Vector3 color, MyStringHash skin)
+    {
+        Reset();
+        Refresh(force: true);
+        revealed = uses.FirstOrDefault(use => use.Is(color, skin));
+        revealedUntil = frame + 120;
+        scrollToRevealed = revealed != null;
+    }
 
     /// <summary>Lets go of the colour in use being edited, finishing a drag first.</summary>
     public void Reset()
@@ -285,6 +304,14 @@ public sealed class PaintPanel
         }
 
         var row = ui.Px(30);
+        if (scrollToRevealed)
+        {
+            scrollToRevealed = false;
+            var index = uses.IndexOf(revealed);
+            if (index >= 0 && (index * row < usesScroll || (index + 1) * row > usesScroll + viewport.Height))
+                usesScroll = index * row - (viewport.Height - row) / 2;
+        }
+
         usesScroll = ui.Scroll(viewport, usesScroll, uses.Count * row, row);
         hovered = null;
         using (ui.Clip(viewport))
@@ -322,6 +349,8 @@ public sealed class PaintPanel
         var picked = use == editing;
         if (picked || isHovered)
             ui.Fill(rect, picked ? Theme.ButtonActive : Theme.ButtonHover);
+        if (use == revealed && frame < revealedUntil)
+            ui.Outline(rect, Theme.Accent, 2);
 
         var inset = ui.Px(4);
         var swatch = new RectangleF(rect.X + inset, rect.Y + inset, ui.Px(40), rect.Height - 2 * inset);

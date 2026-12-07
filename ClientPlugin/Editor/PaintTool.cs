@@ -61,6 +61,15 @@ public sealed class PaintTool
 
     public bool InUse => inUse();
 
+    /// <summary>Alt + click took a block's colour and skin.</summary>
+    public event Action<Vector3, MyStringHash> ColorTaken;
+
+    /// <summary>Alt is held: a click takes the colour of the block under the cursor, which shows its own colour meanwhile.</summary>
+    private bool IsEyedropping => InUse && !IsStroking && MyInput.Static.IsAnyAltKeyPressed();
+
+    // The block Alt + click would take the colour of
+    private MySlimBlock eyedropBlock;
+
     /// <summary>A stroke is being painted: the left button is held after a press in the world.</summary>
     public bool IsStroking { get; private set; }
 
@@ -78,7 +87,15 @@ public sealed class PaintTool
     }
 
     /// <summary>For the status bar: what a click paints, null when the tool isn't in use.</summary>
-    public string Status => InUse && targets.Count > 0 ? $"Paint {Counts.Blocks(targets.Count)}   radius {Radius}" : null;
+    public string Status
+    {
+        get
+        {
+            if (IsEyedropping && eyedropBlock != null)
+                return $"Alt + click takes {ColorPalette.Hex(eyedropBlock.ColorMaskHSV)}, {ColorPalette.SkinName(eyedropBlock.SkinSubtypeId)}";
+            return InUse && targets.Count > 0 ? $"Paint {Counts.Blocks(targets.Count)}   radius {Radius}" : null;
+        }
+    }
 
     public string Hints => "LMB: paint (drag to keep painting)   Shift + wheel, [ ]: radius   Alt + click: take the block's colour   P: colours   Esc: back to Select";
 
@@ -131,11 +148,14 @@ public sealed class PaintTool
             return;
         }
 
-        if (!mouseOverWorld || !picker.HasBlock)
+        eyedropBlock = null;
+        if (!mouseOverWorld || !picker.HasBlock || IsEyedropping)
         {
             RestorePreview();
             targets.Clear();
             targetGrid = null;
+            if (mouseOverWorld && IsEyedropping)
+                eyedropBlock = picker.Block;
             return;
         }
 
@@ -156,8 +176,10 @@ public sealed class PaintTool
         {
             if (picker.HasBlock)
             {
-                PickColor(picker.Block);
-                showMessage("Took the colour and skin of the block", Theme.Accent, 2500);
+                var block = picker.Block;
+                PickColor(block);
+                showMessage($"Took {ColorPalette.Hex(block.ColorMaskHSV)}, {ColorPalette.SkinName(block.SkinSubtypeId)}", Theme.Accent, 2500);
+                ColorTaken?.Invoke(block.ColorMaskHSV, block.SkinSubtypeId);
             }
 
             return true;
@@ -442,6 +464,12 @@ public sealed class PaintTool
     {
         if (!InUse)
             return;
+
+        if (eyedropBlock != null && IsLive(eyedropBlock))
+        {
+            Overlay.DrawHoverHighlight(eyedropBlock);
+            return;
+        }
 
         var shown = 0;
         foreach (var block in targets)

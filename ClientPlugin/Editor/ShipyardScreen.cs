@@ -102,6 +102,7 @@ public sealed class ShipyardScreen : MyModScreen
             () => transform.SetTool(EditTool.Select), ShowMessage);
         commands = new SelectionCommands(selection, ShowMessage, DropTransientState);
         paintPanel = new PaintPanel(selection, focus, ShowMessage, DropTransientState);
+        paint.ColorTaken += paintPanel.OnColorTaken;
         undo = new UndoTool(selection, ShowMessage, () => transform.HasWaitingMove && transform.TryCancel(), DropTransientState);
         properties.DeleteRequested += commands.RequestDelete;
         properties.PaintRequested += commands.Paint;
