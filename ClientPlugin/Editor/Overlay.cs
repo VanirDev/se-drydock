@@ -63,9 +63,9 @@ public static partial class Overlay
 
         var split = selection.Symmetric();
         DrawSelection(wholeGrids.Count == 0 ? split.Leads : split.Leads.Where(block => !wholeGrids.Contains(block.CubeGrid)).ToList(),
-            tint ? SelectionColor * 0.14f : null);
+            tint ? SelectionColor * 0.3f : null);
         DrawSymmetric(wholeGrids.Count == 0 ? split.Followers : split.Followers.Where(block => !wholeGrids.Contains(block.CubeGrid)),
-            tint ? SymmetricColor * 0.1f : null);
+            tint ? SymmetricColor * 0.2f : null);
     }
 
     private static readonly Color GridHoverColor = new Color(90, 220, 110) * 0.8f;

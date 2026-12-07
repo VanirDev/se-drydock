@@ -175,9 +175,12 @@ public static partial class Overlay
             DrawCellBox(grid, cells, color, 0.05);
     }
 
-    /// <summary>What a right click with a block in hand removes besides the block the builder outlines: in red.</summary>
+    /// <summary>
+    /// What a right click with a block in hand removes besides the block the builder outlines, in red: the symmetric
+    /// copies, and the whole subassembly (with the block itself, so it reads as one shell).
+    /// </summary>
     public static void DrawRemoval(SymmetrySplit split) =>
-        DrawShell(split.All.Take(MaxTargetOutlines), RemovalColor, RemovalColor * 0.2f, halo: true);
+        DrawShell((split.Leads.Count > 1 ? split.All : split.Followers).Take(MaxTargetOutlines), RemovalColor, RemovalColor * 0.2f, halo: true);
 
     /// <summary>Two axes along a face with the normal.</summary>
     private static (Vector3I U, Vector3I V) Tangents(Vector3I normal) =>
@@ -202,7 +205,8 @@ public static partial class Overlay
 
     /// <summary>
     /// One cell long edge. <paramref name="before"/> and <paramref name="after"/> tell that the line goes on in a
-    /// straight line at that end, where its dark edges then run on rather than stop.
+    /// straight line at that end, where it and its dark edges end exactly at the cell, so the next cell's line
+    /// neither overlaps nor leaves a gap.
     /// </summary>
     private static void AddEdge(GridFrame frame, float size, Vector3D middle, Vector3I along, Color color, float minWidth, float widthScale, Vector3D? camera,
         bool halo, bool before, bool after)
@@ -213,9 +217,10 @@ public static partial class Overlay
         if (camera.HasValue)
             width = Math.Max(minWidth, (float)Vector3D.Distance(camera.Value, start) * EdgeWidthPerMetre * widthScale);
 
-        // Lengthened by the line's width, so lines meeting at a corner close it
+        // Lengthened by half the line's width at a corner, so the lines meeting there close it
         var material = EnsureShellMaterial();
-        AddLine(frame, material, color, start - direction * (width / 2), direction, size + width, width);
+        var extendStart = before ? 0 : width / 2;
+        AddLine(frame, material, color, start - direction * extendStart, direction, size + extendStart + (after ? 0 : width / 2), width);
 
         // Dark edges on both sides, stopping short of the corners so they don't cover the lines meeting there
         var trimStart = before ? 0 : width;
