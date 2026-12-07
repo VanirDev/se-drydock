@@ -77,7 +77,8 @@ public static class CopyPaste
     public static bool Copy(Selection selection, MySlimBlock anchor, Vector3D viewPosition, bool showPreview)
     {
         var component = Component;
-        var byGrid = selection.ByGrid();
+        // A subassembly is copied whole
+        var byGrid = Subassemblies.Expand(selection.Blocks).GroupBy(block => block.CubeGrid).ToDictionary(group => group.Key, group => group.ToList());
         if (component == null || byGrid.Count == 0)
             return false;
 

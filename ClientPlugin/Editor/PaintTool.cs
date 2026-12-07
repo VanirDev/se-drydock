@@ -340,10 +340,13 @@ public sealed class PaintTool
         AddSymmetricCopies();
     }
 
-    /// <summary>In symmetry mode the symmetric copies are painted too, like the game's painting does.</summary>
+    /// <summary>
+    /// A subassembly is painted whole, like a block; in symmetry mode the symmetric copies are painted too, like the
+    /// game's painting does.
+    /// </summary>
     private void AddSymmetricCopies()
     {
-        var all = Symmetry.WithCopies(targets);
+        var all = Symmetry.WithCopies(Subassemblies.Expand(targets));
         targets.Clear();
         targets.AddRange(all);
     }
