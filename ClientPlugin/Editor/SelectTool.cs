@@ -15,6 +15,8 @@ namespace ClientPlugin.Editor;
 /// <list type="bullet">
 /// <item>Click a block to select it, Shift + click adds, Ctrl + click toggles, a click on nothing clears. A block of
 /// another grid than the one being edited selects its whole grid first (<see cref="PicksWholeGrid"/>).</item>
+/// <item>A subassembly is picked whole. Double click one to open it (<see cref="Subassemblies.Open"/>): then its
+/// blocks are picked one by one, until a click outside it or Esc closes it again.</item>
 /// <item>Drag a box: left to right selects blocks entirely inside it (window), right to left also selects blocks it
 /// touches (crossing). Shift adds to the selection, Ctrl removes from it. Hidden blocks are included.</item>
 /// </list>
@@ -22,6 +24,7 @@ namespace ClientPlugin.Editor;
 public sealed class SelectTool
 {
     private const float DragThreshold = 5f;
+    private const int DoubleClickMs = 450;
 
     private readonly Selection selection;
     private readonly EditFocus focus;
@@ -31,6 +34,10 @@ public sealed class SelectTool
     private Vector2 pressAt;
     private Vector2 cursor;
     private MySlimBlock pressedBlock;
+
+    // The subassembly the last click picked, and when, for a double click
+    private Guid lastClickUnit;
+    private int lastClickAt;
 
     public SelectTool(Selection selection, EditFocus focus)
     {
@@ -96,12 +103,10 @@ public sealed class SelectTool
         if (input.IsLeftMousePressed())
             return;
 
-        // Alt picks single blocks inside subassemblies, otherwise a subassembly is picked as a whole
-        var single = input.IsAnyAltKeyPressed();
         if (IsBoxing)
-            ApplyBox(boxGrids(), Selection.ModeFromKeys(input, SelectionMode.Remove), single);
+            ApplyBox(boxGrids(), Selection.ModeFromKeys(input, SelectionMode.Remove));
         else
-            ApplyClick(pressedBlock, Selection.ModeFromKeys(input), single);
+            ApplyClick(pressedBlock, Selection.ModeFromKeys(input));
 
         Cancel();
     }
@@ -112,20 +117,44 @@ public sealed class SelectTool
     /// </summary>
     public bool PicksWholeGrid(MySlimBlock block) => block != null && !focus.Contains(block.CubeGrid) && !selection.ContainsGrid(block.CubeGrid);
 
-    private void ApplyClick(MySlimBlock block, SelectionMode mode, bool single)
+    private void ApplyClick(MySlimBlock block, SelectionMode mode)
     {
         if (block == null)
         {
+            lastClickUnit = Guid.Empty;
             if (mode == SelectionMode.Set)
                 selection.Clear();
             return;
         }
 
-        var picked = PicksWholeGrid(block) ? block.CubeGrid.GetBlocks().ToList() : Subassemblies.Pick(block, single);
-        selection.Apply(picked, mode);
+        if (PicksWholeGrid(block))
+        {
+            selection.Apply(block.CubeGrid.GetBlocks().ToList(), mode);
+            return;
+        }
+
+        if (IsOutsideOpened(block))
+            Subassemblies.CloseAll();
+
+        var unit = Subassemblies.UnitOf(block);
+        var now = Environment.TickCount;
+        if (unit != null && mode == SelectionMode.Set && unit.Id == lastClickUnit && unchecked(now - lastClickAt) < DoubleClickMs)
+        {
+            Subassemblies.Open(block.CubeGrid, unit);
+            lastClickUnit = Guid.Empty;
+            selection.Set(Subassemblies.Pick(block));
+            return;
+        }
+
+        lastClickUnit = unit?.Id ?? Guid.Empty;
+        lastClickAt = now;
+        selection.Apply(Subassemblies.Pick(block), mode);
     }
 
-    private void ApplyBox(IEnumerable<MyCubeGrid> grids, SelectionMode mode, bool single)
+    private static bool IsOutsideOpened(MySlimBlock block) =>
+        Subassemblies.OpenedGrid is { } grid && (block.CubeGrid != grid || !Subassemblies.IsInside(block));
+
+    private void ApplyBox(IEnumerable<MyCubeGrid> grids, SelectionMode mode)
     {
         var box = Box;
         var crossing = IsCrossing;
@@ -135,14 +164,15 @@ public sealed class SelectTool
             if (grid == null || grid.MarkedForClose)
                 continue;
 
+            // In an opened subassembly, a box picks from inside it
             foreach (var block in grid.GetBlocks())
             {
-                if (IsInBox(block, box, crossing))
+                if (Subassemblies.IsInside(block) && IsInBox(block, box, crossing))
                     found.Add(block);
             }
         }
 
-        selection.Apply(single ? found : Subassemblies.Expand(found), mode);
+        selection.Apply(Subassemblies.Expand(found), mode);
     }
 
     private bool IsInBox(MySlimBlock block, RectangleF box, bool crossing)

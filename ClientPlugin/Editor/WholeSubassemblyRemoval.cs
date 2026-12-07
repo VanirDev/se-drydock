@@ -9,8 +9,8 @@ namespace ClientPlugin.Editor;
 
 /// <summary>
 /// A subassembly is removed whole, like a block: when the block builder removes one of its blocks (right click,
-/// Ctrl + right drag, or a mirrored copy of either), the rest of it goes too, with the symmetric copies of its
-/// blocks, in the same undo step.
+/// Ctrl + right drag, or a mirrored copy of either), the rest of the subassembly it acts as part of
+/// (<see cref="Subassemblies.UnitOf"/>) goes too, with the symmetric copies of its blocks, in the same undo step.
 /// </summary>
 public static class WholeSubassemblyRemoval
 {
@@ -56,11 +56,11 @@ public static class WholeSubassemblyRemoval
             || !grid.InScene || grid.IsPreview || grid.IsBlockTrasferInProgress)
             return;
 
-        var subassembly = Subassemblies.Find(block);
-        if (subassembly == null)
+        var unit = Subassemblies.UnitOf(block);
+        if (unit == null)
             return;
 
-        var others = subassembly.Members.Where(min => min != block.Min).ToList();
+        var others = Subassemblies.Blocks(grid, unit).Select(other => other.Min).Where(min => min != block.Min).ToList();
         if (others.Count > 0)
             Pending.Add((grid, others));
     }

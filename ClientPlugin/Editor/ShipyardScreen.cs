@@ -104,7 +104,9 @@ public sealed class ShipyardScreen : MyModScreen
         viewMenu = new ViewMenu(ui, camera, () => openMenu = Menu.None);
         properties.MakeSubassemblyRequested += subassemblies.Make;
         properties.BreakUpRequested += subassemblies.BreakUp;
+        properties.OpenSubassemblyRequested += subassemblies.Open;
         explorer.SubassemblyClicked += subassemblies.Select;
+        explorer.SubassemblyOpened += subassemblies.Open;
         explorer.GridClicked += PickGrid;
         explorer.FocusClicked += Focus;
         focus.Changed += explorer.Invalidate;
@@ -183,6 +185,7 @@ public sealed class ShipyardScreen : MyModScreen
         DropTransientState();
         side.Reset();
         selection.Clear();
+        Subassemblies.CloseAll();
         toolbar.Close();
         ShipyardController.HideBuilderGhost = false;
         ShipyardController.CameraBeforeEditor = null;
@@ -281,7 +284,8 @@ public sealed class ShipyardScreen : MyModScreen
     protected override bool OnCancelling()
     {
         // Esc steps back one level: close a menu, cancel a box selection, a handle drag or a waiting move, stop
-        // pasting, leave the text box, stop placing, clear the selection, then close the editor
+        // pasting, leave the text box, stop placing, clear the selection, close the opened subassembly, then close
+        // the editor
         if (openMenu != Menu.None)
         {
             openMenu = Menu.None;
@@ -324,6 +328,9 @@ public sealed class ShipyardScreen : MyModScreen
             return false;
         }
 
+        if (subassemblies.CloseOne())
+            return false;
+
         RequestClose();
         return false;
     }
@@ -344,6 +351,7 @@ public sealed class ShipyardScreen : MyModScreen
         // The editor hotkey is handled by ShipyardController, both for opening and closing
         var input = MyInput.Static;
         menuClosedThisFrame = false;
+        Subassemblies.CheckOpened();
         UpdateRay();
         transform.UpdateHover(IsMouseOverWorld && !selectTool.IsActive && openMenu == Menu.None);
         paint.Update(IsMouseOverWorld);
@@ -511,7 +519,7 @@ public sealed class ShipyardScreen : MyModScreen
         if (input.IsNewKeyPressed(MyKeys.Delete))
             commands.RequestDelete();
         else if (input.IsAnyCtrlKeyPressed() && input.IsNewKeyPressed(MyKeys.A))
-            commands.SelectAll(focus.GridsWith(selection));
+            commands.SelectAll(focus.GridsWith(selection), Subassemblies.Opened is { } opened ? Subassemblies.Blocks(Subassemblies.OpenedGrid, opened) : null);
     }
 
     /// <summary>Drops what only lives while the user does something: a click or box, a waiting move, the paste preview.</summary>
@@ -605,7 +613,7 @@ public sealed class ShipyardScreen : MyModScreen
             if (selectTool.PicksWholeGrid(picker.Block))
                 Overlay.DrawGridBox(picker.Grid, hovered: true);
             else
-                Overlay.DrawTarget(MyInput.Static.IsAnyAltKeyPressed() ? Targets.OfSingle(picker.Block) : Targets.Of(picker.Block));
+                Overlay.DrawTarget(Targets.Of(picker.Block));
         }
 
         if (drag != DragMode.None)
@@ -621,6 +629,7 @@ public sealed class ShipyardScreen : MyModScreen
         side.Draw(ui, PaletteArea, current);
         explorer.Draw(ui, ExplorerArea, focus, selection);
         properties.Draw(ui, PropertiesArea);
+        DrawOpenedPath(new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(8)));
         transform.DrawMoveBar(ui.Screen.Y + ToolbarHeight + ui.Px(36));
         paint.DrawBar(ui.Screen.Y + ToolbarHeight + ui.Px(8));
         DrawStatusBar(placing);
@@ -629,7 +638,7 @@ public sealed class ShipyardScreen : MyModScreen
         DrawMessage(toolbar.Area.Y - ui.Px(48));
         selectTool.Draw(ui);
 #if DEBUG
-        BuilderDiagnostics.Draw(ui, new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(8)), placement);
+        BuilderDiagnostics.Draw(ui, new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(Subassemblies.Opened != null ? 56 : 8)), placement);
 #endif
         DrawMenus();
 
@@ -637,6 +646,51 @@ public sealed class ShipyardScreen : MyModScreen
     }
 
     private float ToolbarHeight => ui.Px(40);
+
+    /// <summary>
+    /// While a subassembly is opened, where the editing is: the grid, then the subassemblies down to the opened one.
+    /// Each goes back up to its level when clicked.
+    /// </summary>
+    private void DrawOpenedPath(Vector2 at)
+    {
+        var path = Subassemblies.OpenedPath();
+        var grid = Subassemblies.OpenedGrid;
+        if (path.Count == 0 || grid == null)
+            return;
+
+        var names = new List<string> { grid.DisplayName ?? "Grid" };
+        names.AddRange(path.Select(subassembly => subassembly.Name));
+
+        var padding = ui.Px(6);
+        var rowHeight = ui.Px(28);
+        var gap = ui.Px(6);
+        var separator = ui.MeasureText(">").X;
+        var width = 2 * padding + names.Sum(name => ui.ButtonWidth(name)) + (names.Count - 1) * (separator + 2 * gap);
+        ui.Panel(new RectangleF(at.X, at.Y, width, rowHeight + 2 * padding), Theme.Menu);
+
+        var x = at.X + padding;
+        var y = at.Y + padding;
+        for (var i = 0; i < names.Count; i++)
+        {
+            if (i > 0)
+            {
+                ui.Label(new Vector2(x + gap, y + rowHeight / 2), ">", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+                x += separator + 2 * gap;
+            }
+
+            var last = i == names.Count - 1;
+            var buttonWidth = ui.ButtonWidth(names[i]);
+            var hint = last ? "The opened subassembly: its blocks are picked one by one, new blocks join it (Esc closes it)"
+                : i == 0 ? "Close the subassemblies, back to the whole grid" : $"Back to {names[i]}";
+            if (ui.Button(new RectangleF(x, y, buttonWidth, rowHeight), names[i], active: last, hint: hint) && !last)
+            {
+                Subassemblies.Open(grid, i == 0 ? null : path[i - 1]);
+                selection.Clear();
+            }
+
+            x += buttonWidth;
+        }
+    }
 
     private float StatusBarHeight => ui.Px(28);
 

@@ -56,6 +56,9 @@ public sealed class PropertiesPanel
     /// <summary>Break up the selected subassemblies.</summary>
     public event Action BreakUpRequested;
 
+    /// <summary>Open the selected subassembly, to work on its blocks.</summary>
+    public event Action<MyCubeGrid, Subassembly> OpenSubassemblyRequested;
+
     public void Draw(Ui ui, RectangleF area)
     {
         if (selection.IsEmpty)
@@ -104,10 +107,18 @@ public sealed class PropertiesPanel
                 gx += w + gap;
             }
 
+            else
+            {
+                var w = ui.ButtonWidth("Open");
+                if (ui.Button(new RectangleF(gx, contentBottom, w, rowHeight), "Open", hint: "Work inside the subassembly: its blocks are picked one by one, new blocks join it (double click it, Esc closes it)"))
+                    OpenSubassemblyRequested?.Invoke(blocksGrid, wholeSubassemblies[0]);
+                gx += w + gap;
+            }
+
             if (wholeSubassemblies.Count > 0)
             {
                 var label = wholeSubassemblies.Count == 1 ? "Break up" : $"Break up {wholeSubassemblies.Count}";
-                if (ui.Button(new RectangleF(gx, contentBottom, ui.ButtonWidth(label), rowHeight), label, hint: "Turn the subassembly back into single blocks, the blocks stay (Ctrl + Shift + G)"))
+                if (ui.Button(new RectangleF(gx, contentBottom, ui.ButtonWidth(label), rowHeight), label, hint: "Undo the subassembly one level: its blocks and the subassemblies in it stay, in the one it was in (Ctrl + Shift + G)"))
                     BreakUpRequested?.Invoke();
             }
         }

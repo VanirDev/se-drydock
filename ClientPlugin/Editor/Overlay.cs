@@ -113,11 +113,11 @@ public static partial class Overlay
         DrawShell(split.Leads.Take(MaxTargetOutlines), HoverColor);
         DrawShell(split.Followers.Take(MaxTargetOutlines), SymmetricColor);
 
-        // The subassemblies among them, each with the members it has there
+        // The subassemblies among them that act as single blocks, each with the members it has there
         var boxes = new Dictionary<Subassembly, (Sandbox.Game.Entities.MyCubeGrid Grid, BoundingBoxI Box)>();
         foreach (var block in split.All)
         {
-            var subassembly = Subassemblies.Find(block);
+            var subassembly = Subassemblies.UnitOf(block);
             if (subassembly == null)
                 continue;
 
@@ -187,13 +187,19 @@ public static partial class Overlay
     }
 
     /// <summary>A box around cells of a grid in the subassembly colour.</summary>
-    public static void DrawCellBox(Sandbox.Game.Entities.MyCubeGrid grid, BoundingBoxI cells)
+    public static void DrawCellBox(Sandbox.Game.Entities.MyCubeGrid grid, BoundingBoxI cells) =>
+        DrawCellBox(grid, cells, ClientPlugin.UI.Theme.Subassembly * 0.9f, 0.12);
+
+    /// <summary>The opened subassembly: a wider, fainter box than a picked one's, so the ones in it stand out.</summary>
+    public static void DrawOpenedBox(Sandbox.Game.Entities.MyCubeGrid grid, BoundingBoxI cells) =>
+        DrawCellBox(grid, cells, ClientPlugin.UI.Theme.Subassembly * 0.4f, 0.35);
+
+    private static void DrawCellBox(Sandbox.Game.Entities.MyCubeGrid grid, BoundingBoxI cells, Color color, double marginCells)
     {
         var world = grid.PositionComp.WorldMatrixRef;
         var size = grid.GridSize;
-        var margin = size * 0.12;
+        var margin = size * marginCells;
         var box = new BoundingBoxD((Vector3D)cells.Min * size - size / 2 - margin, (Vector3D)cells.Max * size + size / 2 + margin);
-        var color = ClientPlugin.UI.Theme.Subassembly * 0.9f;
         var lineWidth = grid.GridSizeEnum == MyCubeSize.Large ? 0.08f : 0.04f;
         var camera = MySector.MainCamera;
         if (camera != null)

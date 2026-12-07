@@ -59,7 +59,7 @@ public sealed class SubassemblyTool
         }
 
         selection.Touch();
-        showMessage($"Made {created.Name} of {Counts.Blocks(created.Members.Count)}: it is selected, moved and copied as one (Alt + click picks a single block)", Theme.Accent, 4000);
+        showMessage($"Made {created.Name} of {Counts.Blocks(Subassemblies.Blocks(grid, created).Count)}: it acts as one block (double click opens it)", Theme.Accent, 4000);
     }
 
     /// <summary>Breaks up the subassemblies the selection holds completely.</summary>
@@ -78,21 +78,68 @@ public sealed class SubassemblyTool
         showMessage(whole.Count == 1 ? $"Broke up {whole[0].Name}" : $"Broke up {whole.Count} subassemblies", Theme.Accent, 2500);
     }
 
-    /// <summary>A subassembly picked in the grids panel: its blocks are selected (Shift adds, Ctrl toggles).</summary>
+    /// <summary>
+    /// A subassembly picked in the grids panel: its blocks are selected (Shift adds, Ctrl toggles), with the one it
+    /// is in opened, so that it acts as one block.
+    /// </summary>
     public void Select(MyCubeGrid grid, Subassembly subassembly)
     {
         var blocks = Subassemblies.Blocks(grid, subassembly);
+        if (blocks.Count == 0)
+            return;
+
+        var parent = Subassemblies.ById(grid, subassembly.Parent);
+        if (parent?.Id != Subassemblies.Opened?.Id || (parent != null && Subassemblies.OpenedGrid != grid))
+        {
+            Subassemblies.Open(grid, parent);
+            selection.Set(blocks);
+            return;
+        }
+
+        selection.Apply(blocks, Selection.ModeFromKeys(MyInput.Static));
+    }
+
+    /// <summary>Opens the subassembly, to work on its blocks, with nothing selected.</summary>
+    public void Open(MyCubeGrid grid, Subassembly subassembly)
+    {
+        Subassemblies.Open(grid, subassembly);
+        selection.Clear();
+        showMessage($"Opened {subassembly.Name}: its blocks are picked one by one, new blocks join it (Esc closes it)", Theme.Subassembly, 3500);
+    }
+
+    /// <summary>Closes the opened subassembly, going up one level, and selects it. False if none was open.</summary>
+    public bool CloseOne()
+    {
+        var opened = Subassemblies.Opened;
+        var grid = Subassemblies.OpenedGrid;
+        if (!Subassemblies.CloseOne())
+            return false;
+
+        var blocks = Subassemblies.Blocks(grid, opened);
         if (blocks.Count > 0)
-            selection.Apply(blocks, Selection.ModeFromKeys(MyInput.Static));
+            selection.Set(blocks);
+        return true;
     }
 
     /// <summary>
-    /// A box around each subassembly the selection holds completely, and with a block in hand, all of the
-    /// subassembly a right click would remove whole.
+    /// A box around each subassembly the selection holds completely and around the opened one, and with a block in
+    /// hand, what a right click would remove.
     /// </summary>
     public void Draw()
     {
         WholeSubassemblyRemoval.Draw();
+
+        if (Subassemblies.Opened is { } opened)
+        {
+            if (openedBox.Version != Subassemblies.Version)
+            {
+                var blocks = Subassemblies.Blocks(Subassemblies.OpenedGrid, opened);
+                openedBox = (Subassemblies.Version, blocks.Count > 0 ? CellBox.Of(blocks) : (BoundingBoxI?)null);
+            }
+
+            if (openedBox.Box is { } box)
+                Overlay.DrawOpenedBox(Subassemblies.OpenedGrid, box);
+        }
 
         if (boxesSelection != selection.Version || boxesSubassemblies != Subassemblies.Version || selectedBoxes.Any(box => box.Grid.MarkedForClose))
         {
@@ -117,5 +164,6 @@ public sealed class SubassemblyTool
     private readonly List<(MyCubeGrid Grid, BoundingBoxI Box)> selectedBoxes = new List<(MyCubeGrid, BoundingBoxI)>();
     private int boxesSelection = -1;
     private int boxesSubassemblies = -1;
+    private (int Version, BoundingBoxI? Box) openedBox = (-1, null);
 
 }

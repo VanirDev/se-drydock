@@ -47,6 +47,7 @@ public sealed class ExplorerPanel
     private int subassembliesVersion = -1;
     private float scroll;
     private MyCubeGrid lastClicked;
+    private Guid lastClickedSubassembly;
     private int lastClickTime;
 
     /// <summary>A grid row was clicked: select the grid.</summary>
@@ -57,6 +58,9 @@ public sealed class ExplorerPanel
 
     /// <summary>A subassembly row was clicked: select its blocks.</summary>
     public event Action<MyCubeGrid, Subassembly> SubassemblyClicked;
+
+    /// <summary>A subassembly row was double clicked: open it.</summary>
+    public event Action<MyCubeGrid, Subassembly> SubassemblyOpened;
 
     /// <summary>The height the panel needs at the current UI scale.</summary>
     public float Height(Ui ui) => ui.Px(34) + Math.Max(1, Math.Min(rows.Count, MaxVisibleRows)) * RowHeight(ui) + ui.Px(10);
@@ -82,11 +86,25 @@ public sealed class ExplorerPanel
         {
             rows.Add(new Row(grid, depth));
             listed.Add(grid);
-            foreach (var subassembly in Subassemblies.Of(grid).OrderBy(subassembly => subassembly.Name))
+            var subassemblies = Subassemblies.Of(grid);
+            if (subassemblies.Count > 0)
+                AddSubassemblies(grid, subassemblies, Guid.Empty, depth + 1, new HashSet<Guid>());
+        }
+
+        // Each subassembly with the ones in it below it, a level deeper
+        void AddSubassemblies(MyCubeGrid grid, IReadOnlyList<Subassembly> subassemblies, Guid parent, int depth, HashSet<Guid> added)
+        {
+            foreach (var subassembly in subassemblies.Where(subassembly => subassembly.Parent == parent).OrderBy(subassembly => subassembly.Name))
             {
+                if (!added.Add(subassembly.Id))
+                    continue;
+
                 var blocks = Subassemblies.Blocks(grid, subassembly);
-                if (blocks.Count > 0)
-                    rows.Add(new Row(grid, depth + 1, subassembly, blocks));
+                if (blocks.Count == 0)
+                    continue;
+
+                rows.Add(new Row(grid, depth, subassembly, blocks));
+                AddSubassemblies(grid, subassemblies, subassembly.Id, depth + 1, added);
             }
         }
 
@@ -160,19 +178,37 @@ public sealed class ExplorerPanel
         else if (hovered)
             ui.Fill(rect, Theme.ButtonHover);
 
+        // The opened one has a bar on its left
+        var opened = Subassemblies.OpenedGrid == row.Grid && Subassemblies.Opened?.Id == row.Subassembly.Id;
+        if (opened)
+            ui.Fill(new RectangleF(rect.X, rect.Y + ui.Px(3), ui.Px(3), rect.Height - ui.Px(6)), Theme.Subassembly);
+
         var x = rect.X + ui.Px(10) + row.Depth * ui.Px(16);
         ui.Fill(new RectangleF(x, rect.Center.Y - ui.Px(4), ui.Px(8), ui.Px(8)), Theme.Subassembly);
         x += ui.Px(14);
         var countText = row.Blocks.Count.ToString("N0");
         var right = rect.Right - ui.Px(8);
-        ui.Label(new Vector2(x, rect.Center.Y), row.Subassembly.Name, selected || hovered ? Theme.TextBright : Theme.Text,
+        ui.Label(new Vector2(x, rect.Center.Y), row.Subassembly.Name, selected || hovered || opened ? Theme.TextBright : Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, right - ui.MeasureText(countText).X - ui.Px(90) - x));
-        ui.Label(new Vector2(right - ui.MeasureText(countText).X - ui.Px(10), rect.Center.Y), "subassembly", Theme.TextDim,
+        ui.Label(new Vector2(right - ui.MeasureText(countText).X - ui.Px(10), rect.Center.Y), opened ? "open" : "subassembly", opened ? Theme.Subassembly : Theme.TextDim,
             MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
         ui.Label(new Vector2(right, rect.Center.Y), countText, Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
 
-        if (hovered && MyInput.Static.IsNewLeftMousePressed())
-            SubassemblyClicked?.Invoke(row.Grid, row.Subassembly);
+        if (!hovered || !MyInput.Static.IsNewLeftMousePressed())
+            return;
+
+        var now = Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
+        if (row.Subassembly.Id == lastClickedSubassembly && now - lastClickTime < DoubleClickMilliseconds)
+        {
+            lastClickedSubassembly = Guid.Empty;
+            SubassemblyOpened?.Invoke(row.Grid, row.Subassembly);
+            return;
+        }
+
+        lastClicked = null;
+        lastClickedSubassembly = row.Subassembly.Id;
+        lastClickTime = now;
+        SubassemblyClicked?.Invoke(row.Grid, row.Subassembly);
     }
 
     private void DrawRow(Ui ui, RectangleF rect, MyCubeGrid grid, int depth, bool focused, bool selected)
@@ -226,6 +262,7 @@ public sealed class ExplorerPanel
         }
 
         lastClicked = grid;
+        lastClickedSubassembly = Guid.Empty;
         lastClickTime = now;
         GridClicked?.Invoke(grid);
     }
