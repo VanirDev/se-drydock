@@ -297,7 +297,7 @@ public sealed class PaintTool
 
         // Worked out again only when the cursor moved a fair part of a cell, or the settings changed
         if (grid == targetGrid && radius == targetRadius && surface == targetSurface && facing == targetFacing && Vector3D.DistanceSquared(point, targetPoint) < size * size * 0.04
-            && targets.Count > 0 && targets.All(IsLive))
+            && targets.Count > 0 && targets.All(SlimBlocks.IsLive))
             return;
 
         targetGrid = grid;
@@ -394,12 +394,6 @@ public sealed class PaintTool
         return false;
     }
 
-    private static bool IsLive(MySlimBlock block)
-    {
-        var grid = block.CubeGrid;
-        return grid != null && !grid.MarkedForClose && grid.GetCubeBlock(block.Min) == block;
-    }
-
     /// <summary>Shows the colour and skin on the target blocks, and takes it off blocks that are no longer targets.</summary>
     private void ShowPreview()
     {
@@ -428,7 +422,7 @@ public sealed class PaintTool
             {
                 var original = Previewed[block];
                 Previewed.Remove(block);
-                if (IsLive(block))
+                if (SlimBlocks.IsLive(block))
                     block.CubeGrid.ChangeColorAndSkin(block, original.Color, original.Skin);
             }
 
@@ -437,7 +431,7 @@ public sealed class PaintTool
 
             foreach (var block in targets)
             {
-                if (Previewed.ContainsKey(block) || !IsLive(block))
+                if (Previewed.ContainsKey(block) || !SlimBlocks.IsLive(block))
                     continue;
 
                 Previewed[block] = (block.ColorMaskHSV, block.SkinSubtypeId);
@@ -449,7 +443,7 @@ public sealed class PaintTool
     /// <summary>Paints the targets not painted yet in this stroke, for real.</summary>
     private void PaintTargets()
     {
-        var fresh = targets.Where(block => !stroke.Contains(block) && IsLive(block)).ToList();
+        var fresh = targets.Where(block => !stroke.Contains(block) && SlimBlocks.IsLive(block)).ToList();
         if (fresh.Count == 0)
             return;
 
@@ -465,7 +459,7 @@ public sealed class PaintTool
         if (!InUse)
             return;
 
-        if (eyedropBlock != null && IsLive(eyedropBlock))
+        if (eyedropBlock != null && SlimBlocks.IsLive(eyedropBlock))
         {
             Overlay.DrawFindHighlight(eyedropBlock);
             return;
@@ -474,7 +468,7 @@ public sealed class PaintTool
         var shown = 0;
         foreach (var block in targets)
         {
-            if (!IsLive(block))
+            if (!SlimBlocks.IsLive(block))
                 continue;
 
             Overlay.DrawHoverHighlight(block);

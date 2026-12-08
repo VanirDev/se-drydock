@@ -134,7 +134,7 @@ public sealed class PaintPanel
         var shown = 0;
         foreach (var block in use.Blocks)
         {
-            if (!IsLive(block))
+            if (!SlimBlocks.IsLive(block))
                 continue;
 
             Overlay.DrawFindHighlight(block);
@@ -378,7 +378,7 @@ public sealed class PaintPanel
         var use = editing;
         if (ui.Button(new RectangleF(rect.X, rect.Y, width, rect.Height), "Select", hint: "Select the blocks with this colour and skin"))
         {
-            var blocks = use.Blocks.Where(IsLive).ToList();
+            var blocks = use.Blocks.Where(SlimBlocks.IsLive).ToList();
             selection.Set(blocks);
             showMessage($"Selected {Counts.Blocks(blocks.Count)}", Theme.Accent, 2500);
         }
@@ -397,12 +397,13 @@ public sealed class PaintPanel
     /// <summary>Works the colours in use out again now and then, and at once when the grid changes.</summary>
     private void Refresh(bool force)
     {
+        // Letting go of the colour being edited may finish a drag, which works the colours out for the new grid
         var grid = focus.Grid;
         if (grid != usesGrid)
         {
-            Reset();
             usesGrid = grid;
-            force = true;
+            usesFrame = int.MinValue / 2;
+            Reset();
         }
 
         if (dragging || (!force && frame - usesFrame < RefreshFrames))
@@ -523,7 +524,7 @@ public sealed class PaintPanel
         var count = 0;
         foreach (var block in blocks)
         {
-            if (!IsLive(block))
+            if (!SlimBlocks.IsLive(block))
                 continue;
 
             block.CubeGrid.ChangeColorAndSkin(block, color, skin);
@@ -542,7 +543,7 @@ public sealed class PaintPanel
         Finish();
         dropTransientState();
         UndoHistory.Label("Paint {p}");
-        var painted = Painter.Paint(blocks.Where(IsLive));
+        var painted = Painter.Paint(blocks.Where(SlimBlocks.IsLive));
         UndoHistory.Commit();
         editing = null;
         Refresh(force: true);
@@ -552,12 +553,6 @@ public sealed class PaintPanel
             showMessage("They have that colour and skin already", Theme.Accent, 2500);
         else
             showMessage(what != null ? $"{what}: {Counts.Blocks(painted)} changed" : $"Painted {Counts.Blocks(painted)}", Theme.Accent, 2500);
-    }
-
-    private static bool IsLive(MySlimBlock block)
-    {
-        var grid = block.CubeGrid;
-        return grid != null && !grid.MarkedForClose && grid.GetCubeBlock(block.Min) == block;
     }
 
     #endregion
