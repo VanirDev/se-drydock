@@ -160,7 +160,7 @@ public sealed class Selection
 
         symmetricVersion = Version;
         symmetricState = state;
-        symmetric = Symmetry.Split(Subassemblies.Expand(blocks));
+        symmetric = Targets.Of(blocks);
         return symmetric;
     }
 

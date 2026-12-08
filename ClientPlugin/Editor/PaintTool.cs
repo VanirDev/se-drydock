@@ -25,9 +25,6 @@ public sealed class PaintTool
 {
     public const int MaxRadius = 10;
 
-    // A flat radius 10 brush covers about 350 blocks
-    private const int MaxOutlines = 400;
-
     // The blocks showing the preview, with the colour and skin they really have
     private static readonly Dictionary<MySlimBlock, (Vector3 Color, MyStringHash Skin)> Previewed = new Dictionary<MySlimBlock, (Vector3, MyStringHash)>();
 
@@ -37,6 +34,7 @@ public sealed class PaintTool
     private readonly Action leaveTool;
     private readonly Action<string, Color, int> showMessage;
     private readonly List<MySlimBlock> targets = new List<MySlimBlock>();
+    private SymmetrySplit targetSplit = SymmetrySplit.None;
     private readonly HashSet<MySlimBlock> stroke = new HashSet<MySlimBlock>();
     private MyCubeGrid targetGrid;
     private Vector3D targetPoint;
@@ -346,9 +344,9 @@ public sealed class PaintTool
     /// </summary>
     private void AddSymmetricCopies()
     {
-        var all = Symmetry.WithCopies(Subassemblies.Expand(targets));
+        targetSplit = Targets.Of(targets);
         targets.Clear();
-        targets.AddRange(all);
+        targets.AddRange(targetSplit.All);
     }
 
     private static readonly Vector3I[] Directions = { Vector3I.Right, Vector3I.Left, Vector3I.Up, Vector3I.Down, Vector3I.Backward, Vector3I.Forward };
@@ -468,16 +466,8 @@ public sealed class PaintTool
             return;
         }
 
-        var shown = 0;
-        foreach (var block in targets)
-        {
-            if (!SlimBlocks.IsLive(block))
-                continue;
-
-            Overlay.DrawHoverHighlight(block);
-            if (++shown >= MaxOutlines)
-                break;
-        }
+        if (targets.Count > 0 && targetSplit.IsAlive)
+            Overlay.DrawTarget(targetSplit);
     }
 
     /// <summary>The tool's bar under the toolbar: the colour, the radius and the surface switch.</summary>

@@ -602,8 +602,8 @@ public sealed class ShipyardScreen : MyModScreen
             // Another grid is picked as a whole first
             if (selectTool.PicksWholeGrid(picker.Block))
                 Overlay.DrawGridBox(picker.Grid, hovered: true);
-            else if (!SubassemblyTool.DrawHover(picker.Block, MyInput.Static.IsAnyAltKeyPressed()))
-                Overlay.DrawHoverWithCopies(picker.Block);
+            else
+                Overlay.DrawTarget(MyInput.Static.IsAnyAltKeyPressed() ? Targets.OfSingle(picker.Block) : Targets.Of(picker.Block));
         }
 
         if (drag != DragMode.None)

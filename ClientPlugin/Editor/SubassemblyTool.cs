@@ -15,9 +15,6 @@ namespace ClientPlugin.Editor;
 /// </summary>
 public sealed class SubassemblyTool
 {
-    // A large subassembly is shown by its box alone
-    private const int MaxHoverOutlines = 400;
-
     private readonly Selection selection;
     private readonly Action<string, Color, int> showMessage;
 
@@ -121,20 +118,4 @@ public sealed class SubassemblyTool
     private int boxesSelection = -1;
     private int boxesSubassemblies = -1;
 
-    /// <summary>
-    /// The hovered block's whole subassembly lit up, with its box. False if the block is in none, or
-    /// <paramref name="single"/> (Alt) picks single blocks.
-    /// </summary>
-    public static bool DrawHover(MySlimBlock block, bool single)
-    {
-        var subassembly = single ? null : Subassemblies.Find(block);
-        if (subassembly == null)
-            return false;
-
-        var members = Subassemblies.Blocks(block.CubeGrid, subassembly);
-        foreach (var member in members.Take(MaxHoverOutlines))
-            Overlay.DrawHoverHighlight(member);
-        Overlay.DrawCellBox(block.CubeGrid, CellBox.Of(members));
-        return true;
-    }
 }

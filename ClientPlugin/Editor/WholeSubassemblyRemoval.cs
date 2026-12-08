@@ -35,11 +35,18 @@ public static class WholeSubassemblyRemoval
         }
     }
 
-    /// <summary>With a block in hand, all of the subassembly a right click would remove whole, unless the ghost block is hidden.</summary>
+    /// <summary>
+    /// With a block in hand, what a right click removes besides the block under the cursor (the builder outlines
+    /// that one): the rest of its subassembly and the symmetric copies. Nothing while the ghost block is hidden.
+    /// </summary>
     public static void Draw()
     {
-        if (!ShipyardController.HideBuilderGhost && BuilderTarget is { } target)
-            SubassemblyTool.DrawHover(target, single: false);
+        if (ShipyardController.HideBuilderGhost || BuilderTarget is not { } target)
+            return;
+
+        var removes = Targets.Of(target);
+        if (removes.Leads.Count > 1 || removes.Copies.Count > 0)
+            Overlay.DrawTarget(removes);
     }
 
     /// <summary>Called for every block about to be removed, before it leaves its subassembly.</summary>
