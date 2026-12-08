@@ -43,19 +43,19 @@ public sealed class SymmetryMenu : IBarMenu
         if (!input.IsNewGameControlPressed(MyControlsSpace.USE_SYMMETRY) || input.IsGameControlPressed(MyControlsSpace.SYMMETRY_SWITCH_MODE))
             return;
 
-        SetMirrorMode(!BuilderEdits.MirrorMode);
-        showMessage(BuilderEdits.MirrorMode ? "Mirror mode on" : "Mirror mode off", Theme.Accent, 2500);
+        SetMirrorMode(!Symmetry.MirrorMode);
+        showMessage(Symmetry.MirrorMode ? "Mirror mode on" : "Mirror mode off", Theme.Accent, 2500);
     }
 
     /// <summary>Mirror mode is on, or the focused grid's rotational symmetry makes copies (it has a centre).</summary>
-    public bool IsOn => BuilderEdits.MirrorMode || (focus.Grid != null && RotationalSymmetry.Of(focus.Grid) is { Enabled: true, Center: not null });
+    public bool IsOn => Symmetry.MirrorMode || (focus.Grid != null && RotationalSymmetry.Of(focus.Grid) is { Enabled: true, Center: not null });
 
     public float Width => 440;
 
     /// <summary>Turns mirror mode on or off; on, a grid without planes gets one across its middle on X.</summary>
     public void SetMirrorMode(bool on)
     {
-        BuilderEdits.MirrorMode = on;
+        Symmetry.MirrorMode = on;
         var grid = focus.Grid;
         if (on && grid != null && Enumerable.Range(0, 3).All(axis => Symmetry.PlaneDoubled(grid, axis) == null))
             SetPlane(grid, 0, Center(grid, 0), null);
@@ -107,7 +107,7 @@ public sealed class SymmetryMenu : IBarMenu
 
     private void DrawMirrorMode(RectangleF row)
     {
-        var enabled = BuilderEdits.MirrorMode;
+        var enabled = Symmetry.MirrorMode;
         var toggled = ui.Checkbox(row, "Mirror mode", enabled,
             "Placing, removing, selecting, moving, turning, copying, pasting and painting also do it mirrored across the planes");
         if (toggled != enabled)
@@ -228,7 +228,7 @@ public sealed class SymmetryMenu : IBarMenu
         if (rotation.Enabled && rotation.Center.HasValue)
             Overlay.DrawRotationAxis(lines, grid, rotation.Axis, rotation.Center.Value, rotation.Order);
 
-        if (!menuOpen && !BuilderEdits.MirrorMode)
+        if (!menuOpen && !Symmetry.MirrorMode)
             return;
 
         for (var axis = 0; axis < 3; axis++)

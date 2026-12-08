@@ -41,13 +41,19 @@ public sealed class SymmetrySplit
 }
 
 /// <summary>
-/// Symmetry mode: mirror mode (<see cref="BuilderEdits.MirrorMode"/>) with up to three mirror planes per grid, and
-/// rotational symmetry. The editor makes the copies of what the block builder places and removes
-/// (<see cref="BuilderEdits"/>) and of what it selects, moves, turns, removes, copies, pastes and paints
-/// (<see cref="Split"/>).
+/// Symmetry mode: mirror mode (<see cref="MirrorMode"/>) with up to three mirror planes per grid, and rotational
+/// symmetry. The editor makes the copies of what the block builder places and removes and of what it selects, moves,
+/// turns, removes, copies, pastes and paints (<see cref="Split"/>).
 /// </summary>
 public static class Symmetry
 {
+    /// <summary>
+    /// Mirror mode is on: the copies include the mirror planes'. The editor's switch while it is open; the game's
+    /// symmetry key toggles it, and the block builder's own switch is handed over to it when the editor opens and back
+    /// when it closes.
+    /// </summary>
+    public static bool MirrorMode { get; set; }
+
     /// <summary>
     /// The symmetric copies of the grid's blocks: every combination of its mirror planes (while mirror mode is on),
     /// each also turned by every turn of its rotational symmetry (when that is on), leaving out the blocks themselves.
@@ -62,7 +68,7 @@ public static class Symmetry
         if (grid == null)
             return result;
 
-        var planes = BuilderEdits.MirrorMode
+        var planes = MirrorMode
             ? Enumerable.Range(0, 3).Where(axis => PlaneDoubled(grid, axis).HasValue).Select(axis => (axis, PlaneDoubled(grid, axis).Value)).ToList()
             : new List<(int, int)>();
         var turns = new List<MatrixI> { CellTransform.Identity };
@@ -83,7 +89,7 @@ public static class Symmetry
 
     /// <summary>What decides the grid's symmetric copies, to notice when they change.</summary>
     public static string StateOf(MyCubeGrid grid) =>
-        $"{BuilderEdits.MirrorMode} {PlaneDoubled(grid, 0)} {PlaneDoubled(grid, 1)} {PlaneDoubled(grid, 2)} {RotationalSymmetry.Of(grid)}";
+        $"{MirrorMode} {PlaneDoubled(grid, 0)} {PlaneDoubled(grid, 1)} {PlaneDoubled(grid, 2)} {RotationalSymmetry.Of(grid)}";
 
     /// <summary>Splits blocks into leading ones and their symmetric copies (see <see cref="SymmetrySplit"/>).</summary>
     public static SymmetrySplit Split(IEnumerable<MySlimBlock> blocks)
