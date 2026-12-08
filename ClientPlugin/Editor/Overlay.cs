@@ -62,7 +62,13 @@ public static class Overlay
             DrawGridBox(grid, hovered: false);
 
         DrawSelection(wholeGrids.Count == 0 ? selection.Blocks : selection.Blocks.Where(block => !wholeGrids.Contains(block.CubeGrid)).ToList());
-        DrawSymmetric(selection.Symmetric().Followers);
+
+        // The rest of a subassembly a single block of which is selected goes along too
+        var split = selection.Symmetric();
+        var along = split.Leads.Where(block => !selection.Contains(block)).ToList();
+        if (along.Count > 0)
+            DrawSelection(along);
+        DrawSymmetric(split.Followers);
     }
 
     private static readonly Color GridHoverColor = new Color(90, 220, 110) * 0.8f;

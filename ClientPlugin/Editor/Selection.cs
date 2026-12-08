@@ -148,18 +148,19 @@ public sealed class Selection
     private string symmetricState;
 
     /// <summary>
-    /// The selection split into leading blocks and their symmetric copies (<see cref="Symmetry.Split"/>), worked out
-    /// again when the selection, a grid's symmetry, or one of the blocks changes.
+    /// What the selection acts on: its blocks with the rest of their subassemblies (a subassembly is moved, removed
+    /// and painted whole), split into leading blocks and their symmetric copies (<see cref="Symmetry.Split"/>).
+    /// Worked out again when the selection, a grid's symmetry, the subassemblies or one of the blocks changes.
     /// </summary>
     public SymmetrySplit Symmetric()
     {
-        var state = string.Join(";", CountsByGrid().Keys.Select(Symmetry.StateOf));
+        var state = string.Join(";", CountsByGrid().Keys.Select(Symmetry.StateOf)) + ";" + Subassemblies.Version;
         if (symmetricVersion == Version && symmetricState == state && symmetric.IsAlive)
             return symmetric;
 
         symmetricVersion = Version;
         symmetricState = state;
-        symmetric = Symmetry.Split(blocks);
+        symmetric = Symmetry.Split(Subassemblies.Expand(blocks));
         return symmetric;
     }
 
@@ -218,19 +219,9 @@ public sealed class Selection
         return grid != null && !grid.MarkedForClose;
     }
 
-    /// <summary>The selected blocks per grid.</summary>
-    public Dictionary<MyCubeGrid, List<MySlimBlock>> ByGrid()
-    {
-        var result = new Dictionary<MyCubeGrid, List<MySlimBlock>>();
-        foreach (var block in blocks)
-        {
-            if (!result.TryGetValue(block.CubeGrid, out var list))
-                result[block.CubeGrid] = list = new List<MySlimBlock>();
-            list.Add(block);
-        }
-
-        return result;
-    }
+    /// <summary>The selected blocks with the rest of their subassemblies (which go along), per grid.</summary>
+    public Dictionary<MyCubeGrid, List<MySlimBlock>> ByGridWithSubassemblies() =>
+        Subassemblies.Expand(blocks).GroupBy(block => block.CubeGrid).ToDictionary(group => group.Key, group => group.ToList());
 
     private static bool IsAlive(MySlimBlock block)
     {

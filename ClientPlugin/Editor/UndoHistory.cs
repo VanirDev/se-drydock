@@ -59,6 +59,7 @@ public static partial class UndoHistory
             {
                 Commit();
                 RotationalSymmetry.Reset();
+                WholeSubassemblyRemoval.Reset();
                 MyEntities.OnEntityAdd -= OnEntityAdded;
                 ClosingAfterStep.Clear();
 
@@ -124,7 +125,9 @@ public static partial class UndoHistory
     /// <summary>Call once per frame: closes the step being recorded once changes stop coming.</summary>
     public static void Update()
     {
-        // What the block builder did gets its turned copies first, in the same step
+        // What the block builder removed takes the rest of its subassemblies along, and gets its turned copies,
+        // in the same step
+        WholeSubassemblyRemoval.Update();
         RotationalSymmetry.Update();
 
         if (capture != null && held == 0 && capture.Tick())
@@ -268,6 +271,7 @@ public static partial class UndoHistory
 
         Current.Removing(grid, block, removingByBuilder);
         RotationalSymmetry.OnBlockRemoving(grid, block);
+        WholeSubassemblyRemoval.OnBlockRemoving(grid, block);
 
         // A removed block leaves its subassembly, in this step; blocks moved to another grid take theirs along
         if (!grid.IsBlockTrasferInProgress)

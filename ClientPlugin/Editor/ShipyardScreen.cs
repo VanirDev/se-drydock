@@ -593,7 +593,7 @@ public sealed class ShipyardScreen : MyModScreen
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
         Overlay.DrawSelection(selection);
-        subassemblies.DrawSelected();
+        subassemblies.Draw();
         transform.Draw();
         paint.Draw();
         side.DrawWorld();
