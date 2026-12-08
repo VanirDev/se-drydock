@@ -9,6 +9,7 @@ namespace ClientPlugin.UI;
 public enum Icon
 {
     Panel,
+    PanelOpen,
     Build,
     Select,
     Move,
@@ -33,8 +34,8 @@ public static class Icons
     // The stroke of the lines, in units: 1.6 pixels at 1080p on a 20 pixel icon
     private const float Stroke = 1.9f;
 
-    // The icons, and the panel icon with its panel filled in after them; their halos follow in the same order
-    private static readonly int SlotCount = Enum.GetValues(typeof(Icon)).Length + 1;
+    // The icons; their halos follow in the same order
+    private static readonly int SlotCount = Enum.GetValues(typeof(Icon)).Length;
 
     private static readonly Color CursorEdge = new Color(0, 0, 0, 200);
 
@@ -42,11 +43,11 @@ public static class Icons
     private static readonly HashSet<int> FailedSizes = new HashSet<int>();
 
     /// <summary>The icon centred in the rectangle, as wide as the rectangle rounded to whole pixels.</summary>
-    public static void Draw(Ui ui, Icon icon, RectangleF rect, Color color, bool filled = false)
+    public static void Draw(Ui ui, Icon icon, RectangleF rect, Color color)
     {
         var size = Math.Max(4, (int)Math.Round(rect.Width));
         var cell = Cell(size);
-        DrawSlot(ui, size, icon == Icon.Panel && filled ? SlotCount - 1 : (int)icon, new Vector2(rect.Center.X - cell / 2f, rect.Center.Y - cell / 2f), color);
+        DrawSlot(ui, size, (int)icon, new Vector2(rect.Center.X - cell / 2f, rect.Center.Y - cell / 2f), color);
     }
 
     /// <summary>
@@ -125,8 +126,7 @@ public static class Icons
         Array.Clear(pixels, 0, pixels.Length);
         for (var slot = 0; slot < count; slot++)
         {
-            var icon = slot % SlotCount;
-            var shapes = icon == SlotCount - 1 ? Shapes(Icon.Panel, filled: true) : Shapes((Icon)icon, filled: false);
+            var shapes = Shapes((Icon)(slot % SlotCount));
             var grow = slot < SlotCount ? 0 : HaloWidth(size);
             Rasterize(shapes, pixels, texture.Size.X, slot % columns * cell + padding, slot / columns * cell + padding, size, grow, padding);
         }
@@ -181,16 +181,17 @@ public static class Icons
         }
     }
 
-    private static List<Shape> Shapes(Icon icon, bool filled)
+    private static List<Shape> Shapes(Icon icon)
     {
         var shapes = new List<Shape>();
 
         switch (icon)
         {
             case Icon.Panel:
+            case Icon.PanelOpen:
                 shapes.AddRange(Polyline(true, P(3, 5), P(21, 5), P(21, 19), P(3, 19)));
                 shapes.Add(new Segment(P(9, 5), P(9, 19), Stroke, round: false));
-                if (filled)
+                if (icon == Icon.PanelOpen)
                     // Coverage blends in linear light, where this little reads as a faint fill
                     shapes.Add(new Polygon(0.06f, P(3, 5), P(9, 5), P(9, 19), P(3, 19)));
                 break;

@@ -47,6 +47,27 @@ public sealed class TopBar
         new[] { TopBarItem.Close },
     };
 
+    private static readonly Dictionary<TopBarItem, Tooltip> Tooltips = new Dictionary<TopBarItem, Tooltip>
+    {
+        [TopBarItem.Build] = new Tooltip("Build", null, ("Click", "the last block in hand again"), ("1-9", "a toolbar slot"), ("LMB", "place"), ("RMB", "remove"),
+            ("Ctrl + drag", "a line"), ("Ctrl + Shift + drag", "a plane"), ("Ctrl + wheel", "variant"), ("PgUp-Del", "turn the block"), ("Esc", "put it away")),
+        [TopBarItem.Select] = new Tooltip("Select", "Q", ("LMB", "select"), ("Shift / Ctrl", "add / toggle"), ("Drag", "box select"), ("Face handles", "grow / shrink"),
+            ("Double click", "open a subassembly"), ("Ctrl + A", "select all"), ("Del", "remove")),
+        [TopBarItem.Move] = new Tooltip("Move", "W", ("Drag an arrow", "along an axis"), ("Drag a square", "in a plane"), ("Esc", "cancel")),
+        [TopBarItem.Rotate] = new Tooltip("Rotate", "E", ("Drag a ring", "quarter turns"), ("Esc", "cancel")),
+        [TopBarItem.Paint] = new Tooltip("Paint", "B", ("LMB", "paint, drag to keep painting"), ("Shift + wheel, [ ]", "radius"), ("Alt + click", "take a block's colour"),
+            ("Esc", "back to Select")),
+        [TopBarItem.View] = new Tooltip("View", null, ("F", "frame the grid"), ("Numpad 1 / 3 / 7", "front, right, top"), ("Ctrl + numpad", "the opposite side"),
+            ("Numpad 5", "isometric"), ("MMB drag", "orbit"), ("Shift + MMB drag", "pan"), ("Wheel", "zoom")),
+        [TopBarItem.Scene] = new Tooltip("Scene", null, ("", "Backdrop, light direction and ambient light")),
+        [TopBarItem.Color] = new Tooltip("Colour and skin", "P", ("", "What blocks are built and painted with. Click to choose")),
+        [TopBarItem.Close] = new Tooltip("Close the editor", "Esc", ("", "Back to the character")),
+    };
+
+    private static readonly Tooltip PaletteTooltip = new Tooltip("Block palette", "G", ("", "Shows or hides the panel at the left"));
+
+    private static readonly Tooltip PaintPanelTooltip = new Tooltip("Paint panel", "G", ("", "Shows or hides the panel at the left"));
+
     // Where the buttons were drawn, for the menus that open under them
     private readonly Dictionary<TopBarItem, RectangleF> buttons = new Dictionary<TopBarItem, RectangleF>();
 
@@ -143,39 +164,35 @@ public sealed class TopBar
                 var rect = buttons[item] = new RectangleF(x, bar.Y + Padding, ButtonSize, ButtonSize);
                 x += ButtonSize;
                 var active = IsActive(item, placing, tool);
-                if (ui.IconButton(rect, active, Hint(item, active), new Vector2(rect.X, bar.Bottom + layout.Gap), out var color, accent: !IsMenu(item)))
+                if (ui.ToolButton(rect, IconOf(item), active, TooltipOf(item, rect, active), new Vector2(rect.X, bar.Bottom + layout.Gap), accent: !IsMenu(item)))
                     OnClick(item);
-                DrawIcon(item, rect, color);
+                DrawExtras(item, rect);
             }
         }
 
         var tab = TabArea;
         ui.Panel(tab);
         var tabButton = new RectangleF(tab.X + Padding, tab.Y + Padding, ButtonSize, ButtonSize);
-        if (ui.IconButton(tabButton, false, Hint(TopBarItem.Panel, false), new Vector2(tab.X, tab.Bottom + layout.Gap), out var tabColor))
+        if (ui.ToolButton(tabButton, IconOf(TopBarItem.Panel), false, TooltipOf(TopBarItem.Panel, tabButton, false), new Vector2(tab.X, tab.Bottom + layout.Gap)))
             ToggleSidePanel();
-        DrawIcon(TopBarItem.Panel, tabButton, tabColor);
     }
 
     private static bool IsMenu(TopBarItem item) => item is TopBarItem.Symmetry or TopBarItem.View or TopBarItem.Scene;
 
-    private void DrawIcon(TopBarItem item, RectangleF button, Color color)
+    /// <summary>The colour button's swatch, and the dot on the Symmetry button while symmetry is on.</summary>
+    private void DrawExtras(TopBarItem item, RectangleF button)
     {
-        var icon = ui.Px(20);
         if (item == TopBarItem.Color)
         {
-            var swatch = new RectangleF(button.Center.X - icon * 0.4f, button.Center.Y - icon * 0.4f, icon * 0.8f, icon * 0.8f);
+            var size = ui.Px(16);
+            var swatch = new RectangleF(button.Center.X - size / 2, button.Center.Y - size / 2, size, size);
             ui.Fill(swatch, Painter.CurrentColor);
-            ui.Outline(swatch, color * 0.8f);
-            return;
+            ui.Outline(swatch, (ui.IsHovered(button) ? Theme.TextBright : Theme.Text) * 0.8f);
         }
-
-        var iconRect = new RectangleF(button.Center.X - icon / 2, button.Center.Y - icon / 2, icon, icon);
-        Icons.Draw(ui, IconOf(item), iconRect, color, filled: item == TopBarItem.Panel && Config.Current.ShowSidePanel);
-
-        // Symmetry that is on shows as a dot in the button's corner
-        if (item == TopBarItem.Symmetry && symmetryOn())
+        else if (item == TopBarItem.Symmetry && symmetryOn())
+        {
             ui.Fill(new RectangleF(button.Right - ui.Px(9), button.Y + ui.Px(5), ui.Px(4), ui.Px(4)), Theme.Accent);
+        }
     }
 
     private bool IsActive(TopBarItem item, bool placing, EditTool tool) => item switch
@@ -188,9 +205,9 @@ public sealed class TopBar
         _ => IsMenu(item) && OpenMenu == item,
     };
 
-    private static Icon IconOf(TopBarItem item) => item switch
+    private static Icon? IconOf(TopBarItem item) => item switch
     {
-        TopBarItem.Panel => Icon.Panel,
+        TopBarItem.Panel => Config.Current.ShowSidePanel ? Icon.PanelOpen : Icon.Panel,
         TopBarItem.Build => Icon.Build,
         TopBarItem.Select => Icon.Select,
         TopBarItem.Move => Icon.Move,
@@ -201,34 +218,24 @@ public sealed class TopBar
         TopBarItem.Symmetry => Icon.Symmetry,
         TopBarItem.View => Icon.View,
         TopBarItem.Scene => Icon.Scene,
-        _ => Icon.Close,
+        TopBarItem.Close => Icon.Close,
+        _ => null,
     };
 
-    private string Hint(TopBarItem item, bool active)
+    /// <summary>The button's tooltip while the mouse is over it. A menu's button has none while its menu is open.</summary>
+    private Tooltip TooltipOf(TopBarItem item, RectangleF button, bool active)
     {
-        // A menu's button has no tooltip while its menu is open
-        if (active && IsMenu(item))
+        if (!ui.IsHovered(button) || (active && IsMenu(item)))
             return null;
 
-        var symmetryKey = MyInput.Static.GetGameControl(MyControlsSpace.USE_SYMMETRY)?.GetControlButtonName(MyGuiInputDeviceEnum.Keyboard);
         return item switch
         {
-            TopBarItem.Panel => $"{(showsPaint() ? "Paint panel" : "Block palette")}\tG\nShows or hides the panel at the left",
-            TopBarItem.Build => "Build\nClick: the last block in hand again\n1-9: a toolbar slot\nLMB: place\nRMB: remove\nCtrl + drag: a line\nCtrl + Shift + drag: a plane\n" +
-                              "Ctrl + wheel: variant\nPgUp-Del: turn the block\nEsc: put it away",
-            TopBarItem.Select => "Select\tQ\nLMB: select\nShift / Ctrl: add / toggle\nDrag: box select\nFace handles: grow / shrink\nDouble click: open a subassembly\n" +
-                               "Ctrl + A: select all\nDel: remove",
-            TopBarItem.Move => "Move\tW\nDrag an arrow: along an axis\nDrag a square: in a plane\nEsc: cancel",
-            TopBarItem.Rotate => "Rotate\tE\nDrag a ring: quarter turns\nEsc: cancel",
-            TopBarItem.Paint => "Paint\tB\nLMB: paint, drag to keep painting\nShift + wheel, [ ]: radius\nAlt + click: take a block's colour\nEsc: back to Select",
-            TopBarItem.Undo => undo.UndoHint,
-            TopBarItem.Redo => undo.RedoHint,
-            TopBarItem.Symmetry => $"Symmetry{(string.IsNullOrEmpty(symmetryKey) ? "" : "\t" + symmetryKey)}\nMirror mode, the mirror planes and rotational symmetry of the grid",
-            TopBarItem.View => "View\nF: frame the grid\nNumpad 1 / 3 / 7: front, right, top\nCtrl + numpad: the opposite side\nNumpad 5: isometric\nMMB drag: orbit\n" +
-                             "Shift + MMB drag: pan\nWheel: zoom",
-            TopBarItem.Scene => "Scene\nBackdrop, light direction and ambient light",
-            TopBarItem.Color => "Colour and skin\tP\nWhat blocks are built and painted with. Click to choose",
-            _ => "Close the editor\tEsc\nBack to the character",
+            TopBarItem.Panel => showsPaint() ? PaintPanelTooltip : PaletteTooltip,
+            TopBarItem.Undo => new Tooltip(undo.UndoHint),
+            TopBarItem.Redo => new Tooltip(undo.RedoHint),
+            TopBarItem.Symmetry => new Tooltip("Symmetry", MyInput.Static.GetGameControl(MyControlsSpace.USE_SYMMETRY)?.GetControlButtonName(MyGuiInputDeviceEnum.Keyboard),
+                ("", "Mirror mode, the mirror planes and rotational symmetry of the grid")),
+            _ => Tooltips[item],
         };
     }
 

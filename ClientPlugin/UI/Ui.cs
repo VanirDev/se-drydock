@@ -23,7 +23,7 @@ public sealed class Ui
     private readonly StringBuilder measureBuffer = new StringBuilder();
 
     private bool overUiThisFrame;
-    private string tooltip;
+    private Tooltip tooltip;
     private Vector2? tooltipAt;
     private string focusedId;
     private readonly System.Collections.Generic.Dictionary<string, TextFieldState> textFields = new System.Collections.Generic.Dictionary<string, TextFieldState>();
@@ -45,6 +45,13 @@ public sealed class Ui
     private bool dragging;
     private object droppedPayload;
     private object clickedPayload;
+
+    private readonly CaptionText captions;
+
+    public Ui()
+    {
+        captions = new CaptionText(this);
+    }
 
     /// <summary>Full screen in pixels.</summary>
     public RectangleF Screen { get; private set; }
@@ -97,7 +104,7 @@ public sealed class Ui
         }
         else if (tooltip != null && HasMouse)
         {
-            DrawTooltip(tooltip);
+            tooltip.Draw(this, tooltipAt);
         }
 
         droppedPayload = null;
@@ -173,7 +180,7 @@ public sealed class Ui
 
     public void Hint(string text)
     {
-        tooltip = text;
+        tooltip = text == null ? null : new Tooltip(text);
         tooltipAt = null;
     }
 
@@ -195,12 +202,6 @@ public sealed class Ui
             overUiThisFrame = true;
     }
 
-    /// <summary>A thin horizontal separator centred on <paramref name="y"/>.</summary>
-    public void Divider(float centerX, float y, float width)
-    {
-        Fill(new RectangleF(centerX - width / 2, (float)Math.Round(y), width, Hairline), Theme.Border);
-    }
-
     /// <summary>A thin vertical separator at <paramref name="x"/>, centred on <paramref name="centerY"/>.</summary>
     public void VerticalDivider(float x, float centerY, float height)
     {
@@ -209,24 +210,24 @@ public sealed class Ui
 
     public void Fill(RectangleF rect, Color color)
     {
-        MyScreenSpaceSprite.DrawPixels(GetSolid(), ToRectangle(rect), null, color);
+        MyScreenSpaceSprite.DrawPixels(GetSolid(), PixelSnap.ToRectangle(rect), null, color);
     }
 
     public void Sprite(RectangleF rect, MyStringId material, Color color)
     {
-        MyScreenSpaceSprite.DrawPixels(material, ToRectangle(rect), null, color);
+        MyScreenSpaceSprite.DrawPixels(material, PixelSnap.ToRectangle(rect), null, color);
     }
 
     public static bool IsSpriteAvailable(MyStringId material) => MyScreenSpaceSprite.IsMaterialAvailable(material);
 
     /// <summary>
     /// A region of a texture at its own size, one texel to a pixel, with its top left corner on a pixel near
-    /// <paramref name="topLeft"/> that the sprite renderer can store (see <see cref="ToRectangle"/>), so it is never
+    /// <paramref name="topLeft"/> that the sprite renderer can store (see <see cref="PixelSnap.ToRectangle"/>), so it is never
     /// scaled.
     /// </summary>
     public void Image(MyStringId material, Vector2 topLeft, Rectangle source, Color color)
     {
-        var destination = new Rectangle(HalfCeiling((int)Math.Round(topLeft.X)), HalfCeiling((int)Math.Round(topLeft.Y)), source.Width, source.Height);
+        var destination = new Rectangle(PixelSnap.HalfCeiling((int)Math.Round(topLeft.X)), PixelSnap.HalfCeiling((int)Math.Round(topLeft.Y)), source.Width, source.Height);
         MyScreenSpaceSprite.DrawPixels(material, destination, source, color);
     }
 
@@ -306,110 +307,11 @@ public sealed class Ui
     /// <paramref name="maxWidth"/>. Returns its width.
     /// </summary>
     public float Caption(Vector2 position, string text, Color? color = null,
-        MyGuiDrawAlignEnum align = MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, float maxWidth = float.PositiveInfinity)
-    {
-        if (string.IsNullOrEmpty(text))
-            return 0;
-
-        text = text.ToUpperInvariant();
-        var tracking = Px(1.4f);
-        var width = CaptionWidth(text);
-        var shown = text.Length;
-        if (width > maxWidth)
-        {
-            var dots = CaptionWidth("...");
-            width = dots;
-            for (shown = 0; shown < text.Length; shown++)
-            {
-                var next = CharWidth(text[shown]) + tracking;
-                if (width + next > maxWidth)
-                    break;
-                width += next;
-            }
-        }
-
-        var x = position.X;
-        var vertical = MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER;
-        switch (align)
-        {
-            case MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_TOP:
-            case MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER:
-            case MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_BOTTOM:
-                x -= width / 2;
-                break;
-            case MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP:
-            case MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER:
-            case MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_BOTTOM:
-                x -= width;
-                break;
-        }
-
-        switch (align)
-        {
-            case MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_TOP:
-            case MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_TOP:
-            case MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP:
-                vertical = MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_TOP;
-                break;
-            case MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_BOTTOM:
-            case MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_BOTTOM:
-            case MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_BOTTOM:
-                vertical = MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_BOTTOM;
-                break;
-        }
-
-        var tint = color ?? Theme.TextDim;
-        for (var i = 0; i < shown; i++)
-        {
-            MyScreenSpaceText.DrawPixels(Theme.Font, CharString(text[i]), new Vector2(x, position.Y), Theme.CaptionScale, tint, vertical, float.PositiveInfinity);
-            x += CharWidth(text[i]) + tracking;
-        }
-
-        if (shown < text.Length)
-            MyScreenSpaceText.DrawPixels(Theme.Font, "...", new Vector2(x, position.Y), Theme.CaptionScale, tint, vertical, float.PositiveInfinity);
-
-        return width;
-    }
+        MyGuiDrawAlignEnum align = MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, float maxWidth = float.PositiveInfinity) =>
+        captions.Draw(position, text, color, align, maxWidth);
 
     /// <summary>Width of a <see cref="Caption"/>.</summary>
-    public float CaptionWidth(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-            return 0;
-
-        var width = 0f;
-        foreach (var c in text.ToUpperInvariant())
-            width += CharWidth(c);
-        return width + (text.Length - 1) * Px(1.4f);
-    }
-
-    private readonly System.Collections.Generic.Dictionary<char, float> charWidths = new System.Collections.Generic.Dictionary<char, float>();
-    private float charWidthsScreenHeight;
-    private static readonly System.Collections.Generic.Dictionary<char, string> CharStrings = new System.Collections.Generic.Dictionary<char, string>();
-
-    private float CharWidth(char c)
-    {
-        if (charWidthsScreenHeight != Screen.Height)
-        {
-            charWidths.Clear();
-            charWidthsScreenHeight = Screen.Height;
-        }
-
-        if (charWidths.TryGetValue(c, out var width))
-            return width;
-
-        measureBuffer.Clear().Append(c);
-        width = MyScreenSpaceText.MeasurePixels(Theme.Font, measureBuffer, Theme.CaptionScale).X;
-        charWidths[c] = width;
-        return width;
-    }
-
-    private static string CharString(char c)
-    {
-        if (!CharStrings.TryGetValue(c, out var text))
-            CharStrings[c] = text = c.ToString();
-        return text;
-    }
+    public float CaptionWidth(string text) => captions.Width(text);
 
     #endregion
 
@@ -421,7 +323,7 @@ public sealed class Ui
     /// </summary>
     public ClipScope Clip(RectangleF rect)
     {
-        var scissor = MyScreenSpace.UsingScissorRectanglePixels(ToRectangle(rect));
+        var scissor = MyScreenSpace.UsingScissorRectanglePixels(PixelSnap.ToRectangle(rect));
         clip = rect;
         return new ClipScope(this, scissor);
     }
@@ -552,37 +454,37 @@ public sealed class Ui
     }
 
     /// <summary>
-    /// A borderless button for a bar of tools: filled only when hovered, and with an accent line along its bottom
-    /// while active. Returns true on the frame it is clicked.
+    /// A borderless button for a bar of tools: filled only when hovered or active, and with an accent line along its
+    /// bottom while active. Returns true on the frame it is clicked.
     /// </summary>
-    public bool ToolButton(RectangleF rect, string label, bool active = false, string hint = null)
-    {
-        var hovered = Interact(rect, hint);
-        if (active || hovered)
-            Fill(rect, hovered && MyInput.Static.IsLeftMousePressed() ? Theme.ButtonPressed : active ? Theme.ButtonActive : Theme.ButtonHover);
-        if (active)
-            Fill(new RectangleF(rect.X, rect.Bottom - Px(2), rect.Width, Px(2)), Theme.Accent);
-        if (label != null)
-            Label(rect.Center, label, active || hovered ? Theme.TextBright : Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
-
-        return hovered && MyInput.Static.IsNewLeftMousePressed();
-    }
+    public bool ToolButton(RectangleF rect, string label, bool active = false, string hint = null) =>
+        ToolButton(rect, label, null, active, hint, null, null, accent: true);
 
     /// <summary>
-    /// A square icon button: filled when hovered or active, and with an accent line along its bottom edge while
-    /// active unless <paramref name="accent"/> is false (a menu's button while its menu is open). Its tooltip's top
-    /// left corner is <paramref name="hintAt"/>, so it can open clear of the bar it sits in. Draw its icon afterwards
-    /// in the colour from <paramref name="iconColor"/>. Returns true on the frame it is clicked.
+    /// A <see cref="ToolButton(RectangleF, string, bool, string)"/> with an icon, or nothing to draw something else
+    /// in. No accent line while active unless <paramref name="accent"/> (a menu's button while its menu is open).
+    /// The tooltip's top left corner is <paramref name="hintAt"/>, so it can open clear of the bar it sits in.
     /// </summary>
-    public bool IconButton(RectangleF rect, bool active, string hint, Vector2 hintAt, out Color iconColor, bool accent = true)
+    public bool ToolButton(RectangleF rect, Icon? icon, bool active, Tooltip hint, Vector2 hintAt, bool accent = true) =>
+        ToolButton(rect, null, icon, active, null, hint, hintAt, accent);
+
+    private bool ToolButton(RectangleF rect, string label, Icon? icon, bool active, string hint, Tooltip tooltip, Vector2? hintAt, bool accent)
     {
-        var hovered = Interact(rect, hint, hintAt);
+        var hovered = Interact(rect, hint, tooltip, hintAt);
         if (active || hovered)
             Fill(rect, hovered && MyInput.Static.IsLeftMousePressed() ? Theme.ButtonPressed : active ? Theme.ButtonActive : Theme.ButtonHover);
         if (active && accent)
             Fill(new RectangleF(rect.X, rect.Bottom - Px(2), rect.Width, Px(2)), Theme.Accent);
 
-        iconColor = active || hovered ? Theme.TextBright : Theme.Text;
+        var color = active || hovered ? Theme.TextBright : Theme.Text;
+        if (label != null)
+            Label(rect.Center, label, color, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
+        if (icon != null)
+        {
+            var size = Px(20);
+            Icons.Draw(this, icon.Value, new RectangleF(rect.Center.X - size / 2, rect.Center.Y - size / 2, size, size), color);
+        }
+
         return hovered && MyInput.Static.IsNewLeftMousePressed();
     }
 
@@ -704,7 +606,7 @@ public sealed class Ui
         if (textures == null)
             return;
 
-        var destination = ToRectangle(rect);
+        var destination = PixelSnap.ToRectangle(rect);
         foreach (var texture in textures)
         {
             if (!string.IsNullOrEmpty(texture))
@@ -873,7 +775,7 @@ public sealed class Ui
         {
             var clearHovered = IsHovered(clearRect);
             if (clearHovered)
-                tooltip = "Clear";
+                tooltip = new Tooltip("Clear");
             Label(clearRect.Center, "x", clearHovered ? Theme.TextBright : Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
         }
 
@@ -898,15 +800,16 @@ public sealed class Ui
 
     #endregion
 
-    private bool Interact(RectangleF rect, string hint, Vector2? hintAt = null)
+    /// <summary>Whether the mouse is over the widget; if it is, the mouse is over the UI and the widget's tooltip shows.</summary>
+    private bool Interact(RectangleF rect, string hint, Tooltip tooltip = null, Vector2? hintAt = null)
     {
         var hovered = IsHovered(rect);
         if (hovered)
         {
             overUiThisFrame = true;
-            if (hint != null)
+            if (tooltip != null || hint != null)
             {
-                tooltip = hint;
+                this.tooltip = tooltip ?? new Tooltip(hint);
                 tooltipAt = hintAt;
             }
         }
@@ -954,117 +857,5 @@ public sealed class Ui
 
         // Nothing found yet (definitions may still be loading), retry next time
         return MyStringId.GetOrCompute(SolidCandidates[0]);
-    }
-
-    /// <summary>
-    /// A tooltip. Several lines make a titled one: the first line is the title (a tab, then its shortcut), each
-    /// further line a "key: what it does" row.
-    /// </summary>
-    private void DrawTooltip(string text)
-    {
-        if (text.IndexOf('\n') >= 0)
-        {
-            DrawRichTooltip(text);
-            return;
-        }
-
-        var size = MeasureText(text) + new Vector2(Px(16), Px(8));
-        var position = tooltipAt ?? Mouse + new Vector2(Px(16), Px(20));
-
-        // Keep it on screen
-        if (position.X + size.X > Screen.Right)
-            position.X = Screen.Right - size.X;
-        if (position.Y + size.Y > Screen.Bottom)
-            position.Y = Mouse.Y - size.Y - Px(4);
-
-        var rect = new RectangleF(position, size);
-        Fill(rect, Theme.Tooltip);
-        Outline(rect, Theme.Border);
-        Label(rect.Center, text, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
-    }
-
-    private void DrawRichTooltip(string text)
-    {
-        var lines = text.Split('\n');
-        var title = lines[0];
-        var shortcut = "";
-        var tab = title.IndexOf('\t');
-        if (tab >= 0)
-        {
-            shortcut = title.Substring(tab + 1);
-            title = title.Substring(0, tab);
-        }
-
-        var rows = new (string Key, string Action)[lines.Length - 1];
-        var keyWidth = 0f;
-        var actionWidth = 0f;
-        for (var i = 1; i < lines.Length; i++)
-        {
-            var split = lines[i].IndexOf(": ", StringComparison.Ordinal);
-            rows[i - 1] = split < 0 ? ("", lines[i]) : (lines[i].Substring(0, split), lines[i].Substring(split + 2));
-            keyWidth = Math.Max(keyWidth, MeasureText(rows[i - 1].Key).X);
-            actionWidth = Math.Max(actionWidth, MeasureText(rows[i - 1].Action).X);
-        }
-
-        var padding = Px(10);
-        var columnGap = keyWidth > 0 ? Px(14) : 0;
-        var rowHeight = Px(20);
-        var shortcutWidth = shortcut.Length > 0 ? CaptionWidth(shortcut) + Px(16) : 0;
-        var width = 2 * padding + Math.Max(MeasureText(title).X + shortcutWidth, keyWidth + columnGap + actionWidth);
-        var height = 2 * padding + rowHeight + Px(6) + rows.Length * rowHeight;
-
-        var position = tooltipAt ?? Mouse + new Vector2(Px(18), Px(14));
-        if (position.X + width > Screen.Right)
-            position.X = tooltipAt.HasValue ? Screen.Right - width : Mouse.X - width - Px(8);
-        if (position.Y + height > Screen.Bottom)
-            position.Y = Screen.Bottom - height;
-
-        var rect = new RectangleF(position.X, position.Y, width, height);
-        Fill(rect, Theme.Tooltip);
-        Outline(rect, Theme.Border);
-
-        var y = rect.Y + padding + rowHeight / 2;
-        Label(new Vector2(rect.X + padding, y), title, Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-        if (shortcut.Length > 0)
-            Caption(new Vector2(rect.Right - padding, y), shortcut, Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
-
-        y += rowHeight + Px(6);
-        foreach (var (key, action) in rows)
-        {
-            Label(new Vector2(rect.X + padding, y), key, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-            Label(new Vector2(rect.X + padding + keyWidth + columnGap, y), action, Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-            y += rowHeight;
-        }
-    }
-
-    /// <summary>
-    /// Snaps the edges to pixels rather than the position and the size apart, so shapes that share an edge (a fill
-    /// and its outline) end on the same pixel. Anything not empty keeps at least one pixel.
-    /// </summary>
-    /// <remarks>
-    /// The game's sprite vertices hold the position and the size as half-precision floats, which store no odd
-    /// numbers from 2048 on (and only every fourth from 4096). Such a left or top edge goes up to one they store,
-    /// and the size shrinks to keep the right or bottom edge where it was (a one pixel line moves over by a pixel
-    /// instead). Otherwise the renderer rounds the position either way and a box shifts a pixel away from its
-    /// outline.
-    /// </remarks>
-    private static Rectangle ToRectangle(RectangleF rect)
-    {
-        var left = HalfCeiling((int)Math.Round(rect.X));
-        var top = HalfCeiling((int)Math.Round(rect.Y));
-        var right = Math.Max((int)Math.Round(rect.Right), rect.Width > 0 ? left + 1 : left);
-        var bottom = Math.Max((int)Math.Round(rect.Bottom), rect.Height > 0 ? top + 1 : top);
-        return new Rectangle(left, top, HalfCeiling(right - left), HalfCeiling(bottom - top));
-    }
-
-    private static int HalfCeiling(int value) => (int)Math.Ceiling(value / (double)HalfStep(value)) * HalfStep(value);
-
-    /// <summary>The spacing of the whole numbers a half-precision float stores around the value: 1 below 2048, doubling at each power of two above.</summary>
-    private static int HalfStep(int value)
-    {
-        var step = 1;
-        for (var magnitude = Math.Abs(value); magnitude >= 2048; magnitude /= 2)
-            step *= 2;
-        return step;
     }
 }
