@@ -219,19 +219,9 @@ public sealed class Selection
         return grid != null && !grid.MarkedForClose;
     }
 
-    /// <summary>The selected blocks per grid.</summary>
-    public Dictionary<MyCubeGrid, List<MySlimBlock>> ByGrid()
-    {
-        var result = new Dictionary<MyCubeGrid, List<MySlimBlock>>();
-        foreach (var block in blocks)
-        {
-            if (!result.TryGetValue(block.CubeGrid, out var list))
-                result[block.CubeGrid] = list = new List<MySlimBlock>();
-            list.Add(block);
-        }
-
-        return result;
-    }
+    /// <summary>The selected blocks with the rest of their subassemblies (which go along), per grid.</summary>
+    public Dictionary<MyCubeGrid, List<MySlimBlock>> ByGridWithSubassemblies() =>
+        Subassemblies.Expand(blocks).GroupBy(block => block.CubeGrid).ToDictionary(group => group.Key, group => group.ToList());
 
     private static bool IsAlive(MySlimBlock block)
     {

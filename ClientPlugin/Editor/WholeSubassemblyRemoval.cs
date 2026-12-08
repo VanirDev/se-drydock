@@ -35,6 +35,13 @@ public static class WholeSubassemblyRemoval
         }
     }
 
+    /// <summary>With a block in hand, all of the subassembly a right click would remove whole, unless the ghost block is hidden.</summary>
+    public static void Draw()
+    {
+        if (!ShipyardController.HideBuilderGhost && BuilderTarget is { } target)
+            SubassemblyTool.DrawHover(target, single: false);
+    }
+
     /// <summary>Called for every block about to be removed, before it leaves its subassembly.</summary>
     internal static void OnBlockRemoving(MyCubeGrid grid, MySlimBlock block)
     {

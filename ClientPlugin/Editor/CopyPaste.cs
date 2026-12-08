@@ -78,7 +78,7 @@ public static class CopyPaste
     {
         var component = Component;
         // A subassembly is copied whole
-        var byGrid = Subassemblies.Expand(selection.Blocks).GroupBy(block => block.CubeGrid).ToDictionary(group => group.Key, group => group.ToList());
+        var byGrid = selection.ByGridWithSubassemblies();
         if (component == null || byGrid.Count == 0)
             return false;
 

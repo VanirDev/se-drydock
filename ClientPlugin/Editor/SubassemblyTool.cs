@@ -89,9 +89,14 @@ public sealed class SubassemblyTool
             selection.Apply(blocks, Selection.ModeFromKeys(MyInput.Static));
     }
 
-    /// <summary>A box around each subassembly the selection holds completely.</summary>
-    public void DrawSelected()
+    /// <summary>
+    /// A box around each subassembly the selection holds completely, and with a block in hand, all of the
+    /// subassembly a right click would remove whole.
+    /// </summary>
+    public void Draw()
     {
+        WholeSubassemblyRemoval.Draw();
+
         if (boxesSelection != selection.Version || boxesSubassemblies != Subassemblies.Version || selectedBoxes.Any(box => box.Grid.MarkedForClose))
         {
             boxesSelection = selection.Version;
@@ -111,7 +116,7 @@ public sealed class SubassemblyTool
             Overlay.DrawCellBox(grid, box);
     }
 
-    // The boxes DrawSelected draws, worked out again when the selection or the subassemblies change
+    // The boxes Draw draws around selected subassemblies, worked out again when the selection or the subassemblies change
     private readonly List<(MyCubeGrid Grid, BoundingBoxI Box)> selectedBoxes = new List<(MyCubeGrid, BoundingBoxI)>();
     private int boxesSelection = -1;
     private int boxesSubassemblies = -1;

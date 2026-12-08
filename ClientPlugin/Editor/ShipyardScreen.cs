@@ -593,14 +593,10 @@ public sealed class ShipyardScreen : MyModScreen
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
         Overlay.DrawSelection(selection);
-        subassemblies.DrawSelected();
+        subassemblies.Draw();
         transform.Draw();
         paint.Draw();
         side.DrawWorld();
-        // With a block in hand, a right click on a subassembly removes it whole: show all of it
-        if (placing && !ui.MouseOverUi && WholeSubassemblyRemoval.BuilderTarget is { } removeTarget)
-            SubassemblyTool.DrawHover(removeTarget, single: false);
-
         if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle && !paint.InUse && !CopyPaste.IsPasting)
         {
             // Another grid is picked as a whole first
