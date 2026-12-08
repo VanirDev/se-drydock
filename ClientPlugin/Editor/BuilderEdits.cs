@@ -198,10 +198,23 @@ public static class BuilderEdits
 
     #region Following
 
-    /// <summary>Called for every block added to a grid: one the builder placed gets its copies.</summary>
+    // Set by Patches.BuilderAddPatch around MyCubeGrid.BuildBlocks, which the builder places its blocks with
+    [ThreadStatic]
+    private static bool addingByBuilder;
+
+    internal static bool AddingByBuilder
+    {
+        set => addingByBuilder = value;
+    }
+
+    /// <summary>
+    /// Called for every block added to a grid: one the builder placed gets its copies. Blocks added any other way
+    /// while a block is in hand (a welded projection, a script, a mod) don't, nor do those a placement moves over
+    /// when it merges two grids.
+    /// </summary>
     internal static void OnBlockAdded(MyCubeGrid grid, MySlimBlock block)
     {
-        if (!applying && MyCubeBuilder.Static?.IsActivated == true && !grid.IsBlockTrasferInProgress && Symmetry.Of(grid).Count > 0)
+        if (addingByBuilder && !applying && !grid.IsBlockTrasferInProgress && Symmetry.Of(grid).Count > 0)
             Placed.Add(block);
     }
 
