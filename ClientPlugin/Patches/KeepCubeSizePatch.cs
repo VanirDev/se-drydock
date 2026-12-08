@@ -20,7 +20,7 @@ public static class KeepCubeSizePatch
     // ReSharper disable once UnusedMember.Local
     private static void SetterPrefix()
     {
-        inCurrentGridSetter = ShipyardController.IsOpen;
+        inCurrentGridSetter = DrydockController.IsOpen;
     }
 
     [HarmonyPatch(typeof(MyCubeBuilder), "CurrentGrid", MethodType.Setter)]

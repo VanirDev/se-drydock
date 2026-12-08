@@ -10,7 +10,7 @@ namespace ClientPlugin.Patches;
 
 /// <summary>
 /// The block builder's rotation cube is drawn in a viewport of its own at the top right corner of the screen, where
-/// the editor has its panels. While the editor is open the cube goes into <see cref="ShipyardController.RotationCubeArea"/> instead. The game hands
+/// the editor has its panels. While the editor is open the cube goes into <see cref="DrydockController.RotationCubeArea"/> instead. The game hands
 /// the viewport to the renderer by id, so setting it again after the game replaces the game's one for the frame.
 /// The renderer places a viewport (X, Y, W, H) at ((X + screen width - W) / 2, Y / 2), which is only where it says
 /// for the top right corner the game uses, so the area is converted to that.
@@ -26,7 +26,7 @@ public static class RotationHintsPlacementPatch
     // ReSharper disable once UnusedMember.Local
     private static void Postfix(MyBlockBuilderRotationHints __instance, MatrixD drawMatrix)
     {
-        if (!ShipyardController.IsOpen || ShipyardController.RotationCubeArea is not { } area || area.Width < 1 || area.Height < 1 || !drawMatrix.IsValid())
+        if (!DrydockController.IsOpen || DrydockController.RotationCubeArea is not { } area || area.Width < 1 || area.Height < 1 || !drawMatrix.IsValid())
             return;
 
         var screenWidth = MySector.MainCamera?.Viewport.Width ?? 0f;

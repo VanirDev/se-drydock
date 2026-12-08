@@ -18,7 +18,7 @@ public static class SaveCameraPatch
     // ReSharper disable once UnusedMember.Local
     private static void Postfix(MyObjectBuilder_Checkpoint __result)
     {
-        var before = ShipyardController.CameraBeforeEditor;
+        var before = DrydockController.CameraBeforeEditor;
         if (__result == null || !before.HasValue)
             return;
 

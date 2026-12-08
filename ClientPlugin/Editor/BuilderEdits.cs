@@ -134,7 +134,7 @@ public static class BuilderEdits
     public static void Draw(ScreenLines lines)
     {
         var builder = MyCubeBuilder.Static;
-        if (builder?.IsActivated != true || ShipyardController.HideBuilderGhost)
+        if (builder?.IsActivated != true || DrydockController.HideBuilderGhost)
         {
             Ghosts.Reset();
             return;

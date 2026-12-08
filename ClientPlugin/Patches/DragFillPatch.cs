@@ -56,7 +56,7 @@ public static class DragFillPatch
 
     private static void BeginDrag(MyCubeBuilder builder)
     {
-        if (!ShipyardController.IsOpen)
+        if (!DrydockController.IsOpen)
             return;
 
         lastEnd = null;
@@ -77,7 +77,7 @@ public static class DragFillPatch
     // ReSharper disable once UnusedMember.Local
     private static void ContinueBuildingPostfix(MyCubeBuilder __instance, bool planeBuild)
     {
-        if (!ShipyardController.IsOpen)
+        if (!DrydockController.IsOpen)
             return;
 
         var grid = BuilderEdits.CurrentGrid(__instance);

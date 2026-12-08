@@ -20,7 +20,7 @@ public static partial class Overlay
 
     // A solid fill that stays fully visible right up to the faces it is drawn on: the game's Square fades out near
     // surfaces like soft particles, and the shell is only a few centimetres off the blocks
-    private static readonly MyStringId ShellMaterial = MyStringId.GetOrCompute("ShipyardShellLine");
+    private static readonly MyStringId ShellMaterial = MyStringId.GetOrCompute("DrydockShellLine");
 
     /// <summary>Registers <see cref="ShellMaterial"/> (a copy of the game's Square without the fading) when it is missing.</summary>
     private static MyStringId EnsureShellMaterial()

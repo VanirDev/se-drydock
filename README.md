@@ -1,11 +1,11 @@
-# Shipyard
+# Drydock
 
 A [Pulsar](https://github.com/SpaceGT/Pulsar) client plugin that adds a CAD-style ship editor to
 Space Engineers. Instead of flying around in first person and aiming at blocks, you orbit, pan and
 zoom around the ship with the mouse and work from on-screen panels, closer to Fusion 360 or
 SOLIDWORKS than to a shooter.
 
-Shipyard is a design tool. It runs in **offline single player creative** worlds: build the ship
+Drydock is a design tool. It runs in **offline single player creative** worlds: build the ship
 there, save it as a blueprint (Ctrl+B) and build it in survival with a projector.
 
 **Requires Space Engineers 1.211 or newer.** The UI is drawn with the screen-space drawing API
@@ -25,7 +25,7 @@ Early development. Planned order of work:
 
 | Input | Action |
 |---|---|
-| Ctrl+Shift+Y | Open or close the Shipyard editor (configurable) |
+| Ctrl+Shift+Y | Open or close the Drydock editor (configurable) |
 | Middle mouse drag | Orbit around the pivot |
 | Shift + middle mouse drag | Pan |
 | Mouse wheel | Zoom |
@@ -110,7 +110,7 @@ development folder in the Sources dialog and enable it in the plugin list.
 
 ## Reporting bugs
 
-Open an issue on [GitHub](https://github.com/VanirDev/se-shipyard/issues) with the Pulsar log
+Open an issue on [GitHub](https://github.com/VanirDev/se-drydock/issues) with the Pulsar log
 (`%AppData%\Pulsar\Legacy\info.log`) and the game log attached.
 
 ## License

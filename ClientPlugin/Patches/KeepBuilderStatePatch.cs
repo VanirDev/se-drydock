@@ -16,6 +16,6 @@ public static class KeepBuilderStatePatch
     // ReSharper disable once UnusedMember.Local
     private static bool Prefix()
     {
-        return !ShipyardController.IsOpen;
+        return !DrydockController.IsOpen;
     }
 }
