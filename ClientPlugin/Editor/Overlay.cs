@@ -32,13 +32,6 @@ public static partial class Overlay
     private const int MaxSelectionOutlines = 3000;
 
     /// <summary>
-    /// The selection's faces are tinted as well as outlined. Off while painting, so the blocks show their true colours.
-    /// </summary>
-    public static bool TintSelection { get; set; } = true;
-
-    private static Color? SelectionTint => TintSelection ? SelectionColor * 0.14f : null;
-
-    /// <summary>
     /// Wireframe around the block exactly like the one shown when aiming a hand welder at it.
     /// </summary>
     public static void DrawHoverHighlight(MySlimBlock block) => DrawBlockOutline(block, HoverColor, HoverMaterial, null);
@@ -61,17 +54,19 @@ public static partial class Overlay
     /// <summary>
     /// The selection: one box around each grid selected as a whole, and the shell of the other selected blocks (with
     /// the rest of their subassemblies, which go along) in the selection colour, and of their symmetric copies in the
-    /// symmetric colour.
+    /// symmetric colour. With <paramref name="tint"/>, the faces are tinted as well as outlined.
     /// </summary>
-    public static void DrawSelection(Editor.Selection selection)
+    public static void DrawSelection(Editor.Selection selection, bool tint)
     {
         var wholeGrids = selection.WholeGrids();
         foreach (var grid in wholeGrids)
             DrawGridBox(grid, hovered: false);
 
         var split = selection.Symmetric();
-        DrawSelection(wholeGrids.Count == 0 ? split.Leads : split.Leads.Where(block => !wholeGrids.Contains(block.CubeGrid)).ToList());
-        DrawSymmetric(wholeGrids.Count == 0 ? split.Followers : split.Followers.Where(block => !wholeGrids.Contains(block.CubeGrid)));
+        DrawSelection(wholeGrids.Count == 0 ? split.Leads : split.Leads.Where(block => !wholeGrids.Contains(block.CubeGrid)).ToList(),
+            tint ? SelectionColor * 0.14f : null);
+        DrawSymmetric(wholeGrids.Count == 0 ? split.Followers : split.Followers.Where(block => !wholeGrids.Contains(block.CubeGrid)),
+            tint ? SymmetricColor * 0.1f : null);
     }
 
     private static readonly Color GridHoverColor = new Color(90, 220, 110) * 0.8f;
@@ -94,13 +89,13 @@ public static partial class Overlay
     private static readonly Color SymmetricColor = new Color(60, 255, 215);
 
     /// <summary>The shell, in its own colour, of the symmetric copies that go along with the selection.</summary>
-    public static void DrawSymmetric(IEnumerable<MySlimBlock> blocks)
+    private static void DrawSymmetric(IEnumerable<MySlimBlock> blocks, Color? tint)
     {
         var list = blocks.Take(MaxSelectionOutlines + 1).ToList();
         if (list.Count > MaxSelectionOutlines)
             DrawSelectionBounds(list, SymmetricColor);
         else
-            DrawShell(list, SymmetricColor, TintSelection ? SymmetricColor * 0.1f : null);
+            DrawShell(list, SymmetricColor, tint);
     }
 
     /// <summary>Blocks to find among others (a colour in use in the paint panel): their shell as <see cref="DrawFindHighlight"/> draws one block.</summary>
@@ -208,12 +203,12 @@ public static partial class Overlay
     }
 
     /// <summary>The shell of the blocks in the selection colour.</summary>
-    private static void DrawSelection(IReadOnlyCollection<MySlimBlock> blocks)
+    private static void DrawSelection(IReadOnlyCollection<MySlimBlock> blocks, Color? tint)
     {
         if (blocks.Count > MaxSelectionOutlines)
             DrawSelectionBounds(blocks, SelectionColor);
         else
-            DrawShell(blocks, SelectionColor, SelectionTint);
+            DrawShell(blocks, SelectionColor, tint);
     }
 
     /// <summary>One box per grid around the blocks, in grid space.</summary>
