@@ -38,33 +38,66 @@ public static class SymmetricCopies
         return set;
     }
 
-    /// <summary>
-    /// The symmetric copies of the blocks, one set per symmetric copy of the grid. A copy whose cells are those of
-    /// one of the blocks, or of a copy planned already, is left out: a block on a plane is its own copy, and a
-    /// symmetric selection has its copies already.
-    /// </summary>
-    public static List<Set> Symmetric(MyCubeGrid grid, List<MySlimBlock> blocks)
+    /// <summary>A block to copy: where it is or will be on the grid, turned how, and its kind.</summary>
+    public readonly record struct Placement(Vector3I Min, MyBlockOrientation Orientation, MyCubeBlockDefinition Definition)
     {
-        var sets = new List<Set>();
-        var taken = new HashSet<(Vector3I, Vector3I)>(blocks.Select(block => (block.Min, block.Max)));
+        public static Placement Of(MySlimBlock block) => new Placement(block.Min, block.Orientation, block.BlockDefinition);
+    }
+
+    /// <summary>One symmetric copy of one of the blocks <see cref="Plan"/> was given (by its index), and whether it fits.</summary>
+    public readonly record struct Planned(SymmetryCopy Copy, int Block, BoundingBoxI Cells, bool Fits);
+
+    /// <summary>
+    /// Where the symmetric copies of the blocks go on the grid (<see cref="SymmetryCopy.CellsOf"/>), in the order they
+    /// are added: each symmetric copy of the grid in turn, block by block. A copy on exactly the cells of one of the
+    /// blocks or of a copy before it is left out: a block on a plane is its own copy, and a symmetric selection has
+    /// its copies already. A copy that overlaps the blocks, a copy before it or a block of the grid won't fit.
+    /// </summary>
+    public static List<Planned> Plan(MyCubeGrid grid, IReadOnlyList<Placement> blocks)
+    {
+        var result = new List<Planned>();
+        var boxes = blocks.Select(block =>
+        {
+            var min = block.Min;
+            MySlimBlock.ComputeMax(block.Definition, block.Orientation, ref min, out var max);
+            return new BoundingBoxI(block.Min, max);
+        }).ToList();
+        var taken = new HashSet<(Vector3I, Vector3I)>(boxes.Select(box => (box.Min, box.Max)));
+        var used = new HashSet<Vector3I>(boxes.SelectMany(CellBox.Cells));
         foreach (var copy in Symmetry.Of(grid))
         {
-            var set = new Set { Copy = copy };
-            foreach (var block in blocks)
+            for (var i = 0; i < blocks.Count; i++)
             {
-                var box = copy.Apply(CellBox.Of(block));
+                var box = copy.CellsOf(blocks[i].Min, blocks[i].Orientation, blocks[i].Definition);
                 if (!taken.Add((box.Min, box.Max)))
                     continue;
 
-                set.Builders.Add(copy.Builder(block.GetObjectBuilder(copy: true), block.BlockDefinition));
-                set.Sources.Add(block.Min);
+                var cells = CellBox.Cells(box).ToList();
+                var fits = !cells.Any(cell => used.Contains(cell) || grid.CubeExists(cell));
+                if (fits)
+                    used.UnionWith(cells);
+                result.Add(new Planned(copy, i, box, fits));
             }
-
-            if (set.Builders.Count > 0)
-                sets.Add(set);
         }
 
-        return sets;
+        return result;
+    }
+
+    /// <summary>The symmetric copies of the blocks, one set per symmetric copy of the grid, as <see cref="Plan"/> plans them.</summary>
+    public static List<Set> Symmetric(MyCubeGrid grid, List<MySlimBlock> blocks)
+    {
+        var sets = new Dictionary<SymmetryCopy, Set>();
+        foreach (var planned in Plan(grid, blocks.Select(Placement.Of).ToList()))
+        {
+            if (!sets.TryGetValue(planned.Copy, out var set))
+                sets[planned.Copy] = set = new Set { Copy = planned.Copy };
+
+            var block = blocks[planned.Block];
+            set.Builders.Add(planned.Copy.Builder(block.GetObjectBuilder(copy: true), block.BlockDefinition));
+            set.Sources.Add(block.Min);
+        }
+
+        return sets.Values.ToList();
     }
 
     /// <summary>The cells a block's object builder covers.</summary>

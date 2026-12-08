@@ -32,12 +32,6 @@ public static class DragFillPatch
     // How much further than the start cell a plane's corner may be from the camera
     private const double MaxReachFactor = 3.0;
 
-    private static readonly AccessTools.FieldRef<MyCubeBuilder, MyCubeBuilderGizmo> Gizmo =
-        AccessTools.FieldRefAccess<MyCubeBuilder, MyCubeBuilderGizmo>("m_gizmo");
-
-    private static readonly Func<MyBlockBuilderBase, MyCubeGrid> GetCurrentGrid =
-        AccessTools.MethodDelegate<Func<MyBlockBuilderBase, MyCubeGrid>>(AccessTools.PropertyGetter(typeof(MyBlockBuilderBase), "CurrentGrid"));
-
     /// <summary>
     /// Grid axis (0 = X, 1 = Y, 2 = Z) normal to the plane of the current plane drag: the one most aligned with the
     /// camera's view direction when the drag started. -1 until known.
@@ -69,7 +63,7 @@ public static class DragFillPatch
         planeAxis = -1;
 
         // Chosen once per drag, so the plane can't switch while dragging
-        var grid = GetCurrentGrid(builder);
+        var grid = BuilderEdits.CurrentGrid(builder);
         var camera = MySector.MainCamera;
         if (grid == null || camera == null)
             return;
@@ -86,11 +80,11 @@ public static class DragFillPatch
         if (!ShipyardController.IsOpen)
             return;
 
-        var grid = GetCurrentGrid(__instance);
+        var grid = BuilderEdits.CurrentGrid(__instance);
         if (grid == null)
             return; // Building on voxels or in empty space, leave it to the game
 
-        var space = Gizmo(__instance).SpaceDefault;
+        var space = BuilderEdits.Gizmo(__instance).SpaceDefault;
         var start = space.m_startBuild ?? space.m_startRemove;
         if (!start.HasValue)
             return;

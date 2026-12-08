@@ -1,6 +1,9 @@
+using System;
 using System.Linq;
 using ClientPlugin.UI;
+using Sandbox.Game;
 using Sandbox.Game.Entities;
+using VRage.Input;
 using VRage.Utils;
 using VRageMath;
 
@@ -19,35 +22,52 @@ public sealed class SymmetryMenu
     private readonly Ui ui;
     private readonly EditFocus focus;
     private readonly Selection selection;
+    private readonly Action<string, Color, int> showMessage;
     private bool showPlanes = true;
 
-    public SymmetryMenu(Ui ui, EditFocus focus, Selection selection)
+    public SymmetryMenu(Ui ui, EditFocus focus, Selection selection, Action<string, Color, int> showMessage)
     {
         this.ui = ui;
         this.focus = focus;
         this.selection = selection;
+        this.showMessage = showMessage;
+    }
+
+    /// <summary>The game's symmetry key (M) switches mirror mode, with or without a block in hand.</summary>
+    public void HandleKey(IMyInput input)
+    {
+        if (!input.IsNewGameControlPressed(MyControlsSpace.USE_SYMMETRY) || input.IsGameControlPressed(MyControlsSpace.SYMMETRY_SWITCH_MODE))
+            return;
+
+        SetMirrorMode(!BuilderEdits.MirrorMode);
+        showMessage(BuilderEdits.MirrorMode ? "Mirror mode on" : "Mirror mode off", Theme.Accent, 2500);
     }
 
     /// <summary>For the toolbar button.</summary>
-    public string Label => Symmetry.MirrorMode || (focus.Grid != null && RotationalSymmetry.Of(focus.Grid).Enabled) ? "Symmetry: on" : "Symmetry";
+    public string Label => BuilderEdits.MirrorMode || (focus.Grid != null && RotationalSymmetry.Of(focus.Grid).Enabled) ? "Symmetry: on" : "Symmetry";
 
     /// <summary>The rows the menu needs.</summary>
     public int Rows => 7 + 3;
+
+    /// <summary>Turns mirror mode on or off; on, a grid without planes gets one across its middle on X.</summary>
+    public void SetMirrorMode(bool on)
+    {
+        BuilderEdits.MirrorMode = on;
+        var grid = focus.Grid;
+        if (on && grid != null && Enumerable.Range(0, 3).All(axis => Symmetry.PlaneDoubled(grid, axis) == null))
+            SetPlane(grid, 0, Center(grid, 0), null);
+    }
 
     public void Draw(RectangleF area, float rowHeight)
     {
         var y = area.Y;
         var gap = ui.Px(4);
         var grid = focus.Grid;
-        var enabled = Symmetry.MirrorMode;
+        var enabled = BuilderEdits.MirrorMode;
         var toggled = ui.Checkbox(new RectangleF(area.X, y, area.Width, rowHeight), "Mirror mode", enabled,
             "Placing, removing, selecting, moving, turning, copying, pasting and painting also do it mirrored across the planes");
         if (toggled != enabled)
-        {
-            Symmetry.MirrorMode = toggled;
-            if (toggled && grid != null && Enumerable.Range(0, 3).All(axis => Symmetry.PlaneDoubled(grid, axis) == null))
-                SetPlane(grid, 0, Center(grid, 0), null);
-        }
+            SetMirrorMode(toggled);
 
         y += rowHeight + ui.Px(6);
         if (grid == null)
@@ -174,7 +194,7 @@ public sealed class SymmetryMenu
         if (rotation.Enabled && rotation.Center.HasValue)
             Overlay.DrawRotationAxis(grid, rotation.Axis, rotation.Center.Value, rotation.Order);
 
-        if (!menuOpen && !Symmetry.MirrorMode)
+        if (!menuOpen && !BuilderEdits.MirrorMode)
             return;
 
         for (var axis = 0; axis < 3; axis++)

@@ -102,7 +102,7 @@ public sealed class ShipyardScreen : MyModScreen
         properties.PaintRequested += commands.Paint;
         properties.FocusRequested += Focus;
         subassemblies = new SubassemblyTool(selection, ShowMessage, properties, explorer);
-        symmetryMenu = new SymmetryMenu(ui, focus, selection);
+        symmetryMenu = new SymmetryMenu(ui, focus, selection, ShowMessage);
         viewMenu = new ViewMenu(ui, camera, () => openMenu = Menu.None);
         explorer.GridClicked += PickGrid;
         explorer.FocusClicked += Focus;
@@ -168,6 +168,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         // Everything done to grids from here on can be undone
         UndoHistory.Recording = true;
+        BuilderEdits.Open();
         clipboard.Open();
 
         side.Load(placement);
@@ -193,6 +194,7 @@ public sealed class ShipyardScreen : MyModScreen
         // A paste committed by the end of recording must not select on a closing screen
         clipboard.Close();
         UndoHistory.Recording = false;
+        BuilderEdits.Close();
 
         // The grids that are in pieces split now, the editor asked before closing
         HeldSplits.End(isUnloading);
@@ -288,11 +290,8 @@ public sealed class ShipyardScreen : MyModScreen
             return false;
         }
 
-        if (selectTool.IsActive)
-        {
-            selectTool.Cancel();
+        if (selectTool.TryCancel())
             return false;
-        }
 
         if (transform.TryCancel())
             return false;
@@ -352,12 +351,12 @@ public sealed class ShipyardScreen : MyModScreen
         if (!ui.KeyboardCaptured)
         {
             HandleViewKeys(input);
+            symmetryMenu.HandleKey(input);
             HandleSelectionKeys(input);
             toolbar.HandleKeys(input);
         }
 
-        if (CanForwardToBuilder(input))
-            Builder?.HandleGameInput();
+        BuilderEdits.HandleInput(input, CanForwardToBuilder(input));
 
         // Apply right away, so this frame already renders the new view
         camera.Apply(MySpectator.Static);
@@ -597,6 +596,7 @@ public sealed class ShipyardScreen : MyModScreen
         paint.Draw();
         side.DrawWorld();
         PasteGhosts.Draw();
+        BuilderEdits.Draw();
         if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle && !paint.InUse && !CopyPaste.IsPasting)
         {
             // Another grid is picked as a whole first

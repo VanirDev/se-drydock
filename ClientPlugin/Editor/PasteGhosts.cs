@@ -7,111 +7,41 @@ namespace ClientPlugin.Editor;
 
 /// <summary>
 /// While the paste preview sits on a grid that has symmetric copies (mirror mode, rotational symmetry), see-through
-/// ghosts show where the paste's copies will go: in the symmetric colour, or red where a copy won't fit and will be
-/// left out (<see cref="SymmetricCopies.Add"/>).
+/// ghosts show where the paste's copies will go, red where one won't fit and will be left out (<see cref="CopyGhosts"/>).
 /// </summary>
 public static class PasteGhosts
 {
-    // Above this many cells, each copy is shown as a box around it
-    private const int MaxShellCells = 6000;
+    private static readonly CopyGhosts Ghosts = new CopyGhosts(maxShellCells: 6000);
 
-    private static readonly Color FitColor = new Color(60, 255, 215);
-    private static readonly Color BlockedColor = new Color(255, 60, 50);
-
-    private static string shown;
-    private static MyCubeGrid target;
-    private static readonly List<HashSet<Vector3I>> Fits = new List<HashSet<Vector3I>>();
-    private static readonly HashSet<Vector3I> Blocked = new HashSet<Vector3I>();
-
-    /// <summary>Once per frame: while pasting, works the ghosts out again when the preview moved, and draws them.</summary>
+    /// <summary>Once per frame: the ghosts while pasting.</summary>
     public static void Draw()
     {
-        if (CopyPaste.IsPasting)
-            Draw(CopyPaste.Target, CopyPaste.PreviewGrids);
-        else
-            Reset();
-    }
+        var grid = CopyPaste.IsPasting ? CopyPaste.Target : null;
+        var previews = CopyPaste.PreviewGrids;
 
-    private static void Reset()
-    {
-        shown = null;
-        target = null;
-        Fits.Clear();
-        Blocked.Clear();
-    }
-
-    private static void Draw(MyCubeGrid grid, IReadOnlyList<MyCubeGrid> previews)
-    {
         // Copies are added only when the whole paste lands on the one grid
         if (grid == null || grid.MarkedForClose || previews.Count != 1 || !TryCellMapping(previews[0], grid, out var mapping))
         {
-            Reset();
+            Ghosts.Reset();
             return;
         }
 
-        var key = $"{grid.EntityId} {mapping.Translation} {mapping.Forward} {mapping.Up} {Symmetry.StateOf(grid)} {grid.BlocksCount} {previews[0].BlocksCount}";
-        if (key != shown)
-        {
-            shown = key;
-            Work(grid, previews[0], mapping);
-        }
-
-        if (target == null)
-            return;
-
-        var total = Fits.Sum(cells => cells.Count) + Blocked.Count;
-        if (total > MaxShellCells)
-        {
-            foreach (var cells in Fits)
-                Overlay.DrawGhostBox(target, cells, FitColor);
-            Overlay.DrawGhostBox(target, Blocked, BlockedColor);
-            return;
-        }
-
-        foreach (var cells in Fits)
-            Overlay.DrawCellShell(target, cells, FitColor * 0.8f, FitColor * 0.16f);
-        Overlay.DrawCellShell(target, Blocked, BlockedColor * 0.8f, BlockedColor * 0.2f);
+        var preview = previews[0];
+        Ghosts.Draw(grid, $"{mapping.Translation} {mapping.Forward} {mapping.Up} {preview.BlocksCount}", () => Landed(preview, mapping));
     }
 
-    /// <summary>The copies of the preview's blocks in the grid's cells, in the order they will be added after the paste.</summary>
-    private static void Work(MyCubeGrid grid, MyCubeGrid preview, MatrixI mapping)
+    /// <summary>The preview's blocks as they will land on the grid.</summary>
+    private static List<SymmetricCopies.Placement> Landed(MyCubeGrid preview, MatrixI mapping)
     {
-        Fits.Clear();
-        Blocked.Clear();
-        target = null;
-
-        var copies = Symmetry.Of(grid);
-        if (copies.Count == 0)
-            return;
-
-        var boxes = preview.GetBlocks().Select(block => CellTransform.Apply(mapping, CellBox.Of(block))).ToList();
-        var taken = new HashSet<(Vector3I, Vector3I)>(boxes.Select(box => (box.Min, box.Max)));
-        var used = new HashSet<Vector3I>(boxes.SelectMany(CellBox.Cells));
-        foreach (var copy in copies)
+        var result = new List<SymmetricCopies.Placement>();
+        foreach (var block in preview.GetBlocks())
         {
-            var fit = new HashSet<Vector3I>();
-            foreach (var box in boxes)
-            {
-                var copied = copy.Apply(box);
-                if (!taken.Add((copied.Min, copied.Max)))
-                    continue;
-
-                var cells = CellBox.Cells(copied).ToList();
-                if (cells.Any(cell => used.Contains(cell) || grid.CubeExists(cell)))
-                {
-                    Blocked.UnionWith(cells);
-                    continue;
-                }
-
-                used.UnionWith(cells);
-                fit.UnionWith(cells);
-            }
-
-            if (fit.Count > 0)
-                Fits.Add(fit);
+            var orientation = block.Orientation;
+            var min = CellTransform.Apply(mapping, CellBox.Of(block)).Min;
+            result.Add(new SymmetricCopies.Placement(min, MatrixI.Transform(ref orientation, ref mapping), block.BlockDefinition));
         }
 
-        target = grid;
+        return result;
     }
 
     /// <summary>

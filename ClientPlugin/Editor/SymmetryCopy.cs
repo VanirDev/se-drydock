@@ -16,9 +16,9 @@ namespace ClientPlugin.Editor;
 /// <para>
 /// Cells are mirrored the way the builder mirrors them (MyCubeBuilderGizmo.MirrorBlockByPlane), and blocks are
 /// turned and swapped for their mirrored variant by the block's own mirroring settings (MirrorGizmoSpace): the turn
-/// from SymmetryX / Y / Z, the swap to MirroringBlock, and the one-cell shift of the "OffsetX" kinds. Not ported: the
-/// conditional shifts of the "...OffsetXOdd" kinds, which few blocks use. Big blocks without mirroring settings keep
-/// their cells mirrored as a box, on purpose: they come out centred on the mirrored cells.
+/// from SymmetryX / Y / Z, the swap to MirroringBlock, and the one-cell shifts of the "OffsetX" kinds. Big blocks
+/// without mirroring settings keep their cells mirrored as a box, on purpose: they come out centred on the mirrored
+/// cells.
 /// </para>
 /// </summary>
 public sealed class SymmetryCopy
@@ -50,6 +50,7 @@ public sealed class SymmetryCopy
     /// <summary>What the copies of blocks do when the blocks move by <paramref name="transform"/>: the move, mirrored.</summary>
     public MatrixI Conjugate(MatrixI transform) => CellTransform.Then(CellTransform.Then(Inverse, transform), Cells);
 
+    /// <summary>Where the copy of an area is. A block's copy is placed by its own mirroring settings instead (<see cref="Place"/>).</summary>
     public BoundingBoxI Apply(BoundingBoxI box) => CellTransform.Apply(Cells, box);
 
     /// <summary>Mirrors cells across one plane: x becomes twice the plane's position minus x.</summary>
@@ -79,32 +80,44 @@ public sealed class SymmetryCopy
 
     /// <summary>
     /// The block that is this copy of <paramref name="block"/>, if there is one: the same block, or its mirrored
-    /// variant, covering exactly the copy's cells.
+    /// variant, covering exactly the cells <see cref="Place"/> puts the copy on.
     /// </summary>
     public MySlimBlock CopyOf(MySlimBlock block)
     {
-        var other = CopyOf(block.CubeGrid, CellBox.Of(block), block.BlockDefinition);
-        return other == block ? null : other;
-    }
-
-    /// <summary>The same for a block that may be gone already, by its cells and kind.</summary>
-    public MySlimBlock CopyOf(MyCubeGrid grid, BoundingBoxI cells, MyCubeBlockDefinition definition)
-    {
-        var box = Apply(cells);
-        var other = grid.GetCubeBlock(box.Min);
+        var box = CellsOf(block.Min, block.Orientation, block.BlockDefinition);
+        var other = block.CubeGrid.GetCubeBlock(box.Min);
         if (other == null || other.Min != box.Min || other.Max != box.Max)
             return null;
 
-        return other.BlockDefinition == definition || other.BlockDefinition == Mirrored(definition) ? other : null;
+        if (other == block || (other.BlockDefinition != block.BlockDefinition && other.BlockDefinition != Mirrored(block.BlockDefinition)))
+            return null;
+
+        return other;
     }
 
     /// <summary>A block's object builder for this copy: on the copy's cells, turned and swapped as the builder does. Ids are left as they are.</summary>
     public MyObjectBuilder_CubeBlock Builder(MyObjectBuilder_CubeBlock source, MyCubeBlockDefinition definition)
     {
         var builder = (MyObjectBuilder_CubeBlock)source.Clone();
-        var orientation = (MyBlockOrientation)source.BlockOrientation;
+        var (min, orientation, copied) = Place(source.Min, (MyBlockOrientation)source.BlockOrientation, definition);
+        builder.Min = min;
+        builder.BlockOrientation = orientation;
+        builder.SubtypeName = copied.Id.SubtypeName;
+        return builder;
+    }
+
+    /// <summary>The cells this copy of a block would cover.</summary>
+    public BoundingBoxI CellsOf(Vector3I sourceMin, MyBlockOrientation orientation, MyCubeBlockDefinition definition)
+    {
+        var (min, copiedOrientation, copied) = Place(sourceMin, orientation, definition);
+        MySlimBlock.ComputeMax(copied, copiedOrientation, ref min, out var max);
+        return new BoundingBoxI(min, max);
+    }
+
+    /// <summary>Where this copy of a block goes: its min, orientation and kind (the mirrored variant, or the same).</summary>
+    public (Vector3I Min, MyBlockOrientation Orientation, MyCubeBlockDefinition Definition) Place(Vector3I sourceMin, MyBlockOrientation orientation, MyCubeBlockDefinition definition)
+    {
         orientation.GetMatrix(out Matrix matrix);
-        Vector3I sourceMin = source.Min;
         MySlimBlock.ComputeMax(definition, orientation, ref sourceMin, out var max);
         var box = new BoundingBoxI(sourceMin, max);
 
@@ -120,8 +133,6 @@ public sealed class SymmetryCopy
         }
 
         var mirrored = new MyBlockOrientation(Base6Directions.GetForward(ref matrix), Base6Directions.GetUp(ref matrix));
-        builder.BlockOrientation = mirrored;
-        builder.SubtypeName = definition.Id.SubtypeName;
 
         // The mirrored block covers the mirrored cells; a block whose turned size differs is centred on them
         var min = box.Min;
@@ -133,16 +144,11 @@ public sealed class SymmetryCopy
             min = new Vector3I(FloorHalf(doubledCenter.X - size.X), FloorHalf(doubledCenter.Y - size.Y), FloorHalf(doubledCenter.Z - size.Z));
         }
 
-        builder.Min = min;
-
         // Then turned: the same block, on turned cells
-        orientation = builder.BlockOrientation;
         var turn = Turn;
-        builder.BlockOrientation = MatrixI.Transform(ref orientation, ref turn);
-        min = builder.Min;
-        MySlimBlock.ComputeMax(definition, orientation, ref min, out var turnedMax);
-        builder.Min = CellTransform.Apply(turn, new BoundingBoxI(min, turnedMax)).Min;
-        return builder;
+        var turned = MatrixI.Transform(ref mirrored, ref turn);
+        MySlimBlock.ComputeMax(definition, mirrored, ref min, out var turnedMax);
+        return (CellTransform.Apply(turn, new BoundingBoxI(min, turnedMax)).Min, turned, definition);
     }
 
     private static int FloorHalf(int value) => (int)Math.Floor(value / 2.0);
@@ -167,14 +173,29 @@ public sealed class SymmetryCopy
     {
         offset = Vector3I.Zero;
         MySymmetryAxisEnum option;
+
+        // The block's own direction along the normal decides the option, and the direction the "Odd test" kind checks
+        Vector3 oddTest;
         if (Math.Abs(Math.Abs(Vector3.Dot(source.Right, normal)) - 1f) < 0.01f)
+        {
             option = definition.SymmetryX;
+            oddTest = Vector3.Forward;
+        }
         else if (Math.Abs(Math.Abs(Vector3.Dot(source.Up, normal)) - 1f) < 0.01f)
+        {
             option = definition.SymmetryY;
+            oddTest = Vector3.Up;
+        }
         else if (Math.Abs(Math.Abs(Vector3.Dot(source.Forward, normal)) - 1f) < 0.01f)
+        {
             option = definition.SymmetryZ;
+            oddTest = Vector3.Left;
+        }
         else
+        {
             option = MySymmetryAxisEnum.None;
+            oddTest = Vector3.Left;
+        }
 
         const float pi = MathHelper.Pi;
         const float half = MathHelper.PiOver2;
@@ -211,8 +232,17 @@ public sealed class SymmetryCopy
         var result = turn * source;
         result.Translation = Vector3.Zero;
 
-        // The kinds that shift by one cell sideways, as the builder does
-        if (option is MySymmetryAxisEnum.OffsetX or MySymmetryAxisEnum.YThenOffsetX or MySymmetryAxisEnum.ZThenOffsetX)
+        // The kinds that shift by one cell sideways, as the builder does; the "Odd" kinds only when the turned block's
+        // left is along a direction the plane (or for the test kind, the block's own axis) decides
+        var planeOdd = normal == Vector3.Right ? Vector3.Up : normal == Vector3.Up ? Vector3.Forward : Vector3.Left;
+        var shifts = option switch
+        {
+            MySymmetryAxisEnum.OffsetX or MySymmetryAxisEnum.YThenOffsetX or MySymmetryAxisEnum.ZThenOffsetX => true,
+            MySymmetryAxisEnum.YThenOffsetXOdd or MySymmetryAxisEnum.ZThenOffsetXOdd => Math.Abs(Vector3.Dot(result.Left, planeOdd)) > 0.9f,
+            MySymmetryAxisEnum.OffsetXOddTest => Math.Abs(Vector3.Dot(result.Left, oddTest)) > 0.9f,
+            _ => false,
+        };
+        if (shifts)
             offset = Vector3I.Round(result.Left);
 
         return result;

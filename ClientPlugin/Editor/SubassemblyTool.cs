@@ -185,14 +185,9 @@ public sealed class SubassemblyTool
         return height + ui.Px(8);
     }
 
-    /// <summary>
-    /// A box around each subassembly the selection holds completely and around the opened one, and with a block in
-    /// hand, what a right click would remove.
-    /// </summary>
+    /// <summary>A box around each subassembly the selection holds completely, and around the opened one.</summary>
     public void Draw()
     {
-        WholeSubassemblyRemoval.Draw();
-
         if (SubassemblyScope.Opened is { } opened)
         {
             if (openedBox.Version != SubassemblyScope.Version)

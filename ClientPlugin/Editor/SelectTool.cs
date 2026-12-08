@@ -80,6 +80,16 @@ public sealed class SelectTool
         pressedBlock = null;
     }
 
+    /// <summary>Cancels a click or box being made. False if none was.</summary>
+    public bool TryCancel()
+    {
+        if (!IsActive)
+            return false;
+
+        Cancel();
+        return true;
+    }
+
     /// <summary>Starts a click or box on a left press over the world.</summary>
     public void Press(Vector2 cursorPixels, MySlimBlock blockUnderCursor)
     {

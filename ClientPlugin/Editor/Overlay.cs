@@ -27,7 +27,7 @@ public static partial class Overlay
 
     /// <summary>
     /// Selections bigger than this get one box around the selected blocks of each grid instead of their shell
-    /// (<see cref="DrawShell(IEnumerable{MySlimBlock}, Color, Color?)"/>).
+    /// (<see cref="DrawShell(IEnumerable{MySlimBlock}, Color, Color?, float, bool)"/>).
     /// </summary>
     private const int MaxSelectionOutlines = 3000;
 
@@ -41,12 +41,11 @@ public static partial class Overlay
     private static readonly Color FindColor = new Color(255, 240, 120);
 
     /// <summary>
-    /// A block to find among others (a colour in use in the paint panel, the eyedropper's block): a pale yellow
-    /// outline twice as thick as a hover, pulsing, so it reads on any paint without covering it.
+    /// A block to find among others (the eyedropper's block): as <see cref="DrawFindShell"/> draws blocks.
     /// </summary>
-    public static void DrawFindHighlight(MySlimBlock block) => DrawBlockOutline(block, FindColor * FindPulse, SelectionMaterial, null, 2f);
+    public static void DrawFindHighlight(MySlimBlock block) => DrawFindShell(new[] { block });
 
-    private static float FindPulse => 0.7f + 0.3f * (float)Math.Sin(Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds * 0.008);
+    private static float FindPulse => 0.8f + 0.2f * (float)Math.Sin(Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds * 0.008);
 
     /// <summary>Red wireframe around a block that is in the way of a move.</summary>
     public static void DrawObstruction(MySlimBlock block) => DrawBlockOutline(block, ObstructionColor, SelectionMaterial, null);
@@ -64,9 +63,9 @@ public static partial class Overlay
 
         var split = selection.Symmetric();
         DrawSelection(wholeGrids.Count == 0 ? split.Leads : split.Leads.Where(block => !wholeGrids.Contains(block.CubeGrid)).ToList(),
-            tint ? SelectionColor * 0.14f : null);
+            tint ? SelectionColor * 0.3f : null);
         DrawSymmetric(wholeGrids.Count == 0 ? split.Followers : split.Followers.Where(block => !wholeGrids.Contains(block.CubeGrid)),
-            tint ? SymmetricColor * 0.1f : null);
+            tint ? SymmetricColor * 0.2f : null);
     }
 
     private static readonly Color GridHoverColor = new Color(90, 220, 110) * 0.8f;
@@ -95,11 +94,14 @@ public static partial class Overlay
         if (list.Count > MaxSelectionOutlines)
             DrawSelectionBounds(list, SymmetricColor);
         else
-            DrawShell(list, SymmetricColor, tint);
+            DrawShell(list, SymmetricColor, tint, halo: list.Count <= MaxTargetOutlines);
     }
 
-    /// <summary>Blocks to find among others (a colour in use in the paint panel): their shell as <see cref="DrawFindHighlight"/> draws one block.</summary>
-    public static void DrawFindShell(IEnumerable<MySlimBlock> blocks) => DrawShell(blocks.Take(MaxTargetOutlines), FindColor * FindPulse, null, 2f);
+    /// <summary>
+    /// Blocks to find among others (a colour in use in the paint panel): a pale yellow shell, wider than a hover's and
+    /// pulsing, with dark edges, so it reads on any paint without covering it.
+    /// </summary>
+    public static void DrawFindShell(IEnumerable<MySlimBlock> blocks) => DrawShell(blocks.Take(MaxTargetOutlines), FindColor * FindPulse, null, 1.5f, halo: true);
 
     // A large target (a big subassembly, a wide paint brush) is shown by its first blocks and its boxes
     private const int MaxTargetOutlines = 400;
@@ -110,8 +112,8 @@ public static partial class Overlay
     /// </summary>
     public static void DrawTarget(SymmetrySplit split)
     {
-        DrawShell(split.Leads.Take(MaxTargetOutlines), HoverColor);
-        DrawShell(split.Followers.Take(MaxTargetOutlines), SymmetricColor);
+        DrawShell(split.Leads.Take(MaxTargetOutlines), HoverColor, halo: true);
+        DrawShell(split.Followers.Take(MaxTargetOutlines), SymmetricColor, halo: true);
 
         // The subassemblies among them that act as single blocks, each with the members it has there
         var boxes = new Dictionary<Subassembly, (Sandbox.Game.Entities.MyCubeGrid Grid, BoundingBoxI Box)>();
@@ -214,7 +216,7 @@ public static partial class Overlay
         if (blocks.Count > MaxSelectionOutlines)
             DrawSelectionBounds(blocks, SelectionColor);
         else
-            DrawShell(blocks, SelectionColor, tint);
+            DrawShell(blocks, SelectionColor, tint, halo: blocks.Count <= MaxTargetOutlines);
     }
 
     /// <summary>One box per grid around the blocks, in grid space.</summary>
