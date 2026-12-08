@@ -1,17 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using Sandbox.Engine.Physics;
 using Sandbox.Game.Entities;
-using Sandbox.Game.Entities.Blocks;
 using Sandbox.Game.Entities.Cube;
 using Sandbox.Game.World;
-using VRage.Game.Components;
 using VRage.Game.Entity;
-using VRage.Game.Models;
-using VRage.ModAPI;
 using VRageMath;
-using VRageRender.Import;
 
 namespace ClientPlugin.Editor;
 
@@ -101,7 +95,7 @@ public sealed class BlockPicker
     private static double? Entry(MyCubeGrid grid, ref LineD line)
     {
         var toLocal = grid.PositionComp.WorldMatrixNormalizedInv;
-        return Reach.Of(grid).Box.Intersects(new RayD(Vector3D.Transform(line.From, toLocal), Vector3D.TransformNormal(line.Direction, toLocal)));
+        return GridReach.Of(grid).Box.Intersects(new RayD(Vector3D.Transform(line.From, toLocal), Vector3D.TransformNormal(line.Direction, toLocal)));
     }
 
     private void Hit(MyCubeGrid grid, ref LineD line, ref double nearest)
@@ -158,23 +152,23 @@ public sealed class BlockPicker
 
         var toLocal = grid.PositionComp.WorldMatrixNormalizedInv;
         var localRay = new RayD(Vector3D.Transform(line.From, toLocal), Vector3D.TransformNormal(line.Direction, toLocal));
-        var reach = Reach.Of(grid);
+        var reach = GridReach.Of(grid);
         var half = grid.GridSize / 2.0;
         grid.RayCastCells(line.From, line.From + line.Direction * nearest, cells);
         tested.Clear();
         foreach (var cell in cells)
         {
-            // Other than the overhangs below, a block's model stays inside its cells, so a cell the line enters past the
-            // nearest hit holds nothing nearer
+            // Other than the overhangs below, a block's model stays inside its cells, and the cells come in the order the
+            // line enters them, so none from the first past the nearest hit holds anything nearer
             var center = (Vector3D)cell * grid.GridSize;
             var entry = new BoundingBoxD(center - half, center + half).Intersects(localRay);
             if (entry > nearest)
-                continue;
+                break;
 
             if (!grid.TryGetCube(cell, out var cube) || !tested.Add(cube.CubeBlock))
                 continue;
 
-            if (!TryHitBlock(grid, cube.CubeBlock, cube, ref line, out var distance, out var hitNormal) || distance >= nearest)
+            if (!BlockModelHit.TryHit(grid, cube.CubeBlock, cube, ref line, out var distance, out var hitNormal) || distance >= nearest)
                 continue;
 
             nearest = distance;
@@ -193,7 +187,7 @@ public sealed class BlockPicker
                 continue;
 
             tested.Add(fatBlock.SlimBlock);
-            if (!TryHitBlock(grid, fatBlock.SlimBlock, null, ref line, out var distance, out var hitNormal) || distance >= nearest)
+            if (!BlockModelHit.TryHit(grid, fatBlock.SlimBlock, null, ref line, out var distance, out var hitNormal) || distance >= nearest)
                 continue;
 
             nearest = distance;
@@ -202,272 +196,5 @@ public sealed class BlockPicker
         }
 
         return block != null;
-    }
-
-    /// <summary>
-    /// Where the line meets the block's model, or its cells when none of its models has triangles to search.
-    /// <paramref name="cube"/> is a cell of the block, for armour, which has no entity of its own.
-    /// </summary>
-    private static bool TryHitBlock(MyCubeGrid grid, MySlimBlock block, MyCube cube, ref LineD line, out double distance, out Vector3 normal)
-    {
-        distance = double.MaxValue;
-        normal = Vector3.Zero;
-
-        var modelled = false;
-        if (block.FatBlock != null)
-        {
-            HitEntity(block.FatBlock, ref line, ref distance, ref normal, ref modelled);
-        }
-        else if (cube != null)
-        {
-            // Armour is drawn from the grid's cube parts
-            var gridWorld = grid.PositionComp.WorldMatrixRef;
-            foreach (var part in cube.Parts)
-                modelled |= HitModel(part.Model, grid, part.InstanceData.LocalMatrix * gridWorld, ref line, ref distance, ref normal);
-        }
-
-        if (!modelled)
-            HitCells(grid, block, ref line, ref distance, ref normal);
-
-        return distance < double.MaxValue;
-    }
-
-    /// <summary>
-    /// The nearest hit on the model of the entity or its subparts (door panels, turret barrels). <paramref name="modelled"/>
-    /// is set when one of the models has triangles to search.
-    /// </summary>
-    private static void HitEntity(MyEntity entity, ref LineD line, ref double distance, ref Vector3 normal, ref bool modelled)
-    {
-        modelled |= HitModel(entity.ModelCollision, entity, entity.PositionComp.WorldMatrixRef, ref line, ref distance, ref normal);
-        HitGlass(entity.Model, entity.PositionComp.WorldMatrixRef, ref line, ref distance, ref normal);
-
-        if (entity.Subparts == null)
-            return;
-
-        foreach (var subpart in entity.Subparts.Values)
-        {
-            if (!subpart.Closed && !subpart.MarkedForClose)
-                HitEntity(subpart, ref line, ref distance, ref normal, ref modelled);
-        }
-    }
-
-    /// <summary>
-    /// Where the line meets the model placed in the world by <paramref name="world"/>, if nearer than
-    /// <paramref name="distance"/>. False when the model has no triangles to search (no ModelBvh).
-    /// </summary>
-    private static bool HitModel(MyModel model, IMyEntity entity, MatrixD world, ref LineD line, ref double distance, ref Vector3 normal)
-    {
-        var triangles = model?.GetTrianglePruningStructure();
-        if (triangles == null)
-            return false;
-
-        var toModel = MatrixD.Invert(world);
-        var hit = triangles.GetIntersectionWithLine(entity, ref line, ref toModel, IntersectionFlags.ALL_TRIANGLES);
-        if (!hit.HasValue)
-            return true;
-
-        // Through the matrix rather than the hit's own distance, which is in the model's units
-        var hitDistance = Vector3D.Distance(line.From, Vector3D.Transform(hit.Value.IntersectionPointInObjectSpace, world));
-        if (hitDistance < distance)
-        {
-            distance = hitDistance;
-            normal = Vector3.Normalize((Vector3)Vector3D.TransformNormal(hit.Value.NormalInObjectSpace, world));
-        }
-
-        return true;
-    }
-
-    /// <summary>Where the line enters the block's cells, if nearer than <paramref name="distance"/>, with the normal of the face it enters by.</summary>
-    private static void HitCells(MyCubeGrid grid, MySlimBlock block, ref LineD line, ref double distance, ref Vector3 normal)
-    {
-        var box = CellBox.ToLocal(CellBox.Of(block), grid.GridSize);
-        var toLocal = grid.PositionComp.WorldMatrixNormalizedInv;
-        var from = Vector3D.Transform(line.From, toLocal);
-        var direction = Vector3D.TransformNormal(line.Direction, toLocal);
-        var entry = box.Intersects(new RayD(from, direction));
-        if (!entry.HasValue || entry.Value >= distance)
-            return;
-
-        distance = entry.Value;
-        var point = from + direction * entry.Value;
-        var face = Vector3D.Zero;
-        var nearestFace = double.MaxValue;
-        for (var axis = 0; axis < 3; axis++)
-        {
-            for (var side = -1; side <= 1; side += 2)
-            {
-                var off = Math.Abs(point.GetDim(axis) - (side < 0 ? box.Min.GetDim(axis) : box.Max.GetDim(axis)));
-                if (off >= nearestFace)
-                    continue;
-
-                nearestFace = off;
-                face = Vector3D.Zero;
-                face.SetDim(axis, side);
-            }
-        }
-
-        normal = Vector3.Normalize((Vector3)Vector3D.TransformNormal(face, grid.PositionComp.WorldMatrixRef));
-    }
-
-    // The glass of each model, three corners per triangle in the model's space
-    private static readonly ConditionalWeakTable<MyModel, Vector3[]> Glass = new ConditionalWeakTable<MyModel, Vector3[]>();
-
-    /// <summary>
-    /// Where the line meets the model's glass, if nearer than <paramref name="distance"/>. Most models have their glass
-    /// among the triangles <see cref="HitModel"/> searches, but some leave it out.
-    /// </summary>
-    private static void HitGlass(MyModel model, MatrixD world, ref LineD line, ref double distance, ref Vector3 normal)
-    {
-        var corners = model == null ? null : Glass.GetValue(model, GlassOf);
-        if (corners == null || corners.Length == 0)
-            return;
-
-        var toModel = MatrixD.Invert(world);
-        var from = Vector3D.Transform(line.From, toModel);
-        var direction = Vector3D.TransformNormal(line.Direction, toModel);
-        for (var i = 0; i < corners.Length; i += 3)
-        {
-            Vector3D a = corners[i], b = corners[i + 1], c = corners[i + 2];
-            if (!TryCross(from, direction, a, b, c, out var along))
-                continue;
-
-            var hitDistance = Vector3D.Distance(line.From, Vector3D.Transform(from + direction * along, world));
-            if (hitDistance >= distance)
-                continue;
-
-            distance = hitDistance;
-            normal = Vector3.Normalize((Vector3)Vector3D.TransformNormal(Vector3D.Cross(b - a, c - a), world));
-        }
-    }
-
-    private static Vector3[] GlassOf(MyModel model)
-    {
-        var meshes = model.GetMeshList();
-        var triangles = model.Triangles;
-        if (meshes == null || triangles == null)
-            return Array.Empty<Vector3>();
-
-        var corners = new List<Vector3>();
-        foreach (var mesh in meshes)
-        {
-            if (mesh.Material?.DrawTechnique != MyMeshDrawTechnique.GLASS)
-                continue;
-
-            for (var i = mesh.TriStart; i < mesh.TriStart + mesh.TriCount && i < triangles.Length; i++)
-            {
-                model.GetVertex(triangles[i].I0, triangles[i].I1, triangles[i].I2, out var a, out var b, out var c);
-                corners.Add(a);
-                corners.Add(b);
-                corners.Add(c);
-            }
-        }
-
-        return corners.ToArray();
-    }
-
-    /// <summary>The ray from <paramref name="from"/> passes through the triangle (from either side), <paramref name="along"/> directions on.</summary>
-    private static bool TryCross(Vector3D from, Vector3D direction, Vector3D a, Vector3D b, Vector3D c, out double along)
-    {
-        along = 0;
-        var ab = b - a;
-        var ac = c - a;
-        var p = Vector3D.Cross(direction, ac);
-        var determinant = Vector3D.Dot(ab, p);
-        if (Math.Abs(determinant) < 1e-12)
-            return false;
-
-        var s = from - a;
-        var u = Vector3D.Dot(s, p) / determinant;
-        if (u < 0 || u > 1)
-            return false;
-
-        var q = Vector3D.Cross(s, ab);
-        var v = Vector3D.Dot(direction, q) / determinant;
-        if (v < 0 || u + v > 1)
-            return false;
-
-        along = Vector3D.Dot(ac, q) / determinant;
-        return along >= 0;
-    }
-
-    /// <summary>
-    /// How far a grid's blocks reach, in the grid's space: the blocks whose models reach out of their cells or that have
-    /// parts that move (barrels, doors, piston rods), each with a sphere its parts stay in wherever they move, and a box
-    /// around the cells and the spheres. Made again when a block is added, removed or changes its model
-    /// (<see cref="GridRevisions.ModelsOf"/>).
-    /// </summary>
-    private sealed class Reach
-    {
-        private static readonly GridCache<Reach> Kept = new GridCache<Reach>(grid => new Reach(grid), GridRevisions.ModelsOf);
-
-        public BoundingBoxD Box { get; }
-
-        public (MyCubeBlock Block, BoundingSphereD Sphere)[] Overhangs { get; }
-
-        public static Reach Of(MyCubeGrid grid) => Kept.Of(grid);
-
-        private Reach(MyCubeGrid grid)
-        {
-            var size = grid.GridSize;
-            var box = new BoundingBoxD((Vector3D)grid.Min * size - size / 2.0, (Vector3D)grid.Max * size + size / 2.0);
-            var overhangs = new List<(MyCubeBlock Block, BoundingSphereD Sphere)>();
-            foreach (var block in grid.GetFatBlocks())
-            {
-                // Models often stick out of their cells a little, too little to be aimed at in the next cell
-                var cells = CellBox.ToLocal(CellBox.Of(block.SlimBlock), size, size * 0.04);
-                var center = cells.Center;
-                var farthest = 0.0;
-                var outside = false;
-                var toGrid = block.PositionComp.LocalMatrixRef;
-                foreach (var corner in CornersOf(block))
-                {
-                    var point = Vector3D.Transform((Vector3D)corner, toGrid);
-                    farthest = Math.Max(farthest, Vector3D.Distance(point, center));
-                    outside |= cells.Contains(point) == ContainmentType.Disjoint;
-                }
-
-                // A part turns about its origin, which keeps its place on what it hangs on. Parts that slide get the
-                // cells' half diagonal more (door panels), or the piston's travel (piston rods).
-                if (block.Subparts?.Count > 0)
-                {
-                    foreach (var subpart in block.Subparts.Values)
-                        farthest = Math.Max(farthest, Vector3D.Distance(Vector3D.Transform((Vector3D)subpart.PositionComp.LocalMatrixRef.Translation, toGrid), center) + Radius(subpart));
-                    farthest += cells.HalfExtents.Length() + (block is MyPistonBase piston ? piston.BlockDefinition.Maximum : 0);
-                    outside = true;
-                }
-
-                if (!outside)
-                    continue;
-
-                overhangs.Add((block, new BoundingSphereD(center, farthest)));
-                box.Include(center - farthest);
-                box.Include(center + farthest);
-            }
-
-            Box = box;
-            Overhangs = overhangs.ToArray();
-        }
-
-        /// <summary>How far the entity's model and its subparts reach from its origin, however the subparts are turned.</summary>
-        private static double Radius(MyEntity entity)
-        {
-            var radius = 0.0;
-            foreach (var corner in CornersOf(entity))
-                radius = Math.Max(radius, corner.Length());
-
-            if (entity.Subparts == null)
-                return radius;
-
-            foreach (var subpart in entity.Subparts.Values)
-                radius = Math.Max(radius, subpart.PositionComp.LocalMatrixRef.Translation.Length() + Radius(subpart));
-            return radius;
-        }
-
-        /// <summary>The corners of the box around the entity's model, in its space.</summary>
-        private static Vector3[] CornersOf(MyEntity entity)
-        {
-            var model = entity.PositionComp.LocalAABB;
-            return model.Min.IsValid() && model.Max.IsValid() && model.Min.X <= model.Max.X ? model.GetCorners() : Array.Empty<Vector3>();
-        }
     }
 }
