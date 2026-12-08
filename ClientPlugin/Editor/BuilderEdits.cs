@@ -13,11 +13,12 @@ using VRageMath;
 namespace ClientPlugin.Editor;
 
 /// <summary>
-/// The block builder (a block in hand) as the editor follows it. While the editor is open it has the builder's mirror
-/// mode and keeps the builder's own symmetry off, so that the copies are made here, the same way as for every other
-/// tool: a block the builder places gets every mirrored and turned copy (<see cref="Symmetry.Of"/>), and a block it
-/// removes takes along what <see cref="Targets.Of(MySlimBlock)"/> gives for it (the rest of the subassembly it acts as
-/// part of, and the symmetric copies), in the same undo step. <see cref="Draw"/> shows both beforehand.
+/// The block builder (a block in hand) as the editor follows it. While the editor is open it hands the builder's mirror
+/// mode to <see cref="Symmetry.MirrorMode"/> and keeps the builder's own symmetry off, so that the copies are made here,
+/// the same way as for every other tool: a block the builder places gets every mirrored and turned copy
+/// (<see cref="Symmetry.Of"/>), and a block it removes takes along what <see cref="Targets.Of(MySlimBlock)"/> gives for
+/// it (the rest of the subassembly it acts as part of, and the symmetric copies), in the same undo step.
+/// <see cref="Draw"/> shows both beforehand.
 /// </summary>
 public static class BuilderEdits
 {
@@ -38,24 +39,10 @@ public static class BuilderEdits
 
     // The builder whose mirror mode the editor has, while it is open
     private static MyCubeBuilder owner;
-    private static bool editorMirrorMode;
 
     #region Mirror mode
 
-    /// <summary>Mirror mode is on: the builder's symmetry switch, which the editor has while it is open.</summary>
-    public static bool MirrorMode
-    {
-        get => owner != null ? editorMirrorMode : MyCubeBuilder.Static?.UseSymmetry == true;
-        set
-        {
-            if (owner != null)
-                editorMirrorMode = value;
-            else if (MyCubeBuilder.Static != null)
-                MyCubeBuilder.Static.UseSymmetry = value;
-        }
-    }
-
-    /// <summary>When the editor opens: it takes the builder's mirror mode over.</summary>
+    /// <summary>When the editor opens: <see cref="Symmetry.MirrorMode"/> takes the builder's mirror mode over.</summary>
     public static void Open()
     {
         var builder = MyCubeBuilder.Static;
@@ -63,7 +50,7 @@ public static class BuilderEdits
             return;
 
         // The field, not the property: setting the property saves the game's settings file
-        editorMirrorMode = BuilderUseSymmetry(builder);
+        Symmetry.MirrorMode = BuilderUseSymmetry(builder);
         BuilderUseSymmetry(builder) = false;
         owner = builder;
     }
@@ -76,7 +63,7 @@ public static class BuilderEdits
             return;
 
         var builder = MyCubeBuilder.Static;
-        var mode = editorMirrorMode;
+        var mode = Symmetry.MirrorMode;
         if (owner == builder)
         {
             BuilderUseSymmetry(builder) = mode;
@@ -92,8 +79,8 @@ public static class BuilderEdits
 
     /// <summary>
     /// Once per frame: gives the builder its input when <paramref name="forward"/>, but not the game's symmetry key
-    /// (mirror mode is the editor's). The builder also turns its own switch on when its planes are set with its keys;
-    /// that turns the editor's on instead.
+    /// (mirror mode is the editor's, <see cref="Symmetry.MirrorMode"/>). The builder also turns its own switch on when
+    /// its planes are set with its keys; that turns the editor's on instead.
     /// </summary>
     public static void HandleInput(IMyInput input, bool forward)
     {
@@ -105,7 +92,7 @@ public static class BuilderEdits
             return;
 
         BuilderUseSymmetry(owner) = false;
-        editorMirrorMode = true;
+        Symmetry.MirrorMode = true;
     }
 
     #endregion
