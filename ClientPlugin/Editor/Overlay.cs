@@ -106,11 +106,43 @@ public static class Overlay
         }
     }
 
-    /// <summary>The hover wireframe on the block and on its symmetric copies (symmetry mode).</summary>
-    public static void DrawHoverWithCopies(MySlimBlock block)
+    // A large target (a big subassembly, a wide paint brush) is shown by its first blocks and its boxes
+    private const int MaxTargetOutlines = 400;
+
+    /// <summary>
+    /// What an action on the hovered blocks acts on (<see cref="Targets"/>), drawn the same in every tool: the blocks
+    /// in the hover colour, their symmetric copies in the symmetric colour, and a box around each subassembly.
+    /// </summary>
+    public static void DrawTarget(SymmetrySplit split)
     {
-        foreach (var hovered in Editor.Symmetry.WithCopies(new[] { block }))
-            DrawHoverHighlight(hovered);
+        var shown = 0;
+        GridFrame frame = null;
+        foreach (var block in split.Leads)
+        {
+            if (frame == null || frame.Grid != block.CubeGrid)
+                frame = new GridFrame(block.CubeGrid);
+
+            DrawBlockOutline(block, HoverColor, HoverMaterial, frame);
+            if (++shown >= MaxTargetOutlines)
+                break;
+        }
+
+        DrawSymmetric(split.Followers.Take(MaxTargetOutlines));
+
+        // The subassemblies among them, each with the members it has there
+        var boxes = new Dictionary<Subassembly, (Sandbox.Game.Entities.MyCubeGrid Grid, BoundingBoxI Box)>();
+        foreach (var block in split.All)
+        {
+            var subassembly = Subassemblies.Find(block);
+            if (subassembly == null)
+                continue;
+
+            var box = CellBox.Of(block);
+            boxes[subassembly] = boxes.TryGetValue(subassembly, out var existing) ? (existing.Grid, existing.Box.Include(ref box)) : (block.CubeGrid, box);
+        }
+
+        foreach (var (grid, box) in boxes.Values)
+            DrawCellBox(grid, box);
     }
 
     /// <summary>A mirror plane of the grid: a faint slab across the grid in the axis' colour.</summary>

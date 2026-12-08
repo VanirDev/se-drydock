@@ -602,8 +602,8 @@ public sealed class ShipyardScreen : MyModScreen
             // Another grid is picked as a whole first
             if (selectTool.PicksWholeGrid(picker.Block))
                 Overlay.DrawGridBox(picker.Grid, hovered: true);
-            else if (!SubassemblyTool.DrawHover(picker.Block, MyInput.Static.IsAnyAltKeyPressed()))
-                Overlay.DrawHoverWithCopies(picker.Block);
+            else
+                Overlay.DrawTarget(MyInput.Static.IsAnyAltKeyPressed() ? Targets.OfSingle(picker.Block) : Targets.Of(picker.Block));
         }
 
         if (drag != DragMode.None)
@@ -982,7 +982,7 @@ public sealed class ShipyardScreen : MyModScreen
         ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
             MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER, Math.Max(0, rightWidth));
 
-        var info = CopyPaste.IsPasting ? "Pasting" : placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : paint.Status ?? transform.Status ?? picker.Describe()
+        var info = CopyPaste.IsPasting ? "Pasting" : placing ? PlacingStatus() : paint.Status ?? transform.Status ?? picker.Describe()
             ?? (focus.Grid != null ? $"Editing: {focus.Grid.DisplayName}" : "No grid in view");
         ui.Label(new Vector2(bar.X + padding, bar.Center.Y), info, Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, leftWidth));
@@ -993,6 +993,21 @@ public sealed class ShipyardScreen : MyModScreen
     #region Building
 
     private static MyCubeBuilder Builder => MyCubeBuilder.Static;
+
+    /// <summary>The block in hand, how many symmetric copies a placement gets, and what a right click removes.</summary>
+    private string PlacingStatus()
+    {
+        var text = $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}";
+        var target = WholeSubassemblyRemoval.BuilderTarget;
+        var copies = Symmetry.Of(target?.CubeGrid ?? focus.Grid).Count;
+        if (copies > 0)
+            text += $" (+{copies} symmetric)";
+
+        var removes = target == null ? 0 : Targets.Of(target).All.Count();
+        if (removes > 1)
+            text += $"   right click removes {Counts.Blocks(removes)}";
+        return text;
+    }
 
     #endregion
 
