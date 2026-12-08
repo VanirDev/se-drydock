@@ -61,6 +61,15 @@ public sealed class PaintTool
 
     public bool InUse => inUse();
 
+    /// <summary>Alt + click took a block's colour and skin.</summary>
+    public event Action<Vector3, MyStringHash> ColorTaken;
+
+    /// <summary>Alt is held: a click takes the colour of the block under the cursor, which shows its own colour meanwhile.</summary>
+    private bool IsEyedropping => InUse && !IsStroking && MyInput.Static.IsAnyAltKeyPressed();
+
+    // The block Alt + click would take the colour of
+    private MySlimBlock eyedropBlock;
+
     /// <summary>A stroke is being painted: the left button is held after a press in the world.</summary>
     public bool IsStroking { get; private set; }
 
@@ -78,7 +87,15 @@ public sealed class PaintTool
     }
 
     /// <summary>For the status bar: what a click paints, null when the tool isn't in use.</summary>
-    public string Status => InUse && targets.Count > 0 ? $"Paint {Counts.Blocks(targets.Count)}   radius {Radius}" : null;
+    public string Status
+    {
+        get
+        {
+            if (IsEyedropping && eyedropBlock != null)
+                return $"Alt + click takes {ColorPalette.Hex(eyedropBlock.ColorMaskHSV)}, {ColorPalette.SkinName(eyedropBlock.SkinSubtypeId)}";
+            return InUse && targets.Count > 0 ? $"Paint {Counts.Blocks(targets.Count)}   radius {Radius}" : null;
+        }
+    }
 
     public string Hints => "LMB: paint (drag to keep painting)   Shift + wheel, [ ]: radius   Alt + click: take the block's colour   P: colours   Esc: back to Select";
 
@@ -104,6 +121,10 @@ public sealed class PaintTool
         Previewed.Clear();
     }
 
+    /// <summary>The colour and skin the block really has, under the preview it may be showing.</summary>
+    public static (Vector3 Color, MyStringHash Skin) RealColorAndSkin(MySlimBlock block) =>
+        Previewed.TryGetValue(block, out var original) ? original : (block.ColorMaskHSV, block.SkinSubtypeId);
+
     /// <summary>Ends the tool's work: a stroke ends, the preview goes away.</summary>
     public void Reset()
     {
@@ -127,11 +148,14 @@ public sealed class PaintTool
             return;
         }
 
-        if (!mouseOverWorld || !picker.HasBlock)
+        eyedropBlock = null;
+        if (!mouseOverWorld || !picker.HasBlock || IsEyedropping)
         {
             RestorePreview();
             targets.Clear();
             targetGrid = null;
+            if (mouseOverWorld && IsEyedropping)
+                eyedropBlock = picker.Block;
             return;
         }
 
@@ -152,8 +176,10 @@ public sealed class PaintTool
         {
             if (picker.HasBlock)
             {
-                PickColor(picker.Block);
-                showMessage("Took the colour and skin of the block", Theme.Accent, 2500);
+                var block = picker.Block;
+                PickColor(block);
+                showMessage($"Took {ColorPalette.Hex(block.ColorMaskHSV)}, {ColorPalette.SkinName(block.SkinSubtypeId)}", Theme.Accent, 2500);
+                ColorTaken?.Invoke(block.ColorMaskHSV, block.SkinSubtypeId);
             }
 
             return true;
@@ -240,15 +266,12 @@ public sealed class PaintTool
     /// <summary>Takes the colour and skin of the block as the ones to paint and build with.</summary>
     private static void PickColor(MySlimBlock block)
     {
-        var player = MySession.Static?.LocalHumanPlayer;
-        if (player == null || block == null)
+        if (block == null)
             return;
 
         // The block's own colour, not the preview it may be showing
         RestorePreview();
-
-        player.ChangeOrSwitchToColor(block.ColorMaskHSV);
-        player.BuildArmorSkin = block.SkinSubtypeId == MyStringHash.NullOrEmpty ? string.Empty : block.SkinSubtypeId.String;
+        ColorPalette.Take(block.ColorMaskHSV, block.SkinSubtypeId);
     }
 
     /// <summary>The grid direction the hit surface faces, zero if not known.</summary>
@@ -274,7 +297,7 @@ public sealed class PaintTool
 
         // Worked out again only when the cursor moved a fair part of a cell, or the settings changed
         if (grid == targetGrid && radius == targetRadius && surface == targetSurface && facing == targetFacing && Vector3D.DistanceSquared(point, targetPoint) < size * size * 0.04
-            && targets.Count > 0 && targets.All(IsLive))
+            && targets.Count > 0 && targets.All(SlimBlocks.IsLive))
             return;
 
         targetGrid = grid;
@@ -371,12 +394,6 @@ public sealed class PaintTool
         return false;
     }
 
-    private static bool IsLive(MySlimBlock block)
-    {
-        var grid = block.CubeGrid;
-        return grid != null && !grid.MarkedForClose && grid.GetCubeBlock(block.Min) == block;
-    }
-
     /// <summary>Shows the colour and skin on the target blocks, and takes it off blocks that are no longer targets.</summary>
     private void ShowPreview()
     {
@@ -405,7 +422,7 @@ public sealed class PaintTool
             {
                 var original = Previewed[block];
                 Previewed.Remove(block);
-                if (IsLive(block))
+                if (SlimBlocks.IsLive(block))
                     block.CubeGrid.ChangeColorAndSkin(block, original.Color, original.Skin);
             }
 
@@ -414,7 +431,7 @@ public sealed class PaintTool
 
             foreach (var block in targets)
             {
-                if (Previewed.ContainsKey(block) || !IsLive(block))
+                if (Previewed.ContainsKey(block) || !SlimBlocks.IsLive(block))
                     continue;
 
                 Previewed[block] = (block.ColorMaskHSV, block.SkinSubtypeId);
@@ -426,7 +443,7 @@ public sealed class PaintTool
     /// <summary>Paints the targets not painted yet in this stroke, for real.</summary>
     private void PaintTargets()
     {
-        var fresh = targets.Where(block => !stroke.Contains(block) && IsLive(block)).ToList();
+        var fresh = targets.Where(block => !stroke.Contains(block) && SlimBlocks.IsLive(block)).ToList();
         if (fresh.Count == 0)
             return;
 
@@ -442,10 +459,16 @@ public sealed class PaintTool
         if (!InUse)
             return;
 
+        if (eyedropBlock != null && SlimBlocks.IsLive(eyedropBlock))
+        {
+            Overlay.DrawFindHighlight(eyedropBlock);
+            return;
+        }
+
         var shown = 0;
         foreach (var block in targets)
         {
-            if (!IsLive(block))
+            if (!SlimBlocks.IsLive(block))
                 continue;
 
             Overlay.DrawHoverHighlight(block);

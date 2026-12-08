@@ -412,19 +412,7 @@ public sealed class Ui
     /// </summary>
     public float Slider(string id, RectangleF rect, string label, float value, float min, float max, string format, string hint = null)
     {
-        var labelWidth = Px(90);
-        var valueWidth = Px(56);
-        Label(new Vector2(rect.X, rect.Center.Y), label, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-
-        var track = new RectangleF(rect.X + labelWidth, rect.Y, rect.Width - labelWidth - valueWidth, rect.Height);
-        var hovered = Interact(track, hint);
-        if (hovered && MyInput.Static.IsNewLeftMousePressed())
-            activeSlider = id;
-
-        if (activeSlider == id && HasMouse && track.Width > 0)
-            value = min + MathHelper.Clamp((Mouse.X - track.X) / track.Width, 0f, 1f) * (max - min);
-
-        var fraction = max > min ? MathHelper.Clamp((value - min) / (max - min), 0f, 1f) : 0f;
+        var track = SliderTrack(id, rect, label, ref value, min, max, hint, out var hovered, out var fraction);
         var bar = new RectangleF(track.X, track.Center.Y - Px(2), track.Width, Px(4));
         Fill(bar, Theme.Button);
         Fill(new RectangleF(bar.X, bar.Y, bar.Width * fraction, bar.Height), Theme.Accent * 0.8f);
@@ -434,6 +422,56 @@ public sealed class Ui
 
         Label(new Vector2(rect.Right, rect.Center.Y), value.ToString(format), Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
         return value;
+    }
+
+    /// <summary>
+    /// A slider whose track shows the colour each value gives (<paramref name="colorAt"/>, from 0 to 1 along the
+    /// track), like the colour picker's hue bar, with <paramref name="text"/> for the value. Returns the new value.
+    /// </summary>
+    public float ColorSlider(string id, RectangleF rect, string label, float value, float min, float max, Func<float, string> text, Func<float, Color> colorAt,
+        string hint = null)
+    {
+        var track = SliderTrack(id, rect, label, ref value, min, max, hint, out var hovered, out var fraction);
+        var bar = new RectangleF(track.X, track.Center.Y - Px(7), track.Width, Px(14));
+        const int segments = 32;
+        for (var i = 0; i < segments; i++)
+        {
+            var from = bar.X + bar.Width * i / segments;
+            var to = bar.X + bar.Width * (i + 1) / segments;
+            Fill(new RectangleF(from, bar.Y, to - from + 1, bar.Height), colorAt((i + 0.5f) / segments));
+        }
+
+        Outline(bar, Theme.Border);
+        var x = bar.X + bar.Width * fraction;
+        var marker = new RectangleF(x - Px(3), bar.Y - Px(4), Px(6), bar.Height + Px(8));
+        Fill(marker, Color.Black * 0.8f);
+        Fill(new RectangleF(marker.X + Px(1.5f), marker.Y + Px(1.5f), marker.Width - Px(3), marker.Height - Px(3)),
+            hovered || activeSlider == id ? Theme.TextBright : Theme.Text);
+
+        Label(new Vector2(rect.Right, rect.Center.Y), text(value), Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+        return value;
+    }
+
+    /// <summary>The slider with this id is being dragged.</summary>
+    public bool IsSliding(string id) => activeSlider == id;
+
+    /// <summary>The label, and the track a slider's value follows while it is dragged.</summary>
+    private RectangleF SliderTrack(string id, RectangleF rect, string label, ref float value, float min, float max, string hint, out bool hovered, out float fraction)
+    {
+        var labelWidth = Px(90);
+        var valueWidth = Px(56);
+        Label(new Vector2(rect.X, rect.Center.Y), label, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+
+        var track = new RectangleF(rect.X + labelWidth, rect.Y, rect.Width - labelWidth - valueWidth, rect.Height);
+        hovered = Interact(track, hint);
+        if (hovered && MyInput.Static.IsNewLeftMousePressed())
+            activeSlider = id;
+
+        if (activeSlider == id && HasMouse && track.Width > 0)
+            value = min + MathHelper.Clamp((Mouse.X - track.X) / track.Width, 0f, 1f) * (max - min);
+
+        fraction = max > min ? MathHelper.Clamp((value - min) / (max - min), 0f, 1f) : 0f;
+        return track;
     }
 
     /// <summary>A check box with a label. Returns the new value.</summary>
