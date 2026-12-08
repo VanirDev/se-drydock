@@ -58,6 +58,27 @@ public static class CopyPaste
 
     public static bool HasCopy => Component?.Clipboard?.HasCopiedGrids() == true;
 
+    /// <summary>
+    /// The grid the paste preview would merge into, as the game picks it: the one it snapped to, otherwise the first
+    /// it touches. Null when not pasting or the preview is in free space.
+    /// </summary>
+    public static MyCubeGrid Target
+    {
+        get
+        {
+            var clipboard = Component?.Clipboard;
+            if (clipboard == null || !clipboard.IsActive)
+                return null;
+
+            if (clipboard.IsSnapped && clipboard.SnapMode == VRage.Game.ObjectBuilders.Definitions.SessionComponents.SnapMode.Base6Directions && HitEntity(clipboard) is MyCubeGrid hit)
+                return hit;
+            return TouchingGrids(clipboard)?.FirstOrDefault();
+        }
+    }
+
+    /// <summary>The grids of the paste preview, one per copied grid.</summary>
+    public static IReadOnlyList<MyCubeGrid> PreviewGrids => (IReadOnlyList<MyCubeGrid>)Component?.Clipboard?.PreviewGrids ?? Array.Empty<MyCubeGrid>();
+
     /// <summary>What a paste placed, once it is all there.</summary>
     /// <param name="Blocks">Every block it placed, symmetric copies included.</param>
     /// <param name="Symmetric">The symmetric copies among them (symmetry mode).</param>

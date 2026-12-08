@@ -83,6 +83,8 @@ public sealed class ShipyardScreen : MyModScreen
         Pan,
     }
 
+    private static MyCubeBuilder Builder => MyCubeBuilder.Static;
+
     public ShipyardScreen()
         : base("Shipyard")
     {
@@ -594,6 +596,7 @@ public sealed class ShipyardScreen : MyModScreen
         transform.Draw();
         paint.Draw();
         side.DrawWorld();
+        PasteGhosts.Draw();
         if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle && !paint.InUse && !CopyPaste.IsPasting)
         {
             // Another grid is picked as a whole first
@@ -940,12 +943,6 @@ public sealed class ShipyardScreen : MyModScreen
         ui.Label(new Vector2(bar.X + padding, bar.Center.Y), info, Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, leftWidth));
     }
-
-    #endregion
-
-    #region Building
-
-    private static MyCubeBuilder Builder => MyCubeBuilder.Static;
 
     #endregion
 

@@ -41,7 +41,13 @@ public static partial class Overlay
                 cells.Add(cell);
         }
 
-        if (cells.Count == 0)
+        DrawCellShell(grid, cells, line, tint, widthScale);
+    }
+
+    /// <summary>The shell of cells of the grid, as <see cref="DrawShell(IEnumerable{MySlimBlock}, Color, Color?, float)"/> draws blocks.</summary>
+    public static void DrawCellShell(MyCubeGrid grid, ICollection<Vector3I> cells, Color line, Color? tint = null, float widthScale = 1f)
+    {
+        if (cells.Count == 0 || grid == null || grid.MarkedForClose)
             return;
 
         var frame = new GridFrame(grid);
@@ -79,6 +85,23 @@ public static partial class Overlay
                 }
             }
         }
+    }
+
+    /// <summary>A box around cells of the grid, for more cells than a shell is drawn for.</summary>
+    public static void DrawGhostBox(MyCubeGrid grid, ICollection<Vector3I> cells, Color color)
+    {
+        if (cells.Count == 0 || grid == null || grid.MarkedForClose)
+            return;
+
+        var min = cells.First();
+        var max = min;
+        foreach (var cell in cells)
+        {
+            min = Vector3I.Min(min, cell);
+            max = Vector3I.Max(max, cell);
+        }
+
+        DrawCellBox(grid, new BoundingBoxI(min, max), color, 0.05);
     }
 
     /// <summary>Two axes along a face with the normal.</summary>
