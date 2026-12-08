@@ -26,6 +26,8 @@ public sealed class SceneMenu : IBarMenu
             Overlay.DrawLightDirection(camera, Scene.LightDirection.Value);
     }
 
+    public bool Outdated => false;
+
     public void Build(RowList rows, float rowHeight)
     {
         rows.Add(rowHeight, DrawBackdrop)
