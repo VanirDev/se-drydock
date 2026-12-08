@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Sandbox.Engine.Physics;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
@@ -9,20 +10,26 @@ using VRage.Game.Entity;
 using VRage.Game.Models;
 using VRage.ModAPI;
 using VRageMath;
+using VRageRender.Import;
 
 namespace ClientPlugin.Editor;
 
 /// <summary>
 /// Finds the grid and block under the mouse cursor: the nearest block whose model the ray from the camera through the
-/// cursor passes through. The ray goes on through the open parts of blocks that don't fill their cells, so the block
-/// seen behind them is the one picked.
+/// cursor passes through, glass included. The ray goes on through the open parts of blocks that don't fill their
+/// cells, so the block seen behind them is the one picked.
 /// </summary>
 public sealed class BlockPicker
 {
     private const double MaxDistance = 5000;
 
+    // How far out of its grid's cells a part of a block (a long barrel) is looked for
+    private const double MaxOverhang = 50;
+
     private readonly List<MyPhysics.HitInfo> hits = new List<MyPhysics.HitInfo>();
     private readonly List<MyLineSegmentOverlapResult<MyEntity>> overlaps = new List<MyLineSegmentOverlapResult<MyEntity>>();
+    private readonly List<MyEntity> nearby = new List<MyEntity>();
+    private readonly HashSet<MyCubeGrid> searched = new HashSet<MyCubeGrid>();
     private readonly List<Vector3I> cells = new List<Vector3I>();
     private readonly HashSet<MySlimBlock> tested = new HashSet<MySlimBlock>();
 
@@ -58,21 +65,45 @@ public sealed class BlockPicker
         overlaps.Sort((a, b) => a.Distance.CompareTo(b.Distance));
 
         var nearest = reach;
+        searched.Clear();
         foreach (var overlap in overlaps)
         {
-            if (overlap.Distance > nearest || overlap.Element is not MyCubeGrid grid || !IsPickable(grid))
+            if (overlap.Element is not MyCubeGrid grid || !IsPickable(grid))
                 continue;
 
-            if (!TryHitGrid(grid, ref line, ref nearest, out var block, out var normal))
+            searched.Add(grid);
+            if (overlap.Distance <= nearest)
+                Hit(grid, ref line, ref nearest);
+        }
+
+        // Grids the line passes by, which a part of one of their blocks may reach out to
+        var near = new BoundingBoxD(Vector3D.Min(line.From, line.From + line.Direction * nearest), Vector3D.Max(line.From, line.From + line.Direction * nearest))
+            .Inflate(MaxOverhang);
+        nearby.Clear();
+        MyGamePruningStructure.GetTopMostEntitiesInBox(ref near, nearby);
+        var ray = new RayD(line.From, line.Direction);
+        foreach (var entity in nearby)
+        {
+            if (entity is not MyCubeGrid grid || searched.Contains(grid) || !IsPickable(grid))
                 continue;
 
-            Grid = grid;
-            Block = block;
-            HitNormal = Vector3.Dot(normal, line.Direction) > 0 ? -normal : normal;
+            var passes = grid.PositionComp.WorldAABB.Inflate(MaxOverhang).Intersects(ray);
+            if (passes.HasValue && passes.Value <= nearest)
+                Hit(grid, ref line, ref nearest);
         }
 
         if (Block != null)
             HitPosition = line.From + line.Direction * nearest;
+    }
+
+    private void Hit(MyCubeGrid grid, ref LineD line, ref double nearest)
+    {
+        if (!TryHitGrid(grid, ref line, ref nearest, out var block, out var normal))
+            return;
+
+        Grid = grid;
+        Block = block;
+        HitNormal = Vector3.Dot(normal, line.Direction) > 0 ? -normal : normal;
     }
 
     /// <summary>World space ray through a screen pixel, clamped to a sane length.</summary>
@@ -119,13 +150,18 @@ public sealed class BlockPicker
 
         var toLocal = grid.PositionComp.WorldMatrixNormalizedInv;
         var localRay = new RayD(Vector3D.Transform(line.From, toLocal), Vector3D.TransformNormal(line.Direction, toLocal));
-        var half = grid.GridSize / 2.0;
+        var reach = Reach.Of(grid);
+        var reached = reach.Box.Intersects(localRay);
+        if (!reached.HasValue || reached.Value > nearest)
+            return false;
 
+        var half = grid.GridSize / 2.0;
         grid.RayCastCells(line.From, line.From + line.Direction * nearest, cells);
         tested.Clear();
         foreach (var cell in cells)
         {
-            // A block's model stays inside its cells, so a cell the line enters past the nearest hit holds nothing nearer
+            // Other than the overhangs below, a block's model stays inside its cells, so a cell the line enters past the
+            // nearest hit holds nothing nearer
             var center = (Vector3D)cell * grid.GridSize;
             var entry = new BoundingBoxD(center - half, center + half).Intersects(localRay);
             if (entry > nearest)
@@ -139,6 +175,28 @@ public sealed class BlockPicker
 
             nearest = distance;
             block = cube.CubeBlock;
+            normal = hitNormal;
+        }
+
+        // The blocks with parts out of their cells, which may be in cells the line passes or out of the grid's
+        foreach (var (fatBlock, sphere) in reach.Overhangs)
+        {
+            if (fatBlock.Closed || tested.Contains(fatBlock.SlimBlock))
+                continue;
+
+            var entry = sphere.Intersects(localRay);
+            if (!entry.HasValue || entry.Value > nearest)
+                continue;
+
+            tested.Add(fatBlock.SlimBlock);
+            var distance = double.MaxValue;
+            var hitNormal = Vector3.Zero;
+            HitEntity(fatBlock, ref line, ref distance, ref hitNormal);
+            if (distance >= nearest)
+                continue;
+
+            nearest = distance;
+            block = fatBlock.SlimBlock;
             normal = hitNormal;
         }
 
@@ -170,6 +228,7 @@ public sealed class BlockPicker
     private static void HitEntity(MyEntity entity, ref LineD line, ref double distance, ref Vector3 normal)
     {
         HitModel(entity.ModelCollision, entity, entity.PositionComp.WorldMatrixRef, ref line, ref distance, ref normal);
+        HitGlass(entity.Model, entity.PositionComp.WorldMatrixRef, ref line, ref distance, ref normal);
 
         if (entity.Subparts == null)
             return;
@@ -200,5 +259,168 @@ public sealed class BlockPicker
 
         distance = hitDistance;
         normal = Vector3.Normalize((Vector3)Vector3D.TransformNormal(hit.Value.NormalInObjectSpace, world));
+    }
+
+    // The glass of each model, three corners per triangle in the model's space
+    private static readonly ConditionalWeakTable<MyModel, Vector3[]> Glass = new ConditionalWeakTable<MyModel, Vector3[]>();
+
+    /// <summary>
+    /// Where the line meets the model's glass, if nearer than <paramref name="distance"/>. Most models have their glass
+    /// among the triangles <see cref="HitModel"/> searches, but some leave it out.
+    /// </summary>
+    private static void HitGlass(MyModel model, MatrixD world, ref LineD line, ref double distance, ref Vector3 normal)
+    {
+        var corners = model == null ? null : Glass.GetValue(model, GlassOf);
+        if (corners == null || corners.Length == 0)
+            return;
+
+        var toModel = MatrixD.Invert(world);
+        var from = Vector3D.Transform(line.From, toModel);
+        var direction = Vector3D.TransformNormal(line.Direction, toModel);
+        for (var i = 0; i < corners.Length; i += 3)
+        {
+            Vector3D a = corners[i], b = corners[i + 1], c = corners[i + 2];
+            if (!TryCross(from, direction, a, b, c, out var along))
+                continue;
+
+            var hitDistance = Vector3D.Distance(line.From, Vector3D.Transform(from + direction * along, world));
+            if (hitDistance >= distance)
+                continue;
+
+            distance = hitDistance;
+            normal = Vector3.Normalize((Vector3)Vector3D.TransformNormal(Vector3D.Cross(b - a, c - a), world));
+        }
+    }
+
+    private static Vector3[] GlassOf(MyModel model)
+    {
+        var meshes = model.GetMeshList();
+        var triangles = model.Triangles;
+        if (meshes == null || triangles == null)
+            return Array.Empty<Vector3>();
+
+        var corners = new List<Vector3>();
+        foreach (var mesh in meshes)
+        {
+            if (mesh.Material?.DrawTechnique != MyMeshDrawTechnique.GLASS)
+                continue;
+
+            for (var i = mesh.TriStart; i < mesh.TriStart + mesh.TriCount && i < triangles.Length; i++)
+            {
+                model.GetVertex(triangles[i].I0, triangles[i].I1, triangles[i].I2, out var a, out var b, out var c);
+                corners.Add(a);
+                corners.Add(b);
+                corners.Add(c);
+            }
+        }
+
+        return corners.ToArray();
+    }
+
+    /// <summary>The ray from <paramref name="from"/> passes through the triangle (from either side), <paramref name="along"/> directions on.</summary>
+    private static bool TryCross(Vector3D from, Vector3D direction, Vector3D a, Vector3D b, Vector3D c, out double along)
+    {
+        along = 0;
+        var ab = b - a;
+        var ac = c - a;
+        var p = Vector3D.Cross(direction, ac);
+        var determinant = Vector3D.Dot(ab, p);
+        if (Math.Abs(determinant) < 1e-12)
+            return false;
+
+        var s = from - a;
+        var u = Vector3D.Dot(s, p) / determinant;
+        if (u < 0 || u > 1)
+            return false;
+
+        var q = Vector3D.Cross(s, ab);
+        var v = Vector3D.Dot(direction, q) / determinant;
+        if (v < 0 || u + v > 1)
+            return false;
+
+        along = Vector3D.Dot(ac, q) / determinant;
+        return along >= 0;
+    }
+
+    /// <summary>
+    /// How far a grid's blocks reach, in the grid's space, kept until a block is added or removed: the blocks whose
+    /// models reach out of their cells (barrels, or parts that can turn out of them), each with a sphere its parts
+    /// stay in, and a box around the cells and the spheres.
+    /// </summary>
+    private sealed class Reach
+    {
+        private static readonly ConditionalWeakTable<MyCubeGrid, Reach> Kept = new ConditionalWeakTable<MyCubeGrid, Reach>();
+
+        private readonly int revision;
+
+        public BoundingBoxD Box { get; }
+
+        public (MyCubeBlock Block, BoundingSphereD Sphere)[] Overhangs { get; }
+
+        public static Reach Of(MyCubeGrid grid)
+        {
+            var revision = GridRevisions.Of(grid);
+            if (Kept.TryGetValue(grid, out var kept) && kept.revision == revision)
+                return kept;
+
+            kept = new Reach(grid, revision);
+            Kept.Remove(grid);
+            Kept.Add(grid, kept);
+            return kept;
+        }
+
+        private Reach(MyCubeGrid grid, int revision)
+        {
+            this.revision = revision;
+
+            var size = grid.GridSize;
+            var box = new BoundingBoxD((Vector3D)grid.Min * size - size / 2.0, (Vector3D)grid.Max * size + size / 2.0);
+            var overhangs = new List<(MyCubeBlock Block, BoundingSphereD Sphere)>();
+            var toGrid = grid.PositionComp.WorldMatrixNormalizedInv;
+            foreach (var block in grid.GetFatBlocks())
+            {
+                // Models often stick out of their cells a little, too little to be aimed at in the next cell
+                var cells = CellBox.ToLocal(CellBox.Of(block.SlimBlock), size, size * 0.04);
+                var center = cells.Center;
+                var farthest = 0.0;
+                var outside = false;
+                Measure(block, ref toGrid, cells, ref farthest, ref outside);
+                if (!outside)
+                    continue;
+
+                // A part turns about a point in the block's cells, which takes it at most the cells' diagonal further out
+                if (block.Subparts?.Count > 0)
+                    farthest += 2 * cells.HalfExtents.Length();
+
+                overhangs.Add((block, new BoundingSphereD(center, farthest)));
+                box.Include(center - farthest);
+                box.Include(center + farthest);
+            }
+
+            Box = box;
+            Overhangs = overhangs.ToArray();
+        }
+
+        /// <summary>
+        /// How far from the middle of the <paramref name="cells"/> (in the grid's space) the entity's model and its
+        /// subparts reach now, and whether they reach out of the cells.
+        /// </summary>
+        private static void Measure(MyEntity entity, ref MatrixD toGrid, BoundingBoxD cells, ref double farthest, ref bool outside)
+        {
+            var model = entity.PositionComp.LocalAABB;
+            var toGridOfEntity = entity.PositionComp.WorldMatrixRef * toGrid;
+            foreach (var corner in model.Min.IsValid() && model.Max.IsValid() && model.Min.X <= model.Max.X ? model.GetCorners() : Array.Empty<Vector3>())
+            {
+                var point = Vector3D.Transform((Vector3D)corner, toGridOfEntity);
+                farthest = Math.Max(farthest, Vector3D.Distance(point, cells.Center));
+                outside |= cells.Contains(point) == ContainmentType.Disjoint;
+            }
+
+            if (entity.Subparts == null)
+                return;
+
+            foreach (var subpart in entity.Subparts.Values)
+                Measure(subpart, ref toGrid, cells, ref farthest, ref outside);
+        }
     }
 }
