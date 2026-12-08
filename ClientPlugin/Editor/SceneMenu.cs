@@ -11,6 +11,9 @@ public sealed class SceneMenu : IBarMenu
     private readonly Ui ui;
     private readonly OrbitCamera camera;
 
+    // What the rows were built for
+    private bool builtCustomLight;
+
     public SceneMenu(Ui ui, OrbitCamera camera)
     {
         this.ui = ui;
@@ -26,16 +29,25 @@ public sealed class SceneMenu : IBarMenu
             Overlay.DrawLightDirection(camera, Scene.LightDirection.Value);
     }
 
-    public bool Outdated => false;
+    /// <summary>The custom light direction was turned on or off.</summary>
+    public bool Outdated => Config.Current.CustomLight != builtCustomLight;
 
     public void Build(RowList rows, float rowHeight)
     {
+        builtCustomLight = Config.Current.CustomLight;
+
         rows.Add(rowHeight, DrawBackdrop)
             .Add(ui.Px(8))
             .Add(rowHeight, row => Config.Current.CustomLight = ui.Checkbox(row, "Custom light direction", Config.Current.CustomLight,
-                "Light the ship from a direction of your choice instead of the sun"))
-            .Add(3 * rowHeight, area => DrawLight(area, rowHeight))
-            .Add(ui.Px(8))
+                "Light the ship from a direction of your choice instead of the sun"));
+        if (builtCustomLight)
+            rows.Add(rowHeight, DrawLightAzimuth)
+                .Add(rowHeight, DrawLightElevation)
+                .Add(rowHeight, DrawLightFollowsCamera);
+        else
+            rows.Add(rowHeight, DrawSunLight);
+
+        rows.Add(ui.Px(8))
             .Add(rowHeight, row => Config.Current.AmbientIntensity = (float)Math.Round(ui.Slider("scene.ambient", row, "Ambient", Config.Current.AmbientIntensity, 0f, 4f,
                 "0.0", "Strength of the ambient (indirect) light, 1 is the game's"), 1))
             .Add(ui.Px(4))
@@ -59,32 +71,47 @@ public sealed class SceneMenu : IBarMenu
         }
     }
 
-    /// <summary>The light's direction, or that the sun lights the scene.</summary>
-    private void DrawLight(RectangleF area, float rowHeight)
+    // Where the light comes from: the sun, or a direction of the user's choice. A row draws nothing in the frame the
+    // custom light is turned on or off, before the rows are built again.
+
+    private void DrawSunLight(RectangleF row)
+    {
+        if (!Config.Current.CustomLight)
+            ui.Label(new Vector2(row.X, row.Center.Y), "Lit by the world's sun", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+    }
+
+    private void DrawLightAzimuth(RectangleF row)
+    {
+        var config = Config.Current;
+        if (config.CustomLight)
+            config.LightAzimuth = (float)Math.Round(ui.Slider("scene.azimuth", row, "Around", config.LightAzimuth, -180f, 180f, "0'°'",
+                "Angle around the up axis the light comes from"));
+    }
+
+    private void DrawLightElevation(RectangleF row)
+    {
+        var config = Config.Current;
+        if (config.CustomLight)
+            config.LightElevation = (float)Math.Round(ui.Slider("scene.elevation", row, "Height", config.LightElevation, -90f, 90f, "0'°'",
+                "Angle of the light above the horizon"));
+    }
+
+    private void DrawLightFollowsCamera(RectangleF row)
     {
         var config = Config.Current;
         if (!config.CustomLight)
-        {
-            ui.Label(new Vector2(area.X, area.Y + rowHeight / 2), "Lit by the world's sun", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
             return;
-        }
 
-        RectangleF Row(int i) => new RectangleF(area.X, area.Y + i * rowHeight, area.Width, rowHeight);
-
-        config.LightAzimuth = (float)Math.Round(ui.Slider("scene.azimuth", Row(0), "Around", config.LightAzimuth, -180f, 180f, "0'°'",
-            "Angle around the up axis the light comes from"));
-        config.LightElevation = (float)Math.Round(ui.Slider("scene.elevation", Row(1), "Height", config.LightElevation, -90f, 90f, "0'°'",
-            "Angle of the light above the horizon"));
-        var follows = ui.Checkbox(Row(2), "Follows the camera", config.LightFollowsCamera,
+        var follows = ui.Checkbox(row, "Follows the camera", config.LightFollowsCamera,
             "Keep the light at the same angle to the camera while orbiting (0° is from behind the camera)");
-        if (follows != config.LightFollowsCamera)
-        {
-            // Keep the light where it is: Around is measured from the camera when following, from the grid otherwise
-            var yaw = MathHelper.ToDegrees((float)camera.Yaw);
-            var azimuth = config.LightAzimuth + (follows ? -yaw : yaw);
-            config.LightAzimuth = (float)Math.Round(MathHelper.WrapAngle(MathHelper.ToRadians(azimuth)) * 180f / Math.PI);
-            config.LightFollowsCamera = follows;
-        }
+        if (follows == config.LightFollowsCamera)
+            return;
+
+        // Keep the light where it is: Around is measured from the camera when following, from the grid otherwise
+        var yaw = MathHelper.ToDegrees((float)camera.Yaw);
+        var azimuth = config.LightAzimuth + (follows ? -yaw : yaw);
+        config.LightAzimuth = (float)Math.Round(MathHelper.WrapAngle(MathHelper.ToRadians(azimuth)) * 180f / Math.PI);
+        config.LightFollowsCamera = follows;
     }
 
     private void DrawReset(RectangleF row)
