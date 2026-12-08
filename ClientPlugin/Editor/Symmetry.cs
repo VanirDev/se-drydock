@@ -1,7 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
-using Sandbox;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
 using VRageMath;
@@ -43,78 +41,13 @@ public sealed class SymmetrySplit
 }
 
 /// <summary>
-/// Symmetry mode: the game's mirror mode (the builder's symmetry switch) with up to three mirror planes per grid. The
-/// block builder places and removes the mirrored copies itself; the editor does the same for what it selects, moves,
-/// turns, removes, copies, pastes and paints (<see cref="Split"/>).
+/// Symmetry mode: mirror mode (<see cref="BuilderEdits.MirrorMode"/>) with up to three mirror planes per grid, and
+/// rotational symmetry. The editor makes the copies of what the block builder places and removes
+/// (<see cref="BuilderEdits"/>) and of what it selects, moves, turns, removes, copies, pastes and paints
+/// (<see cref="Split"/>).
 /// </summary>
 public static class Symmetry
 {
-    private static readonly AccessTools.FieldRef<MyCubeBuilder, bool> BuilderUseSymmetry = AccessTools.FieldRefAccess<MyCubeBuilder, bool>("m_useSymmetry");
-
-    // While the editor is open it has mirror mode and makes every copy itself (BuilderSymmetry); the builder's own
-    // switch stays off, so its mirrored blocks and ghosts aren't made twice
-    private static MyCubeBuilder owner;
-    private static bool editorMirrorMode;
-
-    /// <summary>Mirror mode is on: the builder's symmetry switch, which the editor has while it is open.</summary>
-    public static bool MirrorMode
-    {
-        get => owner != null ? editorMirrorMode : MyCubeBuilder.Static?.UseSymmetry == true;
-        set
-        {
-            if (owner != null)
-                editorMirrorMode = value;
-            else if (MyCubeBuilder.Static != null)
-                MyCubeBuilder.Static.UseSymmetry = value;
-        }
-    }
-
-    /// <summary>The editor takes the builder's mirror mode over (true), or hands it back as it is now (false).</summary>
-    public static void TakeOver(bool take)
-    {
-        var builder = MyCubeBuilder.Static;
-        if (take == (owner != null))
-            return;
-
-        if (take)
-        {
-            if (builder == null)
-                return;
-
-            // The field, not the property: setting the property saves the game's settings file
-            editorMirrorMode = BuilderUseSymmetry(builder);
-            BuilderUseSymmetry(builder) = false;
-            owner = builder;
-            return;
-        }
-
-        var mode = editorMirrorMode;
-        if (owner == builder && builder != null)
-        {
-            BuilderUseSymmetry(builder) = mode;
-            if (MySandboxGame.Config.CubeBuilderUseSymmetry != mode)
-            {
-                MySandboxGame.Config.CubeBuilderUseSymmetry = mode;
-                MySandboxGame.Config.Save();
-            }
-        }
-
-        owner = null;
-    }
-
-    /// <summary>
-    /// Once per frame while the editor has mirror mode: the builder turns its own switch on when its planes are set
-    /// with its keys. That turns the editor's on instead.
-    /// </summary>
-    public static void KeepBuilderOff()
-    {
-        if (owner == null || owner != MyCubeBuilder.Static || !BuilderUseSymmetry(owner))
-            return;
-
-        BuilderUseSymmetry(owner) = false;
-        editorMirrorMode = true;
-    }
-
     /// <summary>
     /// The symmetric copies of the grid's blocks: every combination of its mirror planes (while mirror mode is on),
     /// each also turned by every turn of its rotational symmetry (when that is on), leaving out the blocks themselves.
@@ -129,7 +62,7 @@ public static class Symmetry
         if (grid == null)
             return result;
 
-        var planes = MirrorMode
+        var planes = BuilderEdits.MirrorMode
             ? Enumerable.Range(0, 3).Where(axis => PlaneDoubled(grid, axis).HasValue).Select(axis => (axis, PlaneDoubled(grid, axis).Value)).ToList()
             : new List<(int, int)>();
         var turns = new List<MatrixI> { CellTransform.Identity };
@@ -150,7 +83,7 @@ public static class Symmetry
 
     /// <summary>What decides the grid's symmetric copies, to notice when they change.</summary>
     public static string StateOf(MyCubeGrid grid) =>
-        $"{MirrorMode} {PlaneDoubled(grid, 0)} {PlaneDoubled(grid, 1)} {PlaneDoubled(grid, 2)} {RotationalSymmetry.Of(grid)}";
+        $"{BuilderEdits.MirrorMode} {PlaneDoubled(grid, 0)} {PlaneDoubled(grid, 1)} {PlaneDoubled(grid, 2)} {RotationalSymmetry.Of(grid)}";
 
     /// <summary>Splits blocks into leading ones and their symmetric copies (see <see cref="SymmetrySplit"/>).</summary>
     public static SymmetrySplit Split(IEnumerable<MySlimBlock> blocks)

@@ -50,6 +50,7 @@ public sealed class SymmetryCopy
     /// <summary>What the copies of blocks do when the blocks move by <paramref name="transform"/>: the move, mirrored.</summary>
     public MatrixI Conjugate(MatrixI transform) => CellTransform.Then(CellTransform.Then(Inverse, transform), Cells);
 
+    /// <summary>Where the copy of an area is. A block's copy is placed by its own mirroring settings instead (<see cref="Place"/>).</summary>
     public BoundingBoxI Apply(BoundingBoxI box) => CellTransform.Apply(Cells, box);
 
     /// <summary>Mirrors cells across one plane: x becomes twice the plane's position minus x.</summary>
@@ -79,23 +80,19 @@ public sealed class SymmetryCopy
 
     /// <summary>
     /// The block that is this copy of <paramref name="block"/>, if there is one: the same block, or its mirrored
-    /// variant, covering exactly the copy's cells.
+    /// variant, covering exactly the cells <see cref="Place"/> puts the copy on.
     /// </summary>
     public MySlimBlock CopyOf(MySlimBlock block)
     {
-        var other = CopyOf(block.CubeGrid, CellBox.Of(block), block.BlockDefinition);
-        return other == block ? null : other;
-    }
-
-    /// <summary>The same for a block that may be gone already, by its cells and kind.</summary>
-    public MySlimBlock CopyOf(MyCubeGrid grid, BoundingBoxI cells, MyCubeBlockDefinition definition)
-    {
-        var box = Apply(cells);
-        var other = grid.GetCubeBlock(box.Min);
+        var box = CellsOf(block.Min, block.Orientation, block.BlockDefinition);
+        var other = block.CubeGrid.GetCubeBlock(box.Min);
         if (other == null || other.Min != box.Min || other.Max != box.Max)
             return null;
 
-        return other.BlockDefinition == definition || other.BlockDefinition == Mirrored(definition) ? other : null;
+        if (other == block || (other.BlockDefinition != block.BlockDefinition && other.BlockDefinition != Mirrored(block.BlockDefinition)))
+            return null;
+
+        return other;
     }
 
     /// <summary>A block's object builder for this copy: on the copy's cells, turned and swapped as the builder does. Ids are left as they are.</summary>

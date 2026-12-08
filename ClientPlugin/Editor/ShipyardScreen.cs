@@ -102,7 +102,7 @@ public sealed class ShipyardScreen : MyModScreen
         properties.PaintRequested += commands.Paint;
         properties.FocusRequested += Focus;
         subassemblies = new SubassemblyTool(selection, ShowMessage, properties, explorer);
-        symmetryMenu = new SymmetryMenu(ui, focus, selection);
+        symmetryMenu = new SymmetryMenu(ui, focus, selection, ShowMessage);
         viewMenu = new ViewMenu(ui, camera, () => openMenu = Menu.None);
         explorer.GridClicked += PickGrid;
         explorer.FocusClicked += Focus;
@@ -168,7 +168,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         // Everything done to grids from here on can be undone
         UndoHistory.Recording = true;
-        Symmetry.TakeOver(true);
+        BuilderEdits.Open();
         clipboard.Open();
 
         side.Load(placement);
@@ -194,8 +194,7 @@ public sealed class ShipyardScreen : MyModScreen
         // A paste committed by the end of recording must not select on a closing screen
         clipboard.Close();
         UndoHistory.Recording = false;
-        Symmetry.TakeOver(false);
-        BuilderGhosts.Reset();
+        BuilderEdits.Close();
 
         // The grids that are in pieces split now, the editor asked before closing
         HeldSplits.End(isUnloading);
@@ -291,11 +290,8 @@ public sealed class ShipyardScreen : MyModScreen
             return false;
         }
 
-        if (selectTool.IsActive)
-        {
-            selectTool.Cancel();
+        if (selectTool.TryCancel())
             return false;
-        }
 
         if (transform.TryCancel())
             return false;
@@ -355,14 +351,12 @@ public sealed class ShipyardScreen : MyModScreen
         if (!ui.KeyboardCaptured)
         {
             HandleViewKeys(input);
-            HandleSymmetryKey(input);
+            symmetryMenu.HandleKey(input);
             HandleSelectionKeys(input);
             toolbar.HandleKeys(input);
         }
 
-        if (CanForwardToBuilder(input))
-            Builder?.HandleGameInput();
-        Symmetry.KeepBuilderOff();
+        BuilderEdits.HandleInput(input, CanForwardToBuilder(input));
 
         // Apply right away, so this frame already renders the new view
         camera.Apply(MySpectator.Static);
@@ -384,8 +378,6 @@ public sealed class ShipyardScreen : MyModScreen
                && !ui.KeyboardCaptured
                && !input.IsMiddleMousePressed()
                && !input.IsNewKeyPressed(MyKeys.Escape)
-               // The editor has mirror mode, the builder's own symmetry stays off
-               && !input.IsNewGameControlPressed(MyControlsSpace.USE_SYMMETRY)
                // The wheel zooms the camera, the builder would also cycle block variants with it
                && input.DeltaMouseScrollWheelValue() == 0;
     }
@@ -561,16 +553,6 @@ public sealed class ShipyardScreen : MyModScreen
         ShipyardController.HideBuilderGhost = false;
     }
 
-    /// <summary>The game's symmetry key (M) switches the editor's mirror mode, with or without a block in hand.</summary>
-    private void HandleSymmetryKey(IMyInput input)
-    {
-        if (!input.IsNewGameControlPressed(MyControlsSpace.USE_SYMMETRY) || input.IsGameControlPressed(MyControlsSpace.SYMMETRY_SWITCH_MODE))
-            return;
-
-        symmetryMenu.SetMirrorMode(!Symmetry.MirrorMode);
-        ShowMessage(Symmetry.MirrorMode ? "Mirror mode on" : "Mirror mode off", Theme.Accent);
-    }
-
     private void HandleViewKeys(IMyInput input)
     {
         if (input.IsNewKeyPressed(MyKeys.F) && !input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed())
@@ -614,11 +596,7 @@ public sealed class ShipyardScreen : MyModScreen
         paint.Draw();
         side.DrawWorld();
         PasteGhosts.Draw();
-        // With a block in hand, where its copies go
-        if (placing && !ShipyardController.HideBuilderGhost)
-            BuilderGhosts.Draw(Builder);
-        else
-            BuilderGhosts.Reset();
+        BuilderEdits.Draw();
         if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle && !paint.InUse && !CopyPaste.IsPasting)
         {
             // Another grid is picked as a whole first

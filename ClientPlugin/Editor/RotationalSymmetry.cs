@@ -43,7 +43,7 @@ public readonly record struct RotationSettings(bool Enabled, int Axis, int Order
 /// Rotational symmetry of a grid: copies turned around an axis through the grid, two (half turns) or four (quarter
 /// turns) in all. Its turns are symmetric copies like the mirror planes' (<see cref="Symmetry.Of"/>), so selections,
 /// moves, copies, pastes and painting take them along, and so do blocks the block builder places or removes
-/// (<see cref="BuilderSymmetry"/>). The setting is kept in the grid's mod storage.
+/// (<see cref="BuilderEdits"/>). The setting is kept in the grid's mod storage.
 /// </summary>
 public static class RotationalSymmetry
 {
