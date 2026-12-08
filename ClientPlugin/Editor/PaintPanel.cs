@@ -23,7 +23,6 @@ namespace ClientPlugin.Editor;
 public sealed class PaintPanel
 {
     private const int RefreshFrames = 30;
-    private const int MaxHighlights = 400;
 
     // Recolouring many blocks every frame is slow, so a large set follows the slider every few frames
     private const int LargeSet = 1500;
@@ -131,16 +130,7 @@ public sealed class PaintPanel
         if (use == null)
             return;
 
-        var shown = 0;
-        foreach (var block in use.Blocks)
-        {
-            if (!SlimBlocks.IsLive(block))
-                continue;
-
-            Overlay.DrawFindHighlight(block);
-            if (++shown >= MaxHighlights)
-                break;
-        }
+        Overlay.DrawFindShell(use.Blocks.Where(SlimBlocks.IsLive));
     }
 
     #region Picker

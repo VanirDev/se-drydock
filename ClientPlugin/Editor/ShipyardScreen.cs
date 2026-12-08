@@ -63,6 +63,7 @@ public sealed class ShipyardScreen : MyModScreen
     private bool menuClosedThisFrame;
     private readonly Dictionary<Menu, RectangleF> menuButtons = new Dictionary<Menu, RectangleF>();
     private readonly SymmetryMenu symmetryMenu;
+    private readonly ViewMenu viewMenu;
 
     /// <summary>A dropdown menu's size and contents.</summary>
     private readonly record struct MenuLayout(float Width, int Rows, Action<RectangleF, float> Draw);
@@ -100,6 +101,7 @@ public sealed class ShipyardScreen : MyModScreen
         properties.FocusRequested += Focus;
         subassemblies = new SubassemblyTool(selection, ShowMessage);
         symmetryMenu = new SymmetryMenu(ui, focus, selection);
+        viewMenu = new ViewMenu(ui, camera, () => openMenu = Menu.None);
         properties.MakeSubassemblyRequested += subassemblies.Make;
         properties.BreakUpRequested += subassemblies.BreakUp;
         explorer.SubassemblyClicked += subassemblies.Select;
@@ -592,7 +594,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
-        Overlay.DrawSelection(selection);
+        Overlay.DrawSelection(selection, tint: Config.Current.SelectionTint && transform.Tool != EditTool.Paint);
         subassemblies.Draw();
         transform.Draw();
         paint.Draw();
@@ -724,7 +726,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         var layout = openMenu switch
         {
-            Menu.View => new MenuLayout(280, 7 + 1 + 2, DrawViewMenu),
+            Menu.View => new MenuLayout(280, viewMenu.Rows, viewMenu.Draw),
             Menu.Scene => new MenuLayout(340, 1 + 1 + 1 + 4 + 1 + 1 + 1, DrawSceneMenu),
             _ => new MenuLayout(420, symmetryMenu.Rows, symmetryMenu.Draw),
         };
@@ -746,51 +748,6 @@ public sealed class ShipyardScreen : MyModScreen
 
         if (clickedOutside)
             openMenu = Menu.None;
-    }
-
-    private void DrawViewMenu(RectangleF area, float rowHeight)
-    {
-        var y = area.Y;
-
-        void ViewItem(string label, string shortcut, ViewPreset view)
-        {
-            var row = new RectangleF(area.X, y, area.Width, rowHeight);
-            y += rowHeight;
-            if (ui.ListItem(row, label, false))
-            {
-                camera.SetView(view);
-                openMenu = Menu.None;
-            }
-
-            ui.Label(new Vector2(row.Right - ui.Px(8), row.Center.Y), shortcut, Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
-        }
-
-        ViewItem("Front", "Numpad 1", ViewPreset.Front);
-        ViewItem("Back", "Ctrl + Numpad 1", ViewPreset.Back);
-        ViewItem("Right", "Numpad 3", ViewPreset.Right);
-        ViewItem("Left", "Ctrl + Numpad 3", ViewPreset.Left);
-        ViewItem("Top", "Numpad 7", ViewPreset.Top);
-        ViewItem("Bottom", "Ctrl + Numpad 7", ViewPreset.Bottom);
-        ViewItem("Isometric", "Numpad 5", ViewPreset.Isometric);
-
-        // Which side of the grid is up for the orbit camera
-        y += ui.Px(8);
-        ui.Label(new Vector2(area.X, y + rowHeight / 2), "Up direction (grid)", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-        y += rowHeight;
-
-        var choices = new[] { CameraUp.Up, CameraUp.Forward, CameraUp.Right, CameraUp.Down, CameraUp.Backward, CameraUp.Left };
-        var gap = ui.Px(4);
-        var buttonWidth = (area.Width - 2 * gap) / 3;
-        for (var i = 0; i < choices.Length; i++)
-        {
-            var choice = choices[i];
-            var button = new RectangleF(area.X + (i % 3) * (buttonWidth + gap), y + (i / 3) * (rowHeight + gap), buttonWidth, rowHeight);
-            if (ui.Button(button, choice.ToString(), camera.UpAxis == choice, $"Orbit with the grid's {choice.ToString().ToLowerInvariant()} side up"))
-            {
-                camera.SetUp(choice);
-                Config.Current.CameraUp = choice;
-            }
-        }
     }
 
     private void DrawSceneMenu(RectangleF area, float rowHeight)
