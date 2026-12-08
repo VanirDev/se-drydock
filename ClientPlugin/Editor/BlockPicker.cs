@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Sandbox.Engine.Physics;
 using Sandbox.Game.Entities;
+using Sandbox.Game.Entities.Blocks;
 using Sandbox.Game.Entities.Cube;
 using Sandbox.Game.World;
 using VRage.Game.Components;
@@ -390,40 +391,26 @@ public sealed class BlockPicker
     }
 
     /// <summary>
-    /// How far a grid's blocks reach, in the grid's space, kept until a block is added or removed: the blocks whose
-    /// models reach out of their cells (barrels, or parts that can turn out of them), each with a sphere its parts
-    /// stay in, and a box around the cells and the spheres.
+    /// How far a grid's blocks reach, in the grid's space: the blocks whose models reach out of their cells or that have
+    /// parts that move (barrels, doors, piston rods), each with a sphere its parts stay in wherever they move, and a box
+    /// around the cells and the spheres. Made again when a block is added, removed or changes its model
+    /// (<see cref="GridRevisions.ModelsOf"/>).
     /// </summary>
     private sealed class Reach
     {
-        private static readonly ConditionalWeakTable<MyCubeGrid, Reach> Kept = new ConditionalWeakTable<MyCubeGrid, Reach>();
-
-        private readonly int revision;
+        private static readonly GridCache<Reach> Kept = new GridCache<Reach>(grid => new Reach(grid), GridRevisions.ModelsOf);
 
         public BoundingBoxD Box { get; }
 
         public (MyCubeBlock Block, BoundingSphereD Sphere)[] Overhangs { get; }
 
-        public static Reach Of(MyCubeGrid grid)
+        public static Reach Of(MyCubeGrid grid) => Kept.Of(grid);
+
+        private Reach(MyCubeGrid grid)
         {
-            var revision = GridRevisions.Of(grid);
-            if (Kept.TryGetValue(grid, out var kept) && kept.revision == revision)
-                return kept;
-
-            kept = new Reach(grid, revision);
-            Kept.Remove(grid);
-            Kept.Add(grid, kept);
-            return kept;
-        }
-
-        private Reach(MyCubeGrid grid, int revision)
-        {
-            this.revision = revision;
-
             var size = grid.GridSize;
             var box = new BoundingBoxD((Vector3D)grid.Min * size - size / 2.0, (Vector3D)grid.Max * size + size / 2.0);
             var overhangs = new List<(MyCubeBlock Block, BoundingSphereD Sphere)>();
-            var toGrid = grid.PositionComp.WorldMatrixNormalizedInv;
             foreach (var block in grid.GetFatBlocks())
             {
                 // Models often stick out of their cells a little, too little to be aimed at in the next cell
@@ -431,13 +418,26 @@ public sealed class BlockPicker
                 var center = cells.Center;
                 var farthest = 0.0;
                 var outside = false;
-                Measure(block, ref toGrid, cells, ref farthest, ref outside);
+                var toGrid = block.PositionComp.LocalMatrixRef;
+                foreach (var corner in CornersOf(block))
+                {
+                    var point = Vector3D.Transform((Vector3D)corner, toGrid);
+                    farthest = Math.Max(farthest, Vector3D.Distance(point, center));
+                    outside |= cells.Contains(point) == ContainmentType.Disjoint;
+                }
+
+                // A part turns about its origin, which keeps its place on what it hangs on. Parts that slide get the
+                // cells' half diagonal more (door panels), or the piston's travel (piston rods).
+                if (block.Subparts?.Count > 0)
+                {
+                    foreach (var subpart in block.Subparts.Values)
+                        farthest = Math.Max(farthest, Vector3D.Distance(Vector3D.Transform((Vector3D)subpart.PositionComp.LocalMatrixRef.Translation, toGrid), center) + Radius(subpart));
+                    farthest += cells.HalfExtents.Length() + (block is MyPistonBase piston ? piston.BlockDefinition.Maximum : 0);
+                    outside = true;
+                }
+
                 if (!outside)
                     continue;
-
-                // A part turns about a point in the block's cells, which takes it at most the cells' diagonal further out
-                if (block.Subparts?.Count > 0)
-                    farthest += 2 * cells.HalfExtents.Length();
 
                 overhangs.Add((block, new BoundingSphereD(center, farthest)));
                 box.Include(center - farthest);
@@ -448,26 +448,26 @@ public sealed class BlockPicker
             Overhangs = overhangs.ToArray();
         }
 
-        /// <summary>
-        /// How far from the middle of the <paramref name="cells"/> (in the grid's space) the entity's model and its
-        /// subparts reach now, and whether they reach out of the cells.
-        /// </summary>
-        private static void Measure(MyEntity entity, ref MatrixD toGrid, BoundingBoxD cells, ref double farthest, ref bool outside)
+        /// <summary>How far the entity's model and its subparts reach from its origin, however the subparts are turned.</summary>
+        private static double Radius(MyEntity entity)
         {
-            var model = entity.PositionComp.LocalAABB;
-            var toGridOfEntity = entity.PositionComp.WorldMatrixRef * toGrid;
-            foreach (var corner in model.Min.IsValid() && model.Max.IsValid() && model.Min.X <= model.Max.X ? model.GetCorners() : Array.Empty<Vector3>())
-            {
-                var point = Vector3D.Transform((Vector3D)corner, toGridOfEntity);
-                farthest = Math.Max(farthest, Vector3D.Distance(point, cells.Center));
-                outside |= cells.Contains(point) == ContainmentType.Disjoint;
-            }
+            var radius = 0.0;
+            foreach (var corner in CornersOf(entity))
+                radius = Math.Max(radius, corner.Length());
 
             if (entity.Subparts == null)
-                return;
+                return radius;
 
             foreach (var subpart in entity.Subparts.Values)
-                Measure(subpart, ref toGrid, cells, ref farthest, ref outside);
+                radius = Math.Max(radius, subpart.PositionComp.LocalMatrixRef.Translation.Length() + Radius(subpart));
+            return radius;
+        }
+
+        /// <summary>The corners of the box around the entity's model, in its space.</summary>
+        private static Vector3[] CornersOf(MyEntity entity)
+        {
+            var model = entity.PositionComp.LocalAABB;
+            return model.Min.IsValid() && model.Max.IsValid() && model.Min.X <= model.Max.X ? model.GetCorners() : Array.Empty<Vector3>();
         }
     }
 }
