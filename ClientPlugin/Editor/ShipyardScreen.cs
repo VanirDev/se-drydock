@@ -99,12 +99,9 @@ public sealed class ShipyardScreen : MyModScreen
         properties.DeleteRequested += commands.RequestDelete;
         properties.PaintRequested += commands.Paint;
         properties.FocusRequested += Focus;
-        subassemblies = new SubassemblyTool(selection, ShowMessage);
+        subassemblies = new SubassemblyTool(selection, ShowMessage, properties, explorer);
         symmetryMenu = new SymmetryMenu(ui, focus, selection);
         viewMenu = new ViewMenu(ui, camera, () => openMenu = Menu.None);
-        properties.MakeSubassemblyRequested += subassemblies.Make;
-        properties.BreakUpRequested += subassemblies.BreakUp;
-        explorer.SubassemblyClicked += subassemblies.Select;
         explorer.GridClicked += PickGrid;
         explorer.FocusClicked += Focus;
         focus.Changed += explorer.Invalidate;
@@ -183,6 +180,7 @@ public sealed class ShipyardScreen : MyModScreen
         DropTransientState();
         side.Reset();
         selection.Clear();
+        SubassemblyScope.CloseAll();
         toolbar.Close();
         ShipyardController.HideBuilderGhost = false;
         ShipyardController.CameraBeforeEditor = null;
@@ -281,7 +279,7 @@ public sealed class ShipyardScreen : MyModScreen
     protected override bool OnCancelling()
     {
         // Esc steps back one level: close a menu, cancel a box selection, a handle drag or a waiting move, stop
-        // pasting, leave the text box, stop placing, clear the selection, then close the editor
+        // pasting, leave the text box, stop placing, clear the selection, close a subassembly, then close the editor
         if (openMenu != Menu.None)
         {
             openMenu = Menu.None;
@@ -319,12 +317,9 @@ public sealed class ShipyardScreen : MyModScreen
             return false;
 
         if (!selection.IsEmpty)
-        {
             selection.Clear();
-            return false;
-        }
-
-        RequestClose();
+        else if (!subassemblies.CloseOne())
+            RequestClose();
         return false;
     }
 
@@ -605,7 +600,7 @@ public sealed class ShipyardScreen : MyModScreen
             if (selectTool.PicksWholeGrid(picker.Block))
                 Overlay.DrawGridBox(picker.Grid, hovered: true);
             else
-                Overlay.DrawTarget(MyInput.Static.IsAnyAltKeyPressed() ? Targets.OfSingle(picker.Block) : Targets.Of(picker.Block));
+                Overlay.DrawTarget(Targets.Of(picker.Block));
         }
 
         if (drag != DragMode.None)
@@ -621,6 +616,7 @@ public sealed class ShipyardScreen : MyModScreen
         side.Draw(ui, PaletteArea, current);
         explorer.Draw(ui, ExplorerArea, focus, selection);
         properties.Draw(ui, PropertiesArea);
+        var pathHeight = subassemblies.DrawOpenedPath(ui, new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(8)));
         transform.DrawMoveBar(ui.Screen.Y + ToolbarHeight + ui.Px(36));
         paint.DrawBar(ui.Screen.Y + ToolbarHeight + ui.Px(8));
         DrawStatusBar(placing);
@@ -629,7 +625,7 @@ public sealed class ShipyardScreen : MyModScreen
         DrawMessage(toolbar.Area.Y - ui.Px(48));
         selectTool.Draw(ui);
 #if DEBUG
-        BuilderDiagnostics.Draw(ui, new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(8)), placement);
+        BuilderDiagnostics.Draw(ui, new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(8) + pathHeight), placement);
 #endif
         DrawMenus();
 

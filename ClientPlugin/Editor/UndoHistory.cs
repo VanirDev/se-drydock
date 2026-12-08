@@ -292,6 +292,7 @@ public static partial class UndoHistory
 
         Current.Added(grid, block);
         RotationalSymmetry.OnBlockAdded(grid, block);
+        SubassemblyScope.Added(grid, block);
     }
 
     internal static void OnPainting(MyCubeGrid grid, MySlimBlock block, Vector3? color, MyStringHash? skin)

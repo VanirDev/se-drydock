@@ -9,30 +9,38 @@ using VRageMath;
 
 namespace ClientPlugin.Editor;
 
-/// <summary>A named set of blocks of one grid that is selected, moved, turned, copied and removed as one.</summary>
+/// <summary>
+/// A named set of blocks of one grid that is selected, moved, turned, copied, painted and removed as one, like a
+/// single block. Subassemblies nest: one can hold others, which act as single blocks inside it.
+/// </summary>
 public sealed class Subassembly
 {
     public Guid Id;
+
+    /// <summary>The subassembly it is part of, <see cref="Guid.Empty"/> at the grid's top level.</summary>
+    public Guid Parent;
+
     public string Name;
 
-    /// <summary>The members, by their block's min cell.</summary>
+    /// <summary>Its own blocks, by their min cell. The blocks of the subassemblies in it are theirs.</summary>
     public HashSet<Vector3I> Members = new HashSet<Vector3I>();
 
-    public Subassembly Clone() => new Subassembly { Id = Id, Name = Name, Members = new HashSet<Vector3I>(Members) };
+    public Subassembly Clone() => new Subassembly { Id = Id, Parent = Parent, Name = Name, Members = new HashSet<Vector3I>(Members) };
 }
 
 /// <summary>
 /// The subassemblies of each grid, kept in the grid's mod storage (<see cref="GridStorage"/>). Every change goes
 /// through <see cref="Edit"/>, which lets the undo history note the grid's subassemblies before the step that changes
 /// them, so they are undone with that step: a removed block leaves its subassembly, a paste brings its own, a move
-/// keeps them (the move moves their cells).
+/// keeps them (the move moves their cells). The subassembly the editor works inside is
+/// <see cref="SubassemblyScope"/>'s; what depends on it here takes it as a parameter.
 /// </summary>
 public static class Subassemblies
 {
     public static readonly Guid Key = new Guid("5f3c8a8e-3b1d-4c55-9a4e-5d7b2c1e9f01");
 
-    // The stored text starts with this, so the format can change later
-    private const string FormatVersion = "1";
+    // The stored text starts with this, so the format can change later. "1" had no parents.
+    private const string FormatVersion = "2";
 
     private static readonly GridStorageEntry<List<Subassembly>> Entry = new GridStorageEntry<List<Subassembly>>(Key, Parse, Serialize);
 
@@ -47,6 +55,13 @@ public static class Subassemblies
 
     /// <summary>Counts changes to any grid's subassemblies, so panels notice them.</summary>
     public static int Version { get; private set; }
+
+    /// <summary>The grid's subassemblies changed.</summary>
+    public static event Action<MyCubeGrid> Stored;
+
+    // Each grid's subassemblies by id, for the list they were made from; dropped when the list is stored
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<List<Subassembly>, Dictionary<Guid, Subassembly>> Index =
+        new System.Runtime.CompilerServices.ConditionalWeakTable<List<Subassembly>, Dictionary<Guid, Subassembly>>();
 
     /// <summary>
     /// The subassemblies of the grid. Members whose block isn't there any more (a split took it, or something
@@ -78,11 +93,22 @@ public static class Subassemblies
         if (dropped == 0)
             return;
 
-        list.RemoveAll(subassembly => subassembly.Members.Count == 0);
+        Prune(list);
         Store(grid, list);
     }
 
-    /// <summary>The subassembly the block belongs to, if any.</summary>
+    public static Subassembly ById(MyCubeGrid grid, Guid id)
+    {
+        if (id == Guid.Empty || grid == null)
+            return null;
+
+        // Of drops missing members first, which can change the list
+        Of(grid);
+        var byId = Index.GetValue(Entry.Get(grid), list => list.ToDictionary(subassembly => subassembly.Id));
+        return byId.TryGetValue(id, out var subassembly) ? subassembly : null;
+    }
+
+    /// <summary>The subassembly the block is a member of itself (the innermost one it is in), if any.</summary>
     public static Subassembly Find(MySlimBlock block)
     {
         if (block?.CubeGrid == null)
@@ -97,87 +123,131 @@ public static class Subassemblies
         return null;
     }
 
-    /// <summary>The members that are on the grid now.</summary>
+    /// <summary>The subassembly and the ones it is in, innermost first.</summary>
+    public static List<Subassembly> Chain(MyCubeGrid grid, Subassembly subassembly)
+    {
+        var chain = new List<Subassembly>();
+        for (var current = subassembly; current != null; current = ById(grid, current.Parent))
+            chain.Add(current);
+        return chain;
+    }
+
+    public static IEnumerable<Subassembly> Children(MyCubeGrid grid, Subassembly subassembly) => Of(grid).Where(other => other.Parent == subassembly.Id);
+
+    /// <summary>All its blocks: its own and those of the subassemblies in it, on the grid now.</summary>
     public static List<MySlimBlock> Blocks(MyCubeGrid grid, Subassembly subassembly)
     {
         var result = new List<MySlimBlock>();
+        var list = Of(grid);
+        var pending = new Stack<Subassembly>();
+        pending.Push(subassembly);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            AddDirect(grid, current, result);
+            foreach (var child in list)
+            {
+                if (child.Parent == current.Id)
+                    pending.Push(child);
+            }
+        }
+
+        return result;
+    }
+
+    private static void AddDirect(MyCubeGrid grid, Subassembly subassembly, List<MySlimBlock> result)
+    {
         foreach (var min in subassembly.Members)
         {
             var block = grid.GetCubeBlock(min);
             if (block != null && block.Min == min)
                 result.Add(block);
         }
-
-        return result;
     }
 
-    /// <summary>What picking the block picks: its whole subassembly, or with <paramref name="single"/> (Alt) just the block.</summary>
-    public static List<MySlimBlock> Pick(MySlimBlock block, bool single) => single ? new List<MySlimBlock> { block } : Expand(new[] { block });
+    #region Picking
 
-    /// <summary>The blocks, with every other member of the subassemblies they are in.</summary>
-    public static List<MySlimBlock> Expand(IEnumerable<MySlimBlock> blocks)
+    /// <summary>
+    /// The subassembly the block acts as part of when working inside the subassembly <paramref name="inside"/>
+    /// (<see cref="Guid.Empty"/>: the grid's top level): the outermost one in it that holds the block, or the outermost
+    /// one if the block isn't in it. Null when the block acts on its own.
+    /// </summary>
+    public static Subassembly UnitOf(MySlimBlock block, Guid inside)
     {
-        var result = new HashSet<MySlimBlock>();
-        var done = new HashSet<Subassembly>();
-        foreach (var block in blocks)
-        {
-            if (!result.Add(block))
-                continue;
+        var subassembly = Find(block);
+        if (subassembly == null)
+            return null;
 
-            var subassembly = Find(block);
-            if (subassembly != null && done.Add(subassembly))
-                result.UnionWith(Blocks(block.CubeGrid, subassembly));
+        var chain = Chain(block.CubeGrid, subassembly);
+        if (inside != Guid.Empty)
+        {
+            var index = chain.FindIndex(other => other.Id == inside);
+            if (index >= 0)
+                return index == 0 ? null : chain[index - 1];
         }
 
-        return result.ToList();
+        return chain[chain.Count - 1];
     }
 
-    /// <summary>The subassemblies of the grid all of whose blocks are selected.</summary>
-    public static List<Subassembly> WholeIn(Selection selection, MyCubeGrid grid)
+    /// <summary>The block is in the subassembly <paramref name="inside"/>, or that is <see cref="Guid.Empty"/>.</summary>
+    public static bool IsIn(MySlimBlock block, Guid inside)
     {
-        var result = new List<Subassembly>();
-        var seen = new HashSet<Subassembly>();
-        foreach (var block in selection.Blocks)
-        {
-            if (block.CubeGrid != grid)
-                continue;
+        if (inside == Guid.Empty)
+            return true;
 
-            var subassembly = Find(block);
-            if (subassembly != null && seen.Add(subassembly) && Blocks(grid, subassembly).All(selection.Contains))
-                result.Add(subassembly);
-        }
-
-        return result;
+        var subassembly = Find(block);
+        return subassembly != null && Chain(block.CubeGrid, subassembly).Any(other => other.Id == inside);
     }
+
+    #endregion
 
     #region Changes
 
     /// <summary>
-    /// Makes a subassembly of the blocks, which must be on one grid, as an undo step. Blocks already in another
-    /// subassembly leave it; subassemblies left without members go away.
+    /// Makes a subassembly of the blocks of one grid, as an undo step, in the subassembly <paramref name="parent"/>
+    /// (<see cref="Guid.Empty"/>: the top level). Blocks outside that are left out. The subassemblies the others act as
+    /// part of there go into it whole; the blocks on their own become its own.
     /// </summary>
-    public static Subassembly Create(MyCubeGrid grid, IEnumerable<MySlimBlock> blocks)
+    public static Subassembly Create(MyCubeGrid grid, IEnumerable<MySlimBlock> blocks, Guid parent)
     {
-        var members = new HashSet<Vector3I>(blocks.Where(block => block.CubeGrid == grid).Select(block => block.Min));
-        if (members.Count == 0)
+        var picked = blocks.Where(block => block.CubeGrid == grid && IsIn(block, parent)).ToList();
+        var units = picked.Select(block => UnitOf(block, parent)).Where(unit => unit != null).Select(unit => unit.Id).Distinct().ToList();
+        var own = new HashSet<Vector3I>(picked.Where(block => UnitOf(block, parent) == null).Select(block => block.Min));
+        if (units.Count == 0 && own.Count == 0)
             return null;
 
         Subassembly created = null;
         Step("Make subassembly", () => Edit(grid, list =>
         {
-            Claim(list, members);
-            created = new Subassembly { Id = Guid.NewGuid(), Name = NextName(list), Members = members };
+            Claim(list, own);
+            created = new Subassembly { Id = Guid.NewGuid(), Parent = parent, Name = NextName(list), Members = own };
             list.Add(created);
+            foreach (var unit in list.Where(other => units.Contains(other.Id)))
+                unit.Parent = created.Id;
+            Prune(list);
         }));
         return created;
     }
 
-    /// <summary>Breaks the subassemblies up as an undo step; the blocks stay.</summary>
+    /// <summary>
+    /// Breaks the subassemblies up one level, as an undo step: their blocks and the subassemblies in them go to
+    /// the subassembly they were in, or the top level.
+    /// </summary>
     public static void Dissolve(MyCubeGrid grid, ICollection<Subassembly> subassemblies)
     {
         var ids = new HashSet<Guid>(subassemblies.Select(subassembly => subassembly.Id));
-        Step(subassemblies.Count == 1 ? "Break up subassembly" : $"Break up {subassemblies.Count} subassemblies",
-            () => Edit(grid, list => list.RemoveAll(subassembly => ids.Contains(subassembly.Id))));
+        Step(subassemblies.Count == 1 ? "Break up subassembly" : $"Break up {subassemblies.Count} subassemblies", () => Edit(grid, list =>
+        {
+            foreach (var target in list.Where(subassembly => ids.Contains(subassembly.Id)).ToList())
+            {
+                list.FirstOrDefault(other => other.Id == target.Parent)?.Members.UnionWith(target.Members);
+                foreach (var child in list.Where(other => other.Parent == target.Id))
+                    child.Parent = target.Parent;
+                list.Remove(target);
+            }
+
+            Prune(list);
+        }));
     }
 
     /// <summary>Renames the subassembly as an undo step.</summary>
@@ -195,32 +265,53 @@ public static class Subassemblies
         }));
     }
 
-    /// <summary>Adds copies of subassemblies (for blocks that were copied there), with new ids.</summary>
-    public static void AddCopies(MyCubeGrid grid, IEnumerable<Subassembly> copies)
+    /// <summary>
+    /// Adds copies of subassemblies (for blocks that were copied there), with new ids. A copy whose parent isn't
+    /// among them goes into the subassembly <paramref name="parent"/> (<see cref="Guid.Empty"/>: the top level).
+    /// </summary>
+    public static void AddCopies(MyCubeGrid grid, IEnumerable<Subassembly> copies, Guid parent)
     {
-        var added = copies.Where(copy => copy.Members.Count > 0).ToList();
-        if (added.Count == 0)
+        var added = copies.ToList();
+        if (!added.Any(copy => copy.Members.Count > 0))
             return;
 
         Edit(grid, list =>
         {
+            var ids = added.ToDictionary(copy => copy.Id, _ => Guid.NewGuid());
             foreach (var copy in added)
             {
                 Claim(list, copy.Members);
-                copy.Id = Guid.NewGuid();
+                copy.Parent = ids.TryGetValue(copy.Parent, out var id) ? id : parent;
+                copy.Id = ids[copy.Id];
                 list.Add(copy);
             }
+
+            Prune(list);
         });
     }
 
-    /// <summary>Blocks that came from another grid (a paste merging in, a split) bring their subassemblies along.</summary>
-    internal static void Adopt(MyCubeGrid grid, List<(string Name, List<MySlimBlock> Blocks)> from)
+    /// <summary>
+    /// Blocks and subassemblies of the grid go into the subassembly <paramref name="into"/>: the blocks become its own,
+    /// the subassemblies go in with all they hold.
+    /// </summary>
+    public static void Join(MyCubeGrid grid, Guid into, ICollection<Vector3I> mins, ICollection<Guid> subassemblies)
     {
-        from = from.Where(item => item.Blocks.Count > 0).ToList();
-        if (from.Count == 0)
+        if ((mins.Count == 0 && subassemblies.Count == 0) || ById(grid, into) == null)
             return;
 
-        AddCopies(grid, from.Select(item => new Subassembly { Name = item.Name, Members = new HashSet<Vector3I>(item.Blocks.Select(block => block.Min)) }));
+        Edit(grid, list =>
+        {
+            Claim(list, mins);
+            foreach (var subassembly in list)
+            {
+                if (subassembly.Id == into)
+                    subassembly.Members.UnionWith(mins);
+                else if (subassemblies.Contains(subassembly.Id))
+                    subassembly.Parent = into;
+            }
+
+            Prune(list);
+        });
     }
 
     /// <summary>A block is being removed (by the user): it leaves its subassembly, in the step that removes it.</summary>
@@ -234,7 +325,7 @@ public static class Subassemblies
         {
             foreach (var subassembly in list)
                 subassembly.Members.Remove(min);
-            list.RemoveAll(subassembly => subassembly.Members.Count == 0);
+            Prune(list);
         });
     }
 
@@ -263,28 +354,69 @@ public static class Subassemblies
             Store(grid, list);
     }
 
-    /// <summary>The copies of the subassemblies with members among the given cells, keeping only those members.</summary>
-    public static List<Subassembly> CopiesWithin(MyCubeGrid grid, ICollection<Vector3I> cells)
+    /// <summary>
+    /// Copies of the grid's subassemblies with members among the cells, keeping only those members, and of the ones
+    /// they are in. Parents and ids are the originals'. Copied from inside the subassembly <paramref name="inside"/>,
+    /// that one and the ones it is in aren't copied: blocks copied from inside it are on their own in the copy.
+    /// </summary>
+    public static List<Subassembly> CopiesWithin(MyCubeGrid grid, ICollection<Vector3I> cells, Guid inside)
     {
-        var result = new List<Subassembly>();
-        foreach (var subassembly in Of(grid))
+        var list = Of(grid);
+        var opened = ById(grid, inside);
+        var around = new HashSet<Guid>(opened == null ? Enumerable.Empty<Guid>() : Chain(grid, opened).Select(subassembly => subassembly.Id));
+        var copies = new List<Subassembly>();
+        foreach (var subassembly in list)
         {
+            if (around.Contains(subassembly.Id))
+                continue;
+
             var copy = subassembly.Clone();
             copy.Members.IntersectWith(cells);
-            if (copy.Members.Count > 0)
-                result.Add(copy);
+            copies.Add(copy);
+        }
+
+        Prune(copies);
+        return copies;
+    }
+
+    /// <summary>The stored text of the subassemblies with members among the cells, null if none (for a copy's object builder).</summary>
+    public static string TextWithin(MyCubeGrid grid, ICollection<Vector3I> cells, Guid inside) => Serialize(CopiesWithin(grid, cells, inside));
+
+    /// <summary>The grid's subassemblies with their own blocks, for blocks moving to other grids (<see cref="Adopt"/>).</summary>
+    internal static List<(Subassembly Copy, List<MySlimBlock> Blocks)> WithBlocks(MyCubeGrid grid)
+    {
+        var result = new List<(Subassembly, List<MySlimBlock>)>();
+        foreach (var subassembly in Of(grid))
+        {
+            var blocks = new List<MySlimBlock>();
+            AddDirect(grid, subassembly, blocks);
+            result.Add((subassembly.Clone(), blocks));
         }
 
         return result;
     }
 
-    /// <summary>The stored text of the subassemblies with members among the cells, null if none (for a copy's object builder).</summary>
-    public static string TextWithin(MyCubeGrid grid, ICollection<Vector3I> cells) => Serialize(CopiesWithin(grid, cells));
+    /// <summary>
+    /// Blocks that came from another grid (a paste merging in, a split) bring their subassemblies along, as they
+    /// were nested there: each subassembly with the blocks of it that are on this grid now.
+    /// </summary>
+    internal static void Adopt(MyCubeGrid grid, List<(Subassembly Copy, List<MySlimBlock> Blocks)> from)
+    {
+        var copies = from.Select(item =>
+        {
+            var copy = item.Copy.Clone();
+            copy.Members = new HashSet<Vector3I>(item.Blocks.Where(block => block.CubeGrid == grid).Select(block => block.Min));
+            return copy;
+        }).ToList();
+
+        Prune(copies);
+        AddCopies(grid, copies, Guid.Empty);
+    }
 
     /// <summary>The grid's subassemblies as text, for the undo history.</summary>
     internal static string Snapshot(MyCubeGrid grid) => Serialize(Entry.Get(grid));
 
-    /// <summary>Puts the grid's subassemblies back as they were in a <see cref="Snapshot"/>.</summary>
+    /// <summary>Puts the grid's subassemblies back as they were in a <see cref="Snapshot(MyCubeGrid)"/>.</summary>
     internal static void Restore(MyCubeGrid grid, string text) => Store(grid, Parse(text));
 
     /// <summary>Changes the grid's subassemblies; the undo history notes them first if a step is being recorded.</summary>
@@ -304,34 +436,90 @@ public static class Subassemblies
         UndoHistory.Commit();
     }
 
-    /// <summary>The cells leave the subassemblies they are in; subassemblies left empty go away.</summary>
+    /// <summary>The cells leave the subassemblies they are in (<see cref="Prune"/> drops the ones left empty).</summary>
     private static void Claim(List<Subassembly> list, ICollection<Vector3I> cells)
     {
         foreach (var other in list)
             other.Members.ExceptWith(cells);
-        list.RemoveAll(other => other.Members.Count == 0);
+    }
+
+    /// <summary>
+    /// Drops subassemblies without blocks of their own or subassemblies in them, until none is left, and moves ones
+    /// whose parent is gone to the top level. Damaged storage can repeat an id or make a parent chain loop: a repeat
+    /// is dropped, and a loop is cut where it closes.
+    /// </summary>
+    private static void Prune(List<Subassembly> list)
+    {
+        var unique = new HashSet<Guid>();
+        list.RemoveAll(subassembly => !unique.Add(subassembly.Id));
+        CutLoops(list);
+
+        while (true)
+        {
+            var ids = new HashSet<Guid>(list.Select(subassembly => subassembly.Id));
+            foreach (var subassembly in list)
+            {
+                if (subassembly.Parent != Guid.Empty && (!ids.Contains(subassembly.Parent) || subassembly.Parent == subassembly.Id))
+                    subassembly.Parent = Guid.Empty;
+            }
+
+            var parents = new HashSet<Guid>(list.Select(subassembly => subassembly.Parent));
+            if (list.RemoveAll(subassembly => subassembly.Members.Count == 0 && !parents.Contains(subassembly.Id)) == 0)
+                return;
+        }
+    }
+
+    private static void CutLoops(List<Subassembly> list)
+    {
+        var byId = list.ToDictionary(subassembly => subassembly.Id);
+        var reachTop = new HashSet<Guid>();
+        var path = new HashSet<Guid>();
+        foreach (var start in list)
+        {
+            path.Clear();
+            for (var current = start; !reachTop.Contains(current.Id) && path.Add(current.Id);)
+            {
+                if (current.Parent == Guid.Empty || !byId.TryGetValue(current.Parent, out var parent))
+                    break;
+
+                if (path.Contains(parent.Id))
+                {
+                    current.Parent = Guid.Empty;
+                    break;
+                }
+
+                current = parent;
+            }
+
+            reachTop.UnionWith(path);
+        }
     }
 
     private static void Store(MyCubeGrid grid, List<Subassembly> list)
     {
+        Index.Remove(list);
         Entry.Set(grid, list);
         Version++;
+        Stored?.Invoke(grid);
     }
 
     #endregion
 
     #region Stored text
 
-    /// <summary>"1" on the first line, then one line per subassembly: id, name and member cells. Null for none.</summary>
+    /// <summary>
+    /// "2" on the first line, then one line per subassembly: id, parent id (empty at the top level), name and its
+    /// own member cells. Null for none.
+    /// </summary>
     private static string Serialize(List<Subassembly> list)
     {
         var text = new StringBuilder();
         foreach (var subassembly in list)
         {
-            if (subassembly.Members.Count == 0)
-                continue;
-
-            text.Append('\n').Append(subassembly.Id.ToString("N")).Append('\t').Append(Clean(subassembly.Name)).Append('\t');
+            text.Append('\n').Append(subassembly.Id.ToString("N")).Append('\t');
+            if (subassembly.Parent != Guid.Empty)
+                text.Append(subassembly.Parent.ToString("N"));
+            text.Append('\t').Append(Clean(subassembly.Name)).Append('\t');
             text.Append(string.Join(";", subassembly.Members.Select(min => string.Join(",",
                 min.X.ToString(CultureInfo.InvariantCulture), min.Y.ToString(CultureInfo.InvariantCulture), min.Z.ToString(CultureInfo.InvariantCulture)))));
         }
@@ -339,21 +527,27 @@ public static class Subassemblies
         return text.Length == 0 ? null : FormatVersion + text;
     }
 
+    /// <summary>Reads format 2, and format 1 (no parents: every subassembly at the top level).</summary>
     private static List<Subassembly> Parse(string text)
     {
         var list = new List<Subassembly>();
         var lines = text?.Split('\n');
-        if (lines == null || lines[0] != FormatVersion)
+        if (lines == null || (lines[0] != FormatVersion && lines[0] != "1"))
             return list;
 
+        var withParents = lines[0] == FormatVersion;
         foreach (var line in lines.Skip(1))
         {
             var parts = line.Split('\t');
-            if (parts.Length != 3 || !Guid.TryParse(parts[0], out var id))
+            if (parts.Length != (withParents ? 4 : 3) || !Guid.TryParse(parts[0], out var id))
                 continue;
 
-            var subassembly = new Subassembly { Id = id, Name = parts[1] };
-            foreach (var cell in parts[2].Split(';'))
+            var parent = Guid.Empty;
+            if (withParents && parts[1].Length > 0 && !Guid.TryParse(parts[1], out parent))
+                parent = Guid.Empty;
+
+            var subassembly = new Subassembly { Id = id, Parent = parent, Name = parts[withParents ? 2 : 1] };
+            foreach (var cell in parts[withParents ? 3 : 2].Split(';'))
             {
                 var xyz = cell.Split(',');
                 if (xyz.Length == 3 && int.TryParse(xyz[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var x)
@@ -362,10 +556,10 @@ public static class Subassemblies
                     subassembly.Members.Add(new Vector3I(x, y, z));
             }
 
-            if (subassembly.Members.Count > 0)
-                list.Add(subassembly);
+            list.Add(subassembly);
         }
 
+        Prune(list);
         return list;
     }
 

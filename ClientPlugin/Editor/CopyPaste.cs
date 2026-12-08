@@ -157,7 +157,7 @@ public static class CopyPaste
             var before = ExistingGridIds();
             // A paste into empty space shows up as a new grid some frames later
             pasteSymmetric = pasteSkipped = 0;
-            UndoHistory.Label("Paste {n}", NewGridWatchFrames, pasted => Pasted?.Invoke(new PasteResult(pasted, pasteSymmetric, pasteSkipped)), AddSymmetricCopies);
+            UndoHistory.Label("Paste {n}", NewGridWatchFrames, pasted => Pasted?.Invoke(new PasteResult(pasted, pasteSymmetric, pasteSkipped)), Landed);
             if (!HandleLeftMouseButton(component, context))
             {
                 // Nothing is coming: the step's name must not go to the next change
@@ -225,6 +225,13 @@ public static class CopyPaste
         return ids;
     }
 
+    /// <summary>Once the paste has landed, in its undo step: it joins the opened subassembly, then gets its symmetric copies.</summary>
+    private static void Landed(List<MySlimBlock> pasted)
+    {
+        SubassemblyScope.JoinPasted(pasted);
+        AddSymmetricCopies(pasted);
+    }
+
     /// <summary>
     /// In symmetry mode, a paste onto a grid gets its symmetric copies, in the paste's undo step. Copies that don't
     /// fit (the paste has landed already) are left out and counted.
@@ -264,7 +271,7 @@ public static class CopyPaste
         builder.ConveyorLines?.Clear();
 
         // Subassemblies, with only the members that are copied
-        GridStorage.Write(builder, Subassemblies.Key, Subassemblies.TextWithin(grid, keep));
+        GridStorage.Write(builder, Subassemblies.Key, Subassemblies.TextWithin(grid, keep, SubassemblyScope.OpenIn(grid)));
 
         // A grid's rotation axis is in its own cells: a part of it pasted elsewhere doesn't keep it
         if (keep.Count < grid.BlocksCount)
