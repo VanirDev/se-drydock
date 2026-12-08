@@ -27,10 +27,14 @@ public sealed class BlockPicker
     // How far out of its grid's cells a part of a block (a long barrel) is looked for
     private const double MaxOverhang = 50;
 
+    // The ray is searched for grids a stretch at a time, so a ray into the open doesn't ask for everything in a box
+    // thousands of metres wide
+    private const double Stretch = 200;
+
     private readonly List<MyPhysics.HitInfo> hits = new List<MyPhysics.HitInfo>();
-    private readonly List<MyLineSegmentOverlapResult<MyEntity>> overlaps = new List<MyLineSegmentOverlapResult<MyEntity>>();
     private readonly List<MyEntity> nearby = new List<MyEntity>();
-    private readonly HashSet<MyCubeGrid> searched = new HashSet<MyCubeGrid>();
+    private readonly HashSet<MyCubeGrid> considered = new HashSet<MyCubeGrid>();
+    private readonly List<(double Entry, MyCubeGrid Grid)> entering = new List<(double Entry, MyCubeGrid Grid)>();
     private readonly List<Vector3I> cells = new List<Vector3I>();
     private readonly HashSet<MySlimBlock> tested = new HashSet<MySlimBlock>();
 
@@ -61,40 +65,42 @@ public sealed class BlockPicker
         var reach = DistanceToNonGrid(from, to);
         var line = new LineD(from, from + Vector3D.Normalize(to - from) * reach);
 
-        overlaps.Clear();
-        MyGamePruningStructure.GetTopmostEntitiesOverlappingRay(ref line, overlaps);
-        overlaps.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-
+        // The grids near each stretch of the ray, by where the ray enters the box their blocks reach to, tested in that
+        // order. A grid the ray enters within a stretch is near it, so once the grids found so far are tested up to its
+        // end, nothing nearer is left; and none entered past the nearest hit can hold a nearer one.
         var nearest = reach;
-        searched.Clear();
-        foreach (var overlap in overlaps)
+        considered.Clear();
+        entering.Clear();
+        for (var start = 0.0; start < nearest; start += Stretch)
         {
-            if (overlap.Element is not MyCubeGrid grid || !IsPickable(grid))
-                continue;
+            var end = Math.Min(start + Stretch, nearest);
+            var a = line.From + line.Direction * start;
+            var b = line.From + line.Direction * end;
+            var box = new BoundingBoxD(Vector3D.Min(a, b), Vector3D.Max(a, b)).Inflate(MaxOverhang);
+            nearby.Clear();
+            MyGamePruningStructure.GetTopMostEntitiesInBox(ref box, nearby);
+            foreach (var entity in nearby)
+            {
+                if (entity is MyCubeGrid grid && considered.Add(grid) && IsPickable(grid) && Entry(grid, ref line) is { } entry && entry <= nearest)
+                    entering.Add((entry, grid));
+            }
 
-            searched.Add(grid);
-            if (overlap.Distance <= nearest)
-                Hit(grid, ref line, ref nearest);
-        }
-
-        // Grids the line passes by, which a part of one of their blocks may reach out to
-        var near = new BoundingBoxD(Vector3D.Min(line.From, line.From + line.Direction * nearest), Vector3D.Max(line.From, line.From + line.Direction * nearest))
-            .Inflate(MaxOverhang);
-        nearby.Clear();
-        MyGamePruningStructure.GetTopMostEntitiesInBox(ref near, nearby);
-        var ray = new RayD(line.From, line.Direction);
-        foreach (var entity in nearby)
-        {
-            if (entity is not MyCubeGrid grid || searched.Contains(grid) || !IsPickable(grid))
-                continue;
-
-            var passes = grid.PositionComp.WorldAABB.Inflate(MaxOverhang).Intersects(ray);
-            if (passes.HasValue && passes.Value <= nearest)
-                Hit(grid, ref line, ref nearest);
+            entering.Sort((x, y) => x.Entry.CompareTo(y.Entry));
+            var done = 0;
+            while (done < entering.Count && entering[done].Entry <= Math.Min(end, nearest))
+                Hit(entering[done++].Grid, ref line, ref nearest);
+            entering.RemoveRange(0, done);
         }
 
         if (Block != null)
             HitPosition = line.From + line.Direction * nearest;
+    }
+
+    /// <summary>How far along the line it enters the box the grid's blocks reach to, if it does.</summary>
+    private static double? Entry(MyCubeGrid grid, ref LineD line)
+    {
+        var toLocal = grid.PositionComp.WorldMatrixNormalizedInv;
+        return Reach.Of(grid).Box.Intersects(new RayD(Vector3D.Transform(line.From, toLocal), Vector3D.TransformNormal(line.Direction, toLocal)));
     }
 
     private void Hit(MyCubeGrid grid, ref LineD line, ref double nearest)
@@ -152,10 +158,6 @@ public sealed class BlockPicker
         var toLocal = grid.PositionComp.WorldMatrixNormalizedInv;
         var localRay = new RayD(Vector3D.Transform(line.From, toLocal), Vector3D.TransformNormal(line.Direction, toLocal));
         var reach = Reach.Of(grid);
-        var reached = reach.Box.Intersects(localRay);
-        if (!reached.HasValue || reached.Value > nearest)
-            return false;
-
         var half = grid.GridSize / 2.0;
         grid.RayCastCells(line.From, line.From + line.Direction * nearest, cells);
         tested.Clear();
