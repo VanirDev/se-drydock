@@ -22,6 +22,12 @@ public static class ShipyardController
     public static bool HideBuilderGhost { get; set; }
 
     /// <summary>
+    /// Where the editor wants the block builder's rotation cube, in screen pixels, or null for where the game puts it.
+    /// Read by the rotation hints patch.
+    /// </summary>
+    public static RectangleF? RotationCubeArea { get; set; }
+
+    /// <summary>
     /// The camera mode and spectator view matrix from before the editor opened, while it is open.
     /// Saves store this instead of the editor's camera.
     /// </summary>

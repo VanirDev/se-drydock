@@ -127,13 +127,7 @@ public sealed class Selection
             return countsByGrid;
 
         countsVersion = Version;
-        countsByGrid.Clear();
-        foreach (var block in blocks)
-        {
-            countsByGrid.TryGetValue(block.CubeGrid, out var count);
-            countsByGrid[block.CubeGrid] = count + 1;
-        }
-
+        CountByGrid(blocks, countsByGrid);
         countedRevisions.Clear();
         foreach (var grid in countsByGrid.Keys)
             countedRevisions[grid] = GridRevisions.Of(grid);
@@ -213,13 +207,19 @@ public sealed class Selection
             countedRevisions[grid] = GridRevisions.Of(grid);
 
         var counts = new Dictionary<MyCubeGrid, int>();
+        CountByGrid(blocks, counts);
+        return counts.Count != countsByGrid.Count || counts.Any(pair => !countsByGrid.TryGetValue(pair.Key, out var count) || count != pair.Value);
+    }
+
+    /// <summary>How many of the blocks are on each grid, into <paramref name="counts"/>.</summary>
+    private static void CountByGrid(IEnumerable<MySlimBlock> blocks, Dictionary<MyCubeGrid, int> counts)
+    {
+        counts.Clear();
         foreach (var block in blocks)
         {
             counts.TryGetValue(block.CubeGrid, out var count);
             counts[block.CubeGrid] = count + 1;
         }
-
-        return counts.Count != countsByGrid.Count || counts.Any(pair => !countsByGrid.TryGetValue(pair.Key, out var count) || count != pair.Value);
     }
 
     /// <summary>Marks the selection as changed, e.g. after its blocks were moved.</summary>

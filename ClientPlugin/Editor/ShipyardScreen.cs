@@ -204,7 +204,7 @@ public sealed class ShipyardScreen : MyModScreen
         BuilderEdits.Close();
         lines.Clear();
         Overlay.ForgetShells();
-        Patches.RotationHintsPlacementPatch.Area = null;
+        ShipyardController.RotationCubeArea = null;
 
         // The grids that are in pieces split now, the editor asked before closing
         HeldSplits.End(isUnloading);
@@ -645,7 +645,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         // The block builder's rotation cube, in the free space at the top right, clear of the panels
         var free = layout.Free(bar.Bottom + layout.Gap);
-        Patches.RotationHintsPlacementPatch.Area = layout.RotationCube(free);
+        ShipyardController.RotationCubeArea = layout.RotationCube(free);
 
         toolbar.Draw(ui, BuilderBlocks.IsActiveBlock);
         messages.Draw(ui, (toolbar.Area.Width > 0 ? toolbar.Area.Y : ui.Screen.Bottom - layout.Margin) - layout.Gap);
