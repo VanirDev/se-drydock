@@ -1,25 +1,30 @@
 # Drydock
 
-A [Pulsar](https://github.com/SpaceGT/Pulsar) client plugin that adds a CAD-style ship editor to
-Space Engineers. Instead of flying around in first person and aiming at blocks, you orbit, pan and
-zoom around the ship with the mouse and work from on-screen panels, closer to Fusion 360 or
-SOLIDWORKS than to a shooter.
+Drydock is a [Pulsar](https://github.com/SpaceGT/Pulsar) plugin that adds a CAD-style ship editor
+to Space Engineers. Instead of flying around in first person, you orbit, pan and zoom around the
+ship with the mouse and build from on-screen panels, similar to Fusion 360 or SOLIDWORKS, though
+non-parametric.
 
-Drydock is a design tool. It runs in **offline single player creative** worlds: build the ship
-there, save it as a blueprint (Ctrl+B) and build it in survival with a projector.
+It is a design tool for **offline single player creative** worlds: design the ship there, save it
+as a blueprint (Ctrl+B), then build it in survival with a projector.
 
-**Requires Space Engineers 1.211 or newer.** The UI is drawn with the screen-space drawing API
-added to the game in 1.211.
+**Requires Space Engineers 1.211 or newer**, which added the screen-space drawing API that Drydock
+draws its UI with.
 
 ## Status
 
-Early development. Planned order of work:
+Early development, not yet on PluginHub. To try it now, see
+[Testing pre-release versions](#testing-pre-release-versions).
 
-1. Editor mode: orbit camera, cursor, snap views, toolbar, block under the cursor highlighted
-2. Placing and removing blocks with the mouse, block palette
-3. Selection: click and box select, delete, paint, copy, properties panel
-4. Moving and turning blocks: transform gizmo, growing the selection box face by face
-5. Undo and redo, mirror planes, measuring, ship statistics
+Working so far:
+
+- Editor mode: orbit camera, snap views, top bar, grids panel, the block under the cursor highlighted
+- Placing and removing blocks with the mouse, lines and rectangles, the block palette and toolbar
+- Selection: click and box select, delete, copy and paste, properties panel
+- Moving and turning blocks with a gizmo, growing the selection box face by face
+- Paint tool and paint panel, undo and redo, subassemblies, mirror planes and rotational symmetry
+
+Still planned: measuring, ship statistics and a view cube.
 
 ## Controls
 
@@ -105,13 +110,62 @@ folder, create `Directory.Build.props.user` in the repository root (it is not co
 Then run `dotnet build`. On Windows this builds both `net48` (Pulsar `Legacy`) and `net10.0`
 (Pulsar `Interim`); elsewhere it builds `net10.0` only.
 
-To test exactly what players get, start Pulsar with `-sources`, add this repository as a
-development folder in the Sources dialog and enable it in the plugin list.
+Restart the game after each build: Pulsar loads plugins only when the game starts.
+
+## Testing pre-release versions
+
+Changes land on the `main` branch before they are released, and work in progress lives on other
+branches. To try either, run Drydock from a local copy of this repository. Pulsar can compile it
+from source itself, so a tester needs neither the .NET SDK nor an IDE.
+
+### 1. Get the source
+
+With Git:
+
+```sh
+git clone https://github.com/VanirDev/se-drydock.git
+cd se-drydock
+git switch <branch>   # optional: a branch other than main
+```
+
+Later, `git pull` updates it to the newest commit of that branch.
+
+Without Git: open the [repository](https://github.com/VanirDev/se-drydock), choose the branch
+from the branch menu, then **Code > Download ZIP** and extract it somewhere it can stay (for
+example `Documents\se-drydock`). To update, download it again and replace the folder's contents.
+
+Either way, the folder you end up with is the one holding `Drydock.xml`.
+
+### 2. Load it in Pulsar
+
+1. Start Pulsar with the `-sources` option, which turns on the **Sources** dialog. For a
+   shortcut, add it to the shortcut's target after the program's path.
+2. In **Sources**, add the folder from step 1 as a development folder.
+3. In the plugin list, enable the development folder. If it doesn't show as Drydock, double click
+   it and choose `Drydock.xml` from the folder.
+4. If you also have Drydock from PluginHub or a `Local` build enabled, disable those: only one copy
+   may be loaded at a time.
+5. Start the game. Pulsar compiles the plugin as the game starts, the same way it compiles
+   released plugins for players, so this is also the way to check a build before it is released.
+
+After updating the folder, restart the game to load the new version. If the plugin fails to
+compile, the reason is in the Pulsar log (`%AppData%\Pulsar\Legacy\info.log`).
+
+Pulsar's **Profiles** can keep this setup as its own plugin list, so switching between the
+pre-release and the released version is one click.
+
+### Building it yourself instead
+
+Developers can also build with `dotnet build` as described in [Building](#building), with
+`<Pulsar>` set so each build is copied into Pulsar's `Local` plugin folder. Enable it under the
+local plugins in Pulsar's plugin list, again with no other copy of Drydock enabled.
 
 ## Reporting bugs
 
 Open an issue on [GitHub](https://github.com/VanirDev/se-drydock/issues) with the Pulsar log
-(`%AppData%\Pulsar\Legacy\info.log`) and the game log attached.
+(`%AppData%\Pulsar\Legacy\info.log`) and the game log attached. When testing a pre-release
+version, say which branch and commit you ran (`git log -1 --oneline`, or the date of the ZIP
+download).
 
 ## License
 
