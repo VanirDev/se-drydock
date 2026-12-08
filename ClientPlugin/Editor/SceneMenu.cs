@@ -71,37 +71,31 @@ public sealed class SceneMenu : IBarMenu
         }
     }
 
-    // Where the light comes from: the sun, or a direction of the user's choice. A row draws nothing in the frame the
-    // custom light is turned on or off, before the rows are built again.
+    // Where the light comes from: the sun, or a direction of the user's choice. In the frame the custom light is turned
+    // on or off, the rows built for the old state still draw, so the menu changes in one step on the next frame.
 
     private void DrawSunLight(RectangleF row)
     {
-        if (!Config.Current.CustomLight)
-            ui.Label(new Vector2(row.X, row.Center.Y), "Lit by the world's sun", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+        ui.Label(new Vector2(row.X, row.Center.Y), "Lit by the world's sun", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
     }
 
     private void DrawLightAzimuth(RectangleF row)
     {
         var config = Config.Current;
-        if (config.CustomLight)
-            config.LightAzimuth = (float)Math.Round(ui.Slider("scene.azimuth", row, "Around", config.LightAzimuth, -180f, 180f, "0'°'",
-                "Angle around the up axis the light comes from"));
+        config.LightAzimuth = (float)Math.Round(ui.Slider("scene.azimuth", row, "Around", config.LightAzimuth, -180f, 180f, "0'°'",
+            "Angle around the up axis the light comes from"));
     }
 
     private void DrawLightElevation(RectangleF row)
     {
         var config = Config.Current;
-        if (config.CustomLight)
-            config.LightElevation = (float)Math.Round(ui.Slider("scene.elevation", row, "Height", config.LightElevation, -90f, 90f, "0'°'",
-                "Angle of the light above the horizon"));
+        config.LightElevation = (float)Math.Round(ui.Slider("scene.elevation", row, "Height", config.LightElevation, -90f, 90f, "0'°'",
+            "Angle of the light above the horizon"));
     }
 
     private void DrawLightFollowsCamera(RectangleF row)
     {
         var config = Config.Current;
-        if (!config.CustomLight)
-            return;
-
         var follows = ui.Checkbox(row, "Follows the camera", config.LightFollowsCamera,
             "Keep the light at the same angle to the camera while orbiting (0° is from behind the camera)");
         if (follows == config.LightFollowsCamera)
