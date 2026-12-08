@@ -117,6 +117,9 @@ public sealed class Selection
     private int countsVersion = -1;
     private readonly Dictionary<MyCubeGrid, int> countsByGrid = new Dictionary<MyCubeGrid, int>();
 
+    // The grids counted, with their GridRevisions then: a block moving to another grid (a split) changes the old one's
+    private readonly Dictionary<MyCubeGrid, int> countedRevisions = new Dictionary<MyCubeGrid, int>();
+
     /// <summary>The grids that have blocks selected, with how many.</summary>
     private Dictionary<MyCubeGrid, int> CountsByGrid()
     {
@@ -124,12 +127,10 @@ public sealed class Selection
             return countsByGrid;
 
         countsVersion = Version;
-        countsByGrid.Clear();
-        foreach (var block in blocks)
-        {
-            countsByGrid.TryGetValue(block.CubeGrid, out var count);
-            countsByGrid[block.CubeGrid] = count + 1;
-        }
+        CountByGrid(blocks, countsByGrid);
+        countedRevisions.Clear();
+        foreach (var grid in countsByGrid.Keys)
+            countedRevisions[grid] = GridRevisions.Of(grid);
 
         return countsByGrid;
     }
@@ -164,7 +165,10 @@ public sealed class Selection
         return symmetric;
     }
 
-    /// <summary>Drops blocks that are no longer part of a live grid.</summary>
+    /// <summary>
+    /// Drops blocks that are no longer part of a live grid, and marks the selection as changed when selected blocks
+    /// moved to another grid (a split).
+    /// </summary>
     public void Prune()
     {
         pruned.Clear();
@@ -175,12 +179,47 @@ public sealed class Selection
         }
 
         if (pruned.Count == 0)
+        {
+            if (MovedGrid())
+                Version++;
             return;
+        }
 
         foreach (var block in pruned)
             blocks.Remove(block);
         pruned.Clear();
         Version++;
+    }
+
+    // Looked into only once a counted grid had blocks added or removed, and while the counts are kept
+    private bool MovedGrid()
+    {
+        if (countsVersion != Version)
+            return false;
+
+        var changed = false;
+        foreach (var pair in countedRevisions)
+            changed |= GridRevisions.Of(pair.Key) != pair.Value;
+        if (!changed)
+            return false;
+
+        foreach (var grid in countedRevisions.Keys.ToList())
+            countedRevisions[grid] = GridRevisions.Of(grid);
+
+        var counts = new Dictionary<MyCubeGrid, int>();
+        CountByGrid(blocks, counts);
+        return counts.Count != countsByGrid.Count || counts.Any(pair => !countsByGrid.TryGetValue(pair.Key, out var count) || count != pair.Value);
+    }
+
+    /// <summary>How many of the blocks are on each grid, into <paramref name="counts"/>.</summary>
+    private static void CountByGrid(IEnumerable<MySlimBlock> blocks, Dictionary<MyCubeGrid, int> counts)
+    {
+        counts.Clear();
+        foreach (var block in blocks)
+        {
+            counts.TryGetValue(block.CubeGrid, out var count);
+            counts[block.CubeGrid] = count + 1;
+        }
     }
 
     /// <summary>Marks the selection as changed, e.g. after its blocks were moved.</summary>

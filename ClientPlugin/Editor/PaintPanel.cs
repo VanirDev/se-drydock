@@ -107,7 +107,7 @@ public sealed class PaintPanel
         var y = area.Y + padding;
         var rowHeight = ui.Px(28);
 
-        ui.Label(new Vector2(x, y + rowHeight / 2), "PAINT", Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+        ui.Caption(new Vector2(x, y + rowHeight / 2), "Paint");
         var pickerWidth = ui.ButtonWidth("Game picker (P)");
         if (ui.Button(new RectangleF(x + width - pickerWidth, y, pickerWidth, rowHeight), "Game picker (P)", hint: "Open the game's colour picker"))
             Painter.OpenColorPicker();
@@ -124,13 +124,13 @@ public sealed class PaintPanel
     }
 
     /// <summary>Outlines the blocks of the colour in use under the cursor in the list.</summary>
-    public void DrawWorld()
+    public void DrawWorld(ScreenLines lines)
     {
         var use = hovered ?? editing;
         if (use == null)
             return;
 
-        Overlay.DrawFindShell(use.Blocks.Where(SlimBlocks.IsLive));
+        Overlay.DrawFindShell(lines, use.Blocks.Where(SlimBlocks.IsLive));
     }
 
     #region Picker
@@ -279,8 +279,8 @@ public sealed class PaintPanel
     {
         var grid = focus.Grid;
         var subgrids = focus.Grids().Count - 1;
-        var title = grid == null ? "IN USE" : $"IN USE ON {grid.DisplayName}{(subgrids > 0 ? $" (+{subgrids} subgrids)" : "")}";
-        ui.Label(new Vector2(x, y), title, Theme.Accent, maxWidth: width);
+        var title = grid == null ? "In use" : $"In use on {grid.DisplayName}{(subgrids > 0 ? $" (+{subgrids} subgrids)" : "")}";
+        ui.Caption(new Vector2(x, y + ui.LineHeight / 2), title, maxWidth: width);
         y += ui.LineHeight + ui.Px(6);
 
         // The actions on the picked colour in use, at the bottom

@@ -33,7 +33,7 @@ public sealed class CopyGhosts
     /// Once per frame: the ghosts of the copies of the blocks about to be added to the grid. <paramref name="key"/>
     /// stands for the blocks, which are asked for again only when it changed, or the grid's blocks or symmetry did.
     /// </summary>
-    public void Draw(MyCubeGrid grid, string key, Func<IReadOnlyList<SymmetricCopies.Placement>> blocks)
+    public void Draw(ScreenLines lines, MyCubeGrid grid, string key, Func<IReadOnlyList<SymmetricCopies.Placement>> blocks)
     {
         key = $"{grid.EntityId} {key} {Symmetry.StateOf(grid)} {grid.BlocksCount}";
         if (key != shown)
@@ -48,14 +48,14 @@ public sealed class CopyGhosts
         if (fits.Sum(cells => cells.Count) + blocked.Count > maxShellCells)
         {
             foreach (var cells in fits)
-                Overlay.DrawGhostBox(target, cells, Overlay.GhostColor);
-            Overlay.DrawGhostBox(target, blocked, Overlay.RemovalColor);
+                Overlay.DrawGhostBox(lines, target, cells, Overlay.GhostColor);
+            Overlay.DrawGhostBox(lines, target, blocked, Overlay.RemovalColor);
             return;
         }
 
         foreach (var cells in fits)
-            Overlay.DrawGhost(target, cells, Overlay.GhostColor);
-        Overlay.DrawGhost(target, blocked, Overlay.RemovalColor);
+            Overlay.DrawGhost(lines, target, cells, Overlay.GhostColor);
+        Overlay.DrawGhost(lines, target, blocked, Overlay.RemovalColor);
     }
 
     private void Work(MyCubeGrid grid, IReadOnlyList<SymmetricCopies.Placement> blocks)

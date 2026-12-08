@@ -1,0 +1,101 @@
+using System;
+using ClientPlugin.UI;
+using VRage.Utils;
+using VRageMath;
+
+namespace ClientPlugin.Editor;
+
+/// <summary>The top bar's Scene menu: the backdrop, the light's direction and the ambient light.</summary>
+public sealed class SceneMenu : IBarMenu
+{
+    private readonly Ui ui;
+    private readonly OrbitCamera camera;
+
+    public SceneMenu(Ui ui, OrbitCamera camera)
+    {
+        this.ui = ui;
+        this.camera = camera;
+    }
+
+    public float Width => 340;
+
+    /// <summary>While the menu is open, where the light comes from.</summary>
+    public void DrawWorld(bool menuOpen)
+    {
+        if (menuOpen && Scene.LightDirection.HasValue)
+            Overlay.DrawLightDirection(camera, Scene.LightDirection.Value);
+    }
+
+    public void Build(RowList rows, float rowHeight)
+    {
+        rows.Add(rowHeight, DrawBackdrop)
+            .Add(ui.Px(8))
+            .Add(rowHeight, row => Config.Current.CustomLight = ui.Checkbox(row, "Custom light direction", Config.Current.CustomLight,
+                "Light the ship from a direction of your choice instead of the sun"))
+            .Add(3 * rowHeight, area => DrawLight(area, rowHeight))
+            .Add(ui.Px(8))
+            .Add(rowHeight, row => Config.Current.AmbientIntensity = (float)Math.Round(ui.Slider("scene.ambient", row, "Ambient", Config.Current.AmbientIntensity, 0f, 4f,
+                "0.0", "Strength of the ambient (indirect) light, 1 is the game's"), 1))
+            .Add(ui.Px(4))
+            .Add(rowHeight, DrawReset);
+    }
+
+    private void DrawBackdrop(RectangleF row)
+    {
+        var config = Config.Current;
+        var gap = ui.Px(4);
+        ui.Label(new Vector2(row.X, row.Center.Y), "Backdrop", Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+        var choices = new[] { SceneBackground.World, SceneBackground.Grey, SceneBackground.White };
+        var labelWidth = ui.Px(90);
+        var buttonWidth = (row.Width - labelWidth - 2 * gap) / choices.Length;
+        for (var i = 0; i < choices.Length; i++)
+        {
+            var button = new RectangleF(row.X + labelWidth + i * (buttonWidth + gap), row.Y + ui.Px(1), buttonWidth, row.Height - ui.Px(2));
+            var hint = choices[i] == SceneBackground.World ? "The world's sky" : $"A plain {choices[i].ToString().ToLowerInvariant()} backdrop";
+            if (ui.Button(button, choices[i] == SceneBackground.World ? "Sky" : choices[i].ToString(), config.Background == choices[i], hint))
+                config.Background = choices[i];
+        }
+    }
+
+    /// <summary>The light's direction, or that the sun lights the scene.</summary>
+    private void DrawLight(RectangleF area, float rowHeight)
+    {
+        var config = Config.Current;
+        if (!config.CustomLight)
+        {
+            ui.Label(new Vector2(area.X, area.Y + rowHeight / 2), "Lit by the world's sun", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+            return;
+        }
+
+        RectangleF Row(int i) => new RectangleF(area.X, area.Y + i * rowHeight, area.Width, rowHeight);
+
+        config.LightAzimuth = (float)Math.Round(ui.Slider("scene.azimuth", Row(0), "Around", config.LightAzimuth, -180f, 180f, "0'°'",
+            "Angle around the up axis the light comes from"));
+        config.LightElevation = (float)Math.Round(ui.Slider("scene.elevation", Row(1), "Height", config.LightElevation, -90f, 90f, "0'°'",
+            "Angle of the light above the horizon"));
+        var follows = ui.Checkbox(Row(2), "Follows the camera", config.LightFollowsCamera,
+            "Keep the light at the same angle to the camera while orbiting (0° is from behind the camera)");
+        if (follows != config.LightFollowsCamera)
+        {
+            // Keep the light where it is: Around is measured from the camera when following, from the grid otherwise
+            var yaw = MathHelper.ToDegrees((float)camera.Yaw);
+            var azimuth = config.LightAzimuth + (follows ? -yaw : yaw);
+            config.LightAzimuth = (float)Math.Round(MathHelper.WrapAngle(MathHelper.ToRadians(azimuth)) * 180f / Math.PI);
+            config.LightFollowsCamera = follows;
+        }
+    }
+
+    private void DrawReset(RectangleF row)
+    {
+        if (!ui.Button(new RectangleF(row.X, row.Y, ui.ButtonWidth("Reset"), row.Height), "Reset", hint: "Back to the world's sky, sun and ambient light"))
+            return;
+
+        var config = Config.Current;
+        config.Background = Config.Default.Background;
+        config.CustomLight = Config.Default.CustomLight;
+        config.LightAzimuth = Config.Default.LightAzimuth;
+        config.LightElevation = Config.Default.LightElevation;
+        config.LightFollowsCamera = Config.Default.LightFollowsCamera;
+        config.AmbientIntensity = Config.Default.AmbientIntensity;
+    }
+}

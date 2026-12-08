@@ -1,0 +1,46 @@
+using System;
+using ClientPlugin.UI;
+using VRage.Utils;
+using VRageMath;
+
+namespace ClientPlugin.Editor;
+
+/// <summary>
+/// The editor's short messages, since the game's HUD notifications are not drawn under it: one at a time, centred,
+/// with a bar in its colour, fading out at the end.
+/// </summary>
+public sealed class MessageBar
+{
+    private string message;
+    private Color color;
+    private int until;
+
+    /// <summary>The top of the space the message takes, whether one is shown or not. Set by <see cref="Draw"/>.</summary>
+    public float Top { get; private set; }
+
+    public void Show(string text, Color color, int milliseconds = 2500)
+    {
+        message = text;
+        this.color = color;
+        until = Now + milliseconds;
+    }
+
+    /// <summary>The message, if one is shown, with its bottom at <paramref name="bottom"/>.</summary>
+    public void Draw(Ui ui, float bottom)
+    {
+        Top = bottom - ui.LineHeight - ui.Px(12);
+        var remaining = until - Now;
+        if (message == null || remaining <= 0)
+            return;
+
+        var alpha = Math.Min(1f, remaining / 500f);
+        var size = ui.MeasureText(message) + new Vector2(ui.Px(28), ui.Px(12));
+        var rect = new RectangleF(ui.Screen.Center.X - size.X / 2, bottom - size.Y, size.X, size.Y);
+        ui.Fill(rect, Theme.Tooltip * alpha);
+        ui.Outline(rect, Theme.Border * alpha);
+        ui.Fill(new RectangleF(rect.X, rect.Y, ui.Px(3), rect.Height), color * alpha);
+        ui.Label(new Vector2(rect.Center.X + ui.Px(2), rect.Center.Y), message, Theme.Text * alpha, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
+    }
+
+    private static int Now => Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
+}

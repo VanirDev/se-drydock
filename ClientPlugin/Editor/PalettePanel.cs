@@ -48,7 +48,7 @@ public sealed class PalettePanel
         var width = area.Width - 2 * padding;
         var y = area.Y + padding;
 
-        ui.Label(new Vector2(x, y + rowHeight / 2), "BLOCKS", Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+        ui.Caption(new Vector2(x, y + rowHeight / 2), "Blocks");
         y += rowHeight + gap;
 
         // Search: typing goes back to Home, like the G menu
@@ -75,7 +75,7 @@ public sealed class PalettePanel
     private void DrawCategories(Ui ui, RectangleF viewport)
     {
         var itemHeight = ui.Px(24);
-        ui.Fill(viewport, Theme.Button * 0.5f);
+        ui.Fill(viewport, Theme.Pane);
 
         var categories = catalog.Categories;
         categoryScroll = ui.Scroll(viewport, categoryScroll, categories.Count * itemHeight, itemHeight * 3);

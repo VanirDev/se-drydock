@@ -63,7 +63,7 @@ public sealed class PaintTool
     public event Action<Vector3, MyStringHash> ColorTaken;
 
     /// <summary>Alt is held: a click takes the colour of the block under the cursor, which shows its own colour meanwhile.</summary>
-    private bool IsEyedropping => InUse && !IsStroking && MyInput.Static.IsAnyAltKeyPressed();
+    public bool IsEyedropping => InUse && !IsStroking && MyInput.Static.IsAnyAltKeyPressed();
 
     // The block Alt + click would take the colour of
     private MySlimBlock eyedropBlock;
@@ -83,19 +83,6 @@ public sealed class PaintTool
         get => Config.Current.PaintSurfaceOnly;
         set => Config.Current.PaintSurfaceOnly = value;
     }
-
-    /// <summary>For the status bar: what a click paints, null when the tool isn't in use.</summary>
-    public string Status
-    {
-        get
-        {
-            if (IsEyedropping && eyedropBlock != null)
-                return $"Alt + click takes {ColorPalette.Hex(eyedropBlock.ColorMaskHSV)}, {ColorPalette.SkinName(eyedropBlock.SkinSubtypeId)}";
-            return InUse && targets.Count > 0 ? $"Paint {Counts.Blocks(targets.Count)}   radius {Radius}" : null;
-        }
-    }
-
-    public string Hints => "LMB: paint (drag to keep painting)   Shift + wheel, [ ]: radius   Alt + click: take the block's colour   P: colours   Esc: back to Select";
 
     /// <summary>Puts every previewed block back to its own colour and skin. Safe to call any time.</summary>
     public static void RestorePreview()
@@ -455,47 +442,42 @@ public sealed class PaintTool
     }
 
     /// <summary>Outlines the blocks the tool paints.</summary>
-    public void Draw()
+    public void Draw(ScreenLines lines)
     {
         if (!InUse)
             return;
 
         if (eyedropBlock != null && SlimBlocks.IsLive(eyedropBlock))
         {
-            Overlay.DrawFindHighlight(eyedropBlock);
+            Overlay.DrawFindHighlight(lines, eyedropBlock);
             return;
         }
 
         if (targets.Count > 0 && targetSplit.IsAlive)
-            Overlay.DrawTarget(targetSplit);
+            Overlay.DrawTarget(lines, targetSplit);
     }
 
-    /// <summary>The tool's bar under the toolbar: the colour, the radius and the surface switch.</summary>
-    public void DrawBar(float top)
+    /// <summary>
+    /// The tool's options, centred under <paramref name="topCenter"/>: the radius and the surface switch, and while
+    /// Alt is held, the colour and skin a click would take.
+    /// </summary>
+    public void DrawBar(Vector2 topCenter)
     {
         if (!InUse)
             return;
 
-        var padding = ui.Px(8);
-        var rowHeight = ui.Px(28);
+        var padding = ui.Px(4);
+        var rowHeight = ui.Px(26);
         var gap = ui.Px(12);
-        var width = ui.Px(640);
-        var rect = new RectangleF(ui.Screen.Center.X - width / 2, top, width, rowHeight + 2 * padding);
-        ui.Panel(rect, Theme.Menu);
+        var taking = IsEyedropping && eyedropBlock != null;
+        var height = (taking ? 2 : 1) * rowHeight + 2 * padding;
+        var width = ui.Px(420);
+        var rect = new RectangleF(topCenter.X - width / 2, topCenter.Y, width, height);
+        ui.Panel(rect);
 
-        var x = rect.X + padding;
+        var x = rect.X + padding + ui.Px(8);
         var y = rect.Y + padding;
-        ui.Label(new Vector2(x, rect.Center.Y), "PAINT", Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-        x += ui.MeasureText("PAINT").X + gap;
-
-        // The colour, click to open the colour picker
-        var swatch = new RectangleF(x, y + ui.Px(4), rowHeight - ui.Px(8), rowHeight - ui.Px(8));
-        if (ui.Button(new RectangleF(x - ui.Px(2), y, swatch.Width + ui.Px(4), rowHeight), "", hint: "The colour and skin to paint with: click to choose (P)"))
-            Painter.OpenColorPicker();
-        ui.Fill(swatch, Painter.CurrentColor);
-        x += swatch.Width + gap;
-
-        var sliderWidth = ui.Px(260);
+        var sliderWidth = ui.Px(250);
         var radius = ui.Slider("paint.radius", new RectangleF(x, y, sliderWidth, rowHeight), "Radius", Radius, 0, MaxRadius, "0",
             "How far around the cursor blocks get painted, in blocks (Shift + wheel, [ and ])");
         Radius = (int)Math.Round(radius);
@@ -503,5 +485,17 @@ public sealed class PaintTool
 
         SurfaceOnly = ui.Checkbox(new RectangleF(x, y, rect.Right - padding - x, rowHeight), "Surface only", SurfaceOnly,
             "With a radius, paint only blocks open on the side the cursor points at (like a brush on that surface), not the hull behind or under it");
+
+        if (!taking)
+            return;
+
+        // What Alt + click takes
+        y += rowHeight;
+        var swatch = ui.Px(14);
+        var left = rect.X + padding + ui.Px(8);
+        ui.Fill(new RectangleF(left, y + rowHeight / 2 - swatch / 2, swatch, swatch), ColorPalette.ToColor(eyedropBlock.ColorMaskHSV));
+        ui.Label(new Vector2(left + swatch + ui.Px(8), y + rowHeight / 2),
+            $"Click takes {ColorPalette.Hex(eyedropBlock.ColorMaskHSV)}, {ColorPalette.SkinName(eyedropBlock.SkinSubtypeId)}", Theme.Text,
+            MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
     }
 }

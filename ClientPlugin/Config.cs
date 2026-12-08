@@ -28,6 +28,7 @@ public class Config : INotifyPropertyChanged
     private float paintRadius;
     private bool paintSurfaceOnly = true;
     private bool selectionTint = true;
+    private bool showSidePanel = true;
 
     #endregion
 
@@ -41,6 +42,13 @@ public class Config : INotifyPropertyChanged
     {
         get => toggleEditor;
         set => SetField(ref toggleEditor, value);
+    }
+
+    [Checkbox(description: "Show the block palette, or the paint panel while painting, at the left of the editor (G shows and hides it)")]
+    public bool ShowSidePanel
+    {
+        get => showSidePanel;
+        set => SetField(ref showSidePanel, value);
     }
 
     [Separator("Camera")]

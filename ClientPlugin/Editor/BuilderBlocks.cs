@@ -63,7 +63,8 @@ public static class BuilderBlocks
         return sized != null && sized.Public && sized.Enabled ? sized : null;
     }
 
-    private static void SelectBlock(MyCubeBlockDefinition definition, MouseRayPlacementProvider placement)
+    /// <summary>Puts exactly this block, in its own size, in hand.</summary>
+    public static void SelectBlock(MyCubeBlockDefinition definition, MouseRayPlacementProvider placement)
     {
         CopyPaste.Cancel();
         var builder = Builder;

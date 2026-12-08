@@ -133,8 +133,8 @@ public sealed class ExplorerPanel
         ui.Panel(area);
         var padding = ui.Px(10);
         var header = new Vector2(area.X + padding, area.Y + ui.Px(17));
-        ui.Label(header, "GRIDS", Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-        ui.Label(new Vector2(area.Right - padding, header.Y), $"{rows.Count(row => row.Subassembly == null)}", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+        ui.Caption(header, "Grids");
+        ui.Label(new Vector2(area.Right - padding, header.Y), $"{rows.Count(row => row.Subassembly == null)}", Theme.TextFaint, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
 
         var rowHeight = RowHeight(ui);
         var viewport = new RectangleF(area.X + ui.Px(4), area.Y + ui.Px(34), area.Width - ui.Px(8), area.Bottom - ui.Px(6) - (area.Y + ui.Px(34)));
@@ -175,7 +175,7 @@ public sealed class ExplorerPanel
         // The opened one has a bar on its left
         var opened = SubassemblyScope.OpenedGrid == row.Grid && SubassemblyScope.Opened?.Id == row.Subassembly.Id;
         if (opened)
-            ui.Fill(new RectangleF(rect.X, rect.Y + ui.Px(3), ui.Px(3), rect.Height - ui.Px(6)), Theme.Subassembly);
+            ui.Fill(new RectangleF(rect.X, rect.Y, ui.Px(2), rect.Height), Theme.Subassembly);
 
         var x = rect.X + ui.Px(10) + row.Depth * ui.Px(16);
         ui.Fill(new RectangleF(x, rect.Center.Y - ui.Px(4), ui.Px(8), ui.Px(8)), Theme.Subassembly);
@@ -207,7 +207,7 @@ public sealed class ExplorerPanel
 
         // The grid being edited has a bar on its left
         if (focused)
-            ui.Fill(new RectangleF(rect.X, rect.Y + ui.Px(3), ui.Px(3), rect.Height - ui.Px(6)), Theme.Accent);
+            ui.Fill(new RectangleF(rect.X, rect.Y, ui.Px(2), rect.Height), Theme.Accent);
 
         var focusLabel = focused ? "Frame" : "Focus";
         var buttonWidth = ui.ButtonWidth(focusLabel);

@@ -34,19 +34,24 @@ public sealed class SidePanel
     }
 
     /// <summary>What the panel highlights in the world. Call before the panels are drawn.</summary>
-    public void DrawWorld()
+    public void DrawWorld(ScreenLines lines)
     {
         if (ShowsPaint)
-            paint.DrawWorld();
+            paint.DrawWorld(lines);
     }
 
+    /// <summary>The panel, unless the user hid it (<see cref="Config.ShowSidePanel"/>).</summary>
     /// <param name="current">The block in hand, which the palette marks.</param>
     public void Draw(Ui ui, RectangleF area, MyCubeBlockDefinition current)
     {
-        var showsPaint = ShowsPaint;
+        var shown = Config.Current.ShowSidePanel;
+        var showsPaint = shown && ShowsPaint;
         if (showsPaint && !paintShown)
             ui.ClearFocus();
         paintShown = showsPaint;
+
+        if (!shown)
+            return;
 
         if (showsPaint)
             paint.Draw(ui, area);

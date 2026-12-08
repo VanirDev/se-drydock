@@ -38,19 +38,20 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly PaintTool paint;
     private readonly SidePanel side;
     private readonly SubassemblyTool subassemblies;
+    private readonly EditorLayout layout;
+    private readonly TopBar topBar;
+    private readonly MenuHost menus;
+    private readonly VariantPane variants;
+    private readonly MessageBar messages = new MessageBar();
+    private readonly ScreenLines lines;
 
     private readonly EditFocus focus = new EditFocus();
     private readonly ExplorerPanel explorer = new ExplorerPanel();
     private float previousIntersectionDistance;
     private bool placerWasInHand;
 
-    // The game's HUD notifications are not drawn under the editor, so it shows its own messages
-    private const int VariantPaneMilliseconds = 2500;
-    private int variantPaneUntil;
-
-    private string message;
-    private Color messageColor;
-    private int messageUntil;
+    // The block last in hand, which the Build tool takes again
+    private MyCubeBlockDefinition lastBlock;
 
     private MyCameraControllerEnum previousCameraMode;
     private MatrixD previousSpectatorView;
@@ -58,23 +59,15 @@ public sealed class ShipyardScreen : MyModScreen
     private DragMode drag;
     private Vector2 dragAnchor;
 
-    // The toolbar's dropdown menus, and where their buttons were drawn. A click that closes a menu does nothing else.
-    private Menu openMenu;
+    // A click that closes a menu does nothing else
     private bool menuClosedThisFrame;
-    private readonly Dictionary<Menu, RectangleF> menuButtons = new Dictionary<Menu, RectangleF>();
     private readonly SymmetryMenu symmetryMenu;
-    private readonly ViewMenu viewMenu;
+    private readonly SceneMenu sceneMenu;
 
-    /// <summary>A dropdown menu's size and contents.</summary>
-    private readonly record struct MenuLayout(float Width, int Rows, Action<RectangleF, float> Draw);
-
-    private enum Menu
-    {
-        None,
-        View,
-        Scene,
-        Symmetry,
-    }
+#if DEBUG
+    // The block builder's state as a line of text (Ctrl + Alt + D)
+    private static bool showDiagnostics;
+#endif
 
     private enum DragMode
     {
@@ -92,7 +85,7 @@ public sealed class ShipyardScreen : MyModScreen
         selectTool = new SelectTool(selection, focus);
         properties = new PropertiesPanel(selection, focus);
         transform = new TransformTool(selection, ui, ShowMessage);
-        paint = new PaintTool(ui, picker, () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting && openMenu == Menu.None,
+        paint = new PaintTool(ui, picker, () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting && topBar.OpenMenu == null,
             () => transform.SetTool(EditTool.Select), ShowMessage);
         commands = new SelectionCommands(selection, ShowMessage, DropTransientState);
         side = new SidePanel(new PaintPanel(selection, focus, ShowMessage, DropTransientState), paint,
@@ -103,7 +96,20 @@ public sealed class ShipyardScreen : MyModScreen
         properties.FocusRequested += Focus;
         subassemblies = new SubassemblyTool(selection, ShowMessage, properties, explorer);
         symmetryMenu = new SymmetryMenu(ui, focus, selection, ShowMessage);
-        viewMenu = new ViewMenu(ui, camera, () => openMenu = Menu.None);
+        sceneMenu = new SceneMenu(ui, camera);
+        layout = new EditorLayout(ui, explorer, properties);
+        lines = new ScreenLines(ui);
+        topBar = new TopBar(ui, layout, undo, () => side.ShowsPaint, () => symmetryMenu.IsOn);
+        topBar.BuildClicked += Build;
+        topBar.ToolClicked += SwitchTool;
+        topBar.CloseClicked += RequestClose;
+        menus = new MenuHost(ui, layout, topBar, new Dictionary<TopBarItem, IBarMenu>
+        {
+            [TopBarItem.Symmetry] = symmetryMenu,
+            [TopBarItem.View] = new ViewMenu(ui, camera, FrameTarget, () => topBar.CloseMenu()),
+            [TopBarItem.Scene] = sceneMenu,
+        });
+        variants = new VariantPane(ui, toolbar);
         explorer.GridClicked += PickGrid;
         explorer.FocusClicked += Focus;
         focus.Changed += explorer.Invalidate;
@@ -178,6 +184,7 @@ public sealed class ShipyardScreen : MyModScreen
 
     protected override void OnClosed(bool isUnloading)
     {
+        Icons.Release();
         EndDrag();
         picker.Clear();
         DropTransientState();
@@ -187,7 +194,7 @@ public sealed class ShipyardScreen : MyModScreen
         toolbar.Close();
         ShipyardController.HideBuilderGhost = false;
         ShipyardController.CameraBeforeEditor = null;
-        openMenu = Menu.None;
+        topBar.CloseMenu();
         Scene.LightDirection = null;
         MySector.ResetEyeAdaptation = true;
 
@@ -195,6 +202,9 @@ public sealed class ShipyardScreen : MyModScreen
         clipboard.Close();
         UndoHistory.Recording = false;
         BuilderEdits.Close();
+        lines.Clear();
+        Overlay.ForgetShells();
+        ShipyardController.RotationCubeArea = null;
 
         // The grids that are in pieces split now, the editor asked before closing
         HeldSplits.End(isUnloading);
@@ -284,11 +294,8 @@ public sealed class ShipyardScreen : MyModScreen
     {
         // Esc steps back one level: close a menu, cancel a box selection, a handle drag or a waiting move, stop
         // pasting, leave the text box, stop placing, clear the selection, close a subassembly, then close the editor
-        if (openMenu != Menu.None)
-        {
-            openMenu = Menu.None;
+        if (topBar.CloseMenu())
             return false;
-        }
 
         if (selectTool.TryCancel())
             return false;
@@ -341,7 +348,7 @@ public sealed class ShipyardScreen : MyModScreen
         var input = MyInput.Static;
         menuClosedThisFrame = false;
         UpdateRay();
-        transform.UpdateHover(IsMouseOverWorld && !selectTool.IsActive && openMenu == Menu.None);
+        transform.UpdateHover(IsMouseOverWorld && !selectTool.IsActive && topBar.OpenMenu == null);
         paint.Update(IsMouseOverWorld);
         HandleMouse(input);
 
@@ -352,6 +359,7 @@ public sealed class ShipyardScreen : MyModScreen
         {
             HandleViewKeys(input);
             symmetryMenu.HandleKey(input);
+            HandlePanelKeys(input);
             HandleSelectionKeys(input);
             toolbar.HandleKeys(input);
         }
@@ -370,7 +378,7 @@ public sealed class ShipyardScreen : MyModScreen
     private bool CanForwardToBuilder(IMyInput input)
     {
         return IsMouseOverWorld
-               && openMenu == Menu.None
+               && topBar.OpenMenu == null
                && !menuClosedThisFrame
                && !selectTool.IsActive
                && !transform.CapturesMouse
@@ -429,12 +437,8 @@ public sealed class ShipyardScreen : MyModScreen
         // Ctrl + wheel steps through the variants of the block in hand wherever the cursor is, including over
         // the variant pane, which can be clicked and so counts as UI
         var wheel = Ui.WheelNotches;
-        if (wheel != 0 && input.IsAnyCtrlKeyPressed() && Builder?.IsActivated == true)
-        {
-            BuilderBlocks.CycleVariant(wheel > 0 ? -1 : 1);
-            variantPaneUntil = Now + VariantPaneMilliseconds;
+        if (variants.HandleWheel(input, wheel))
             return;
-        }
 
         // Ctrl + wheel moves the paste preview closer or further (CopyPaste.HandleInput)
         if (wheel != 0 && input.IsAnyCtrlKeyPressed() && CopyPaste.IsPasting)
@@ -450,9 +454,8 @@ public sealed class ShipyardScreen : MyModScreen
         }
 
         // A click in the world while a menu is open only closes the menu
-        if (openMenu != Menu.None && (input.IsNewLeftMousePressed() || input.IsNewRightMousePressed()))
+        if ((input.IsNewLeftMousePressed() || input.IsNewRightMousePressed()) && topBar.CloseMenu())
         {
-            openMenu = Menu.None;
             menuClosedThisFrame = true;
             return;
         }
@@ -523,7 +526,6 @@ public sealed class ShipyardScreen : MyModScreen
     {
         drag = mode;
         dragAnchor = input.GetMousePosition();
-        DrawMouseCursor = false;
         ShipyardController.HideBuilderGhost = true;
     }
 
@@ -549,8 +551,18 @@ public sealed class ShipyardScreen : MyModScreen
             return;
 
         drag = DragMode.None;
-        DrawMouseCursor = true;
         ShipyardController.HideBuilderGhost = false;
+    }
+
+    private void HandlePanelKeys(IMyInput input)
+    {
+        var plain = !input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && !input.IsAnyShiftKeyPressed();
+        if (plain && input.IsNewKeyPressed(MyKeys.G))
+            topBar.ToggleSidePanel();
+#if DEBUG
+        if (input.IsAnyCtrlKeyPressed() && input.IsAnyAltKeyPressed() && input.IsNewKeyPressed(MyKeys.D))
+            showDiagnostics = !showDiagnostics;
+#endif
     }
 
     private void HandleViewKeys(IMyInput input)
@@ -590,359 +602,96 @@ public sealed class ShipyardScreen : MyModScreen
 
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
-        Overlay.DrawSelection(selection, tint: Config.Current.SelectionTint && transform.Tool != EditTool.Paint);
-        subassemblies.Draw();
-        transform.Draw();
-        paint.Draw();
-        side.DrawWorld();
-        PasteGhosts.Draw();
-        BuilderEdits.Draw();
+        transform.DrawUnder(lines);
+        Overlay.DrawSelection(lines, selection, tint: Config.Current.SelectionTint && transform.Tool != EditTool.Paint);
+        subassemblies.Draw(lines);
+        paint.Draw(lines);
+        side.DrawWorld(lines);
+        PasteGhosts.Draw(lines);
+        BuilderEdits.Draw(lines);
         if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle && !paint.InUse && !CopyPaste.IsPasting)
         {
             // Another grid is picked as a whole first
             if (selectTool.PicksWholeGrid(picker.Block))
-                Overlay.DrawGridBox(picker.Grid, hovered: true);
+                Overlay.DrawGridBox(lines, picker.Grid, hovered: true);
             else
-                Overlay.DrawTarget(Targets.Of(picker.Block));
+                Overlay.DrawTarget(lines, Targets.Of(picker.Block));
         }
 
         if (drag != DragMode.None)
             Overlay.DrawPivot(camera);
 
-        // While the scene menu is open, show where the light comes from
-        symmetryMenu.DrawPlanes(openMenu == Menu.Symmetry);
-        if (openMenu == Menu.Scene && Scene.LightDirection.HasValue)
-            Overlay.DrawLightDirection(camera, Scene.LightDirection.Value);
+        symmetryMenu.DrawPlanes(lines, topBar.OpenMenu == TopBarItem.Symmetry);
+        sceneMenu.DrawWorld(topBar.OpenMenu == TopBarItem.Scene);
+        lines.Draw();
+
+        // The handles over the outlines
+        transform.Draw();
 
         var current = placing ? Builder.CurrentBlockDefinition : null;
-        DrawToolbar(placing);
-        side.Draw(ui, PaletteArea, current);
-        explorer.Draw(ui, ExplorerArea, focus, selection);
-        properties.Draw(ui, PropertiesArea);
-        var pathHeight = subassemblies.DrawOpenedPath(ui, new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(8)));
-        transform.DrawMoveBar(ui.Screen.Y + ToolbarHeight + ui.Px(36));
-        paint.DrawBar(ui.Screen.Y + ToolbarHeight + ui.Px(8));
-        DrawStatusBar(placing);
+        if (current != null)
+            lastBlock = current;
+
+        side.Draw(ui, layout.Side, current);
+        explorer.Draw(ui, layout.Explorer, focus, selection);
+        properties.Draw(ui, layout.Properties);
+        topBar.Draw(placing, transform.Tool);
+
+        // Under the bar: the opened subassembly, then the tool's options
+        var bar = topBar.Area;
+        var below = subassemblies.DrawOpenedPath(ui, bar.Bottom + layout.Gap, bar.Center.X);
+        paint.DrawBar(new Vector2(bar.Center.X, below));
+        transform.DrawMoveBar(new Vector2(bar.Center.X, below));
+
+        // The block builder's rotation cube, in the free space at the top right, clear of the panels
+        var free = layout.Free(bar.Bottom + layout.Gap);
+        ShipyardController.RotationCubeArea = layout.RotationCube(free);
+
         toolbar.Draw(ui, BuilderBlocks.IsActiveBlock);
-        DrawVariantPane(current);
-        DrawMessage(toolbar.Area.Y - ui.Px(48));
+        messages.Draw(ui, (toolbar.Area.Width > 0 ? toolbar.Area.Y : ui.Screen.Bottom - layout.Margin) - layout.Gap);
+        variants.Draw(current, messages.Top - layout.Gap);
         selectTool.Draw(ui);
 #if DEBUG
-        BuilderDiagnostics.Draw(ui, new Vector2(PaletteArea.Right + ui.Px(10), ui.Screen.Y + ToolbarHeight + ui.Px(8) + pathHeight), placement);
+        if (showDiagnostics)
+            BuilderDiagnostics.Draw(ui, new Vector2(free.X + layout.Gap, free.Bottom - ui.LineHeight), placement);
 #endif
-        DrawMenus();
+        menus.Draw();
 
         ui.End();
+
+        // While Alt takes a colour, the cursor is an eyedropper with its tip on the block it takes from
+        var eyedropper = drag == DragMode.None && paint.IsEyedropping && ui.HasMouse && !ui.MouseOverUi;
+        DrawMouseCursor = drag == DragMode.None && !eyedropper;
+        if (eyedropper)
+            Icons.DrawCursor(ui, Icon.Eyedropper, ui.Mouse);
     }
 
-    private float ToolbarHeight => ui.Px(40);
-
-    private float StatusBarHeight => ui.Px(28);
-
-    private RectangleF PaletteArea =>
-        new RectangleF(ui.Screen.X, ui.Screen.Y + ToolbarHeight, ui.Px(500), ui.Screen.Height - ToolbarHeight - StatusBarHeight);
-
-    private RectangleF ExplorerArea => new RectangleF(ui.Screen.Right - ui.Px(400), ui.Screen.Y + ToolbarHeight, ui.Px(400), explorer.Height(ui));
-
-    private RectangleF PropertiesArea =>
-        new RectangleF(ui.Screen.Right - ui.Px(400), ExplorerArea.Bottom + ui.Px(6), ui.Px(400), ui.Screen.Bottom - StatusBarHeight - ExplorerArea.Bottom - ui.Px(6));
-
-    private void DrawToolbar(bool placing)
+    /// <summary>Another tool puts the block in hand away and ends a paste.</summary>
+    private void SwitchTool(EditTool tool)
     {
-        var height = ToolbarHeight;
-        var bar = new RectangleF(ui.Screen.X, ui.Screen.Y, ui.Screen.Width, height);
-        ui.Panel(bar);
-
-        var gap = ui.Px(6);
-        var buttonHeight = height - 2 * gap;
-        var x = bar.X + ui.Px(14);
-        var y = bar.Y + gap;
-
-        ui.Label(new Vector2(x, bar.Center.Y), "SHIPYARD", Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-        x += ui.MeasureText("SHIPYARD").X + ui.Px(24);
-
-        bool ToolbarButton(string label, string hint, bool active = false)
-        {
-            var width = ui.ButtonWidth(label);
-            var clicked = ui.Button(new RectangleF(x, y, width, buttonHeight), label, active, hint);
-            x += width + gap;
-            return clicked;
-        }
-
-        if (ToolbarButton("Select", "Select blocks, drag the box's face handles to grow the selection (Q)", !placing && transform.Tool == EditTool.Select))
-            transform.SetTool(EditTool.Select);
-        if (ToolbarButton("Move", "Move the selection along the grid's axes (W)", !placing && transform.Tool == EditTool.Move))
-            transform.SetTool(EditTool.Move);
-        if (ToolbarButton("Rotate", "Turn the selection in quarter turns (E)", !placing && transform.Tool == EditTool.Rotate))
-            transform.SetTool(EditTool.Rotate);
-        if (ToolbarButton("Paint", "Paint where the cursor points, with a radius, previewing the colour (B)", !placing && transform.Tool == EditTool.Paint))
-            transform.SetTool(EditTool.Paint);
-
-        x += gap * 2;
-
-        if (ToolbarButton("Undo", undo.UndoHint))
-            undo.Undo();
-        if (ToolbarButton("Redo", undo.RedoHint))
-            undo.Redo();
-
-        x += gap * 2;
-
-        if (ToolbarButton("Colors", "Choose the colour and skin to build and paint with (P)"))
-            Painter.OpenColorPicker();
-
-        x += gap * 2;
-
-        if (ToolbarButton("Frame", "Fit the grid you are editing in view (F)"))
-            FrameTarget();
-
-        // A menu's button opens and closes it, and has no tooltip while it is open
-        void MenuButton(string label, string hint, Menu menu)
-        {
-            var text = label + "  v";
-            var rect = menuButtons[menu] = new RectangleF(x, y, ui.ButtonWidth(text), buttonHeight);
-            x += rect.Width + gap;
-            if (ui.Button(rect, text, openMenu == menu, openMenu == menu ? null : hint))
-                openMenu = openMenu == menu ? Menu.None : menu;
-        }
-
-        MenuButton("View", "Standard views and the camera's up direction", Menu.View);
-        MenuButton("Scene", "Backdrop, light direction and ambient light", Menu.Scene);
-        MenuButton(symmetryMenu.Label, "Mirror mode and the mirror planes of the grid you are editing", Menu.Symmetry);
-
-        const string closeLabel = "Close";
-        var closeWidth = ui.ButtonWidth(closeLabel);
-        var closeRect = new RectangleF(bar.Right - closeWidth - ui.Px(14), y, closeWidth, buttonHeight);
-        if (ui.Button(closeRect, closeLabel, hint: "Leave the editor (Esc)"))
-            RequestClose();
+        if (Builder?.IsActivated == true)
+            BlockInHand.PutAway();
+        CopyPaste.Cancel();
+        transform.SetTool(tool);
     }
 
-    private static int Now => Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
-
-    private void DrawMenus()
+    /// <summary>The Build tool takes the last block used again; before any, it shows the palette to pick one from.</summary>
+    private void Build()
     {
-        if (openMenu == Menu.None)
+        if (Builder?.IsActivated == true)
             return;
 
-        var layout = openMenu switch
+        if (lastBlock != null)
         {
-            Menu.View => new MenuLayout(280, viewMenu.Rows, viewMenu.Draw),
-            Menu.Scene => new MenuLayout(340, 1 + 1 + 1 + 4 + 1 + 1 + 1, DrawSceneMenu),
-            _ => new MenuLayout(420, symmetryMenu.Rows, symmetryMenu.Draw),
-        };
-
-        var anchor = menuButtons[openMenu];
-        var rowHeight = ui.Px(26);
-        var padding = ui.Px(8);
-        var height = 2 * padding + layout.Rows * rowHeight + ui.Px(16);
-        var rect = new RectangleF(anchor.X, anchor.Bottom + ui.Px(4), ui.Px(layout.Width), height);
-
-        // A click outside the menu and its button closes it
-        var clickedOutside = MyInput.Static.IsNewLeftMousePressed() && ui.HasMouse && !rect.Contains(ui.Mouse) && !anchor.Contains(ui.Mouse);
-
-        using (ui.Popup(rect))
-        {
-            var inner = new RectangleF(rect.X + padding, rect.Y + padding, rect.Width - 2 * padding, rect.Height - 2 * padding);
-            layout.Draw(inner, rowHeight);
-        }
-
-        if (clickedOutside)
-            openMenu = Menu.None;
-    }
-
-    private void DrawSceneMenu(RectangleF area, float rowHeight)
-    {
-        var config = Config.Current;
-        var y = area.Y;
-        var gap = ui.Px(4);
-
-        RectangleF Row()
-        {
-            var row = new RectangleF(area.X, y, area.Width, rowHeight);
-            y += rowHeight;
-            return row;
-        }
-
-        // Backdrop
-        var backgroundRow = Row();
-        ui.Label(new Vector2(backgroundRow.X, backgroundRow.Center.Y), "Backdrop", Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-        var choices = new[] { SceneBackground.World, SceneBackground.Grey, SceneBackground.White };
-        var labelWidth = ui.Px(90);
-        var buttonWidth = (backgroundRow.Width - labelWidth - 2 * gap) / choices.Length;
-        for (var i = 0; i < choices.Length; i++)
-        {
-            var button = new RectangleF(backgroundRow.X + labelWidth + i * (buttonWidth + gap), backgroundRow.Y + ui.Px(1), buttonWidth, rowHeight - ui.Px(2));
-            var hint = choices[i] == SceneBackground.World ? "The world's sky" : $"A plain {choices[i].ToString().ToLowerInvariant()} backdrop";
-            if (ui.Button(button, choices[i] == SceneBackground.World ? "Sky" : choices[i].ToString(), config.Background == choices[i], hint))
-                config.Background = choices[i];
-        }
-
-        y += ui.Px(8);
-
-        // Light
-        config.CustomLight = ui.Checkbox(Row(), "Custom light direction", config.CustomLight, "Light the ship from a direction of your choice instead of the sun");
-        if (config.CustomLight)
-        {
-            config.LightAzimuth = (float)Math.Round(ui.Slider("scene.azimuth", Row(), "Around", config.LightAzimuth, -180f, 180f, "0'°'",
-                "Angle around the up axis the light comes from"));
-            config.LightElevation = (float)Math.Round(ui.Slider("scene.elevation", Row(), "Height", config.LightElevation, -90f, 90f, "0'°'",
-                "Angle of the light above the horizon"));
-            var follows = ui.Checkbox(Row(), "Follows the camera", config.LightFollowsCamera,
-                "Keep the light at the same angle to the camera while orbiting (0° is from behind the camera)");
-            if (follows != config.LightFollowsCamera)
-            {
-                // Keep the light where it is: Around is measured from the camera when following, from the grid otherwise
-                var yaw = MathHelper.ToDegrees((float)camera.Yaw);
-                var azimuth = config.LightAzimuth + (follows ? -yaw : yaw);
-                config.LightAzimuth = (float)Math.Round(MathHelper.WrapAngle(MathHelper.ToRadians(azimuth)) * 180f / Math.PI);
-                config.LightFollowsCamera = follows;
-            }
-        }
-        else
-        {
-            ui.Label(new Vector2(area.X, y + rowHeight / 2), "Lit by the world's sun", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-            y += 3 * rowHeight;
-        }
-
-        y += ui.Px(8);
-
-        // Ambient
-        config.AmbientIntensity = (float)Math.Round(ui.Slider("scene.ambient", Row(), "Ambient", config.AmbientIntensity, 0f, 4f, "0.0",
-            "Strength of the ambient (indirect) light, 1 is the game's"), 1);
-
-        y += ui.Px(4);
-        var reset = new RectangleF(area.X, y, ui.ButtonWidth("Reset"), rowHeight);
-        if (ui.Button(reset, "Reset", hint: "Back to the world's sky, sun and ambient light"))
-        {
-            config.Background = Config.Default.Background;
-            config.CustomLight = Config.Default.CustomLight;
-            config.LightAzimuth = Config.Default.LightAzimuth;
-            config.LightElevation = Config.Default.LightElevation;
-            config.LightFollowsCamera = Config.Default.LightFollowsCamera;
-            config.AmbientIntensity = Config.Default.AmbientIntensity;
-        }
-    }
-
-    /// <summary>
-    /// While Ctrl + wheel steps through variants: the whole variant group as a grid of icons above the active toolbar
-    /// slot, with the block in hand highlighted. A variant can be clicked to take it. Shown from the first wheel step
-    /// until a few seconds after the last one (kept open while the cursor is over it), and hidden as soon as Ctrl is
-    /// released.
-    /// </summary>
-    private void DrawVariantPane(MyCubeBlockDefinition current)
-    {
-        if (!MyInput.Static.IsAnyCtrlKeyPressed())
-            variantPaneUntil = 0;
-
-        if (current == null || Now >= variantPaneUntil)
+            BuilderBlocks.SelectBlock(lastBlock, placement);
             return;
-
-        var variants = BuilderBlocks.GetVariants();
-        var index = variants.IndexOf(current);
-        if (variants.Count < 2 || index < 0)
-            return;
-
-        // Grows sideways up to 5 tiles, then adds rows. Very large groups show a window of rows around the block in hand.
-        const int maxColumns = 5;
-        const int maxRows = 8;
-        var columns = Math.Min(variants.Count, maxColumns);
-        var totalRows = (variants.Count + columns - 1) / columns;
-        var rows = Math.Min(totalRows, maxRows);
-        var firstRow = MathHelper.Clamp(index / columns - rows / 2, 0, totalRows - rows);
-
-        var padding = ui.Px(6);
-        var gap = ui.Px(4);
-        var tile = ui.Px(56);
-        var width = 2 * padding + columns * tile + (columns - 1) * gap;
-        var height = 2 * padding + rows * tile + (rows - 1) * gap;
-        var centerX = toolbar.ActiveSlotRect?.Center.X ?? toolbar.Area.Center.X;
-        var x = MathHelper.Clamp(centerX - width / 2, ui.Screen.X + padding, ui.Screen.Right - width - padding);
-        var pane = new RectangleF(x, toolbar.Area.Y - ui.Px(48) - height, width, height);
-
-        ui.Panel(pane);
-        ui.Outline(pane, Theme.Border);
-        if (ui.IsHovered(pane))
-            variantPaneUntil = Math.Max(variantPaneUntil, Now + VariantPaneMilliseconds);
-
-        for (var row = 0; row < rows; row++)
-        {
-            for (var column = 0; column < columns; column++)
-            {
-                var i = (firstRow + row) * columns + column;
-                if (i >= variants.Count)
-                    break;
-
-                var variant = variants[i];
-                var rect = new RectangleF(pane.X + padding + column * (tile + gap), pane.Y + padding + row * (tile + gap), tile, tile);
-                var icon = MyStringId.GetOrCompute(variant.Id.ToString());
-                if (ui.IconButton(rect, icon, i == index, variant.DisplayNameText) && i != index)
-                    BuilderBlocks.SetVariant(variant);
-            }
         }
 
-        // More variants above or below the visible rows
-        if (firstRow > 0)
-            ui.Label(new Vector2(pane.Right - padding, pane.Y), "...", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_BOTTOM);
-        if (firstRow + rows < totalRows)
-            ui.Label(new Vector2(pane.Right - padding, pane.Bottom), "...", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
+        Config.Current.ShowSidePanel = true;
+        ShowMessage("Pick a block in the palette, or a toolbar slot (1-9)", Theme.Accent);
     }
 
-    public void ShowMessage(string text, Color color, int milliseconds = 2500)
-    {
-        message = text;
-        messageColor = color;
-        messageUntil = Now + milliseconds;
-    }
-
-    /// <summary>A short message centred above the toolbar, fading out at the end.</summary>
-    private void DrawMessage(float bottom)
-    {
-        var remaining = messageUntil - Now;
-        if (message == null || remaining <= 0)
-            return;
-
-        var alpha = Math.Min(1f, remaining / 500f);
-        var size = ui.MeasureText(message) + new Vector2(ui.Px(24), ui.Px(10));
-        var rect = new RectangleF(ui.Screen.Center.X - size.X / 2, bottom - size.Y, size.X, size.Y);
-        ui.Fill(rect, Theme.Tooltip * alpha);
-        ui.Label(rect.Center, message, messageColor * alpha, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
-    }
-
-    private void DrawStatusBar(bool placing)
-    {
-        var height = StatusBarHeight;
-        var bar = new RectangleF(ui.Screen.X, ui.Screen.Bottom - height, ui.Screen.Width, height);
-
-        // The toolbar sits on top of the middle of the bar, the bar is split around it
-        var padding = ui.Px(14);
-        var toolbarArea = toolbar.Area;
-        var hasToolbar = toolbarArea.Width > 0;
-        if (hasToolbar)
-        {
-            var gap = ui.Px(8);
-            ui.Panel(new RectangleF(bar.X, bar.Y, Math.Max(0, toolbarArea.X - gap - bar.X), bar.Height));
-            ui.Panel(new RectangleF(toolbarArea.Right + gap, bar.Y, Math.Max(0, bar.Right - toolbarArea.Right - gap), bar.Height));
-        }
-        else
-        {
-            ui.Panel(bar);
-        }
-
-        var leftWidth = (hasToolbar ? toolbarArea.X : bar.Right) - bar.X - 2 * padding;
-        var rightWidth = bar.Right - (hasToolbar ? toolbarArea.Right : bar.X) - 2 * padding;
-
-        var hints = CopyPaste.IsPasting
-            ? "LMB: paste   PgUp-Del: rotate   Ctrl + wheel: closer / further   Esc: stop pasting"
-            : placing
-            ? "LMB: place   RMB: remove   Ctrl + drag: line   Ctrl + Shift + drag: plane   Ctrl + wheel: variant   PgUp-Del: rotate   Esc: stop"
-            : paint.InUse ? paint.Hints : transform.Hints;
-        ui.Label(new Vector2(bar.Right - padding, bar.Center.Y), hints, Theme.TextDim,
-            MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER, Math.Max(0, rightWidth));
-
-        var info = CopyPaste.IsPasting ? "Pasting" : placing ? $"Placing: {Builder.CurrentBlockDefinition?.DisplayNameText}" : paint.Status ?? transform.Status ?? picker.Describe()
-            ?? (focus.Grid != null ? $"Editing: {focus.Grid.DisplayName}" : "No grid in view");
-        ui.Label(new Vector2(bar.X + padding, bar.Center.Y), info, Theme.Text,
-            MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, Math.Max(0, leftWidth));
-    }
+    private void ShowMessage(string text, Color color, int milliseconds = 2500) => messages.Show(text, color, milliseconds);
 
     #endregion
 

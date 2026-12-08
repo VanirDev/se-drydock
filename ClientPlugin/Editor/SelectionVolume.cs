@@ -198,14 +198,20 @@ public sealed class SelectionVolume
         version = selection.Version;
     }
 
+    /// <summary>The box, on the cells' edges, where the outline of a selection that fills it lies on top of it.</summary>
+    public void DrawBox(ScreenLines lines)
+    {
+        if (IsVisible)
+            Overlay.DrawBox(lines, Grid, Grid.WorldMatrix, CellBox.ToLocal(Box, Grid.GridSize), Theme.Accent * (IsDragging ? 1f : 0.7f));
+    }
+
+    /// <summary>The handles on the box's faces, and its size while one is dragged.</summary>
     public void Draw(Ui ui)
     {
         if (!IsVisible)
             return;
 
-        var local = CellBox.ToLocal(Box, Grid.GridSize, margin: 0.04 * Grid.GridSize);
-        var thickness = Math.Max(1f, 1.5f * scale);
-        Screen3D.Box(ui, Grid.WorldMatrix, local, Theme.Accent * (IsDragging ? 1f : 0.7f), thickness);
+        var thickness = ScreenLines.WidthAt(scale);
 
         for (var face = 0; face < 6; face++)
         {

@@ -72,27 +72,6 @@ public static class Screen3D
             ui.Line(from, to, color, thickness);
     }
 
-    /// <summary>The twelve edges of a box given in a local space.</summary>
-    public static void Box(Ui ui, MatrixD world, BoundingBoxD localBox, Color color, float thickness)
-    {
-        var corners = new Vector3D[8];
-        for (var i = 0; i < 8; i++)
-        {
-            var local = new Vector3D((i & 1) == 0 ? localBox.Min.X : localBox.Max.X, (i & 2) == 0 ? localBox.Min.Y : localBox.Max.Y,
-                (i & 4) == 0 ? localBox.Min.Z : localBox.Max.Z);
-            corners[i] = Vector3D.Transform(local, world);
-        }
-
-        for (var i = 0; i < 8; i++)
-        {
-            for (var bit = 1; bit < 8; bit <<= 1)
-            {
-                if ((i & bit) == 0)
-                    Line(ui, corners[i], corners[i | bit], color, thickness);
-            }
-        }
-    }
-
     public static float DistanceToSegment(Vector2 point, Vector2 a, Vector2 b)
     {
         var ab = b - a;

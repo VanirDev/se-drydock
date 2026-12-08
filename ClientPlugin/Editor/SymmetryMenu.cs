@@ -14,7 +14,7 @@ namespace ClientPlugin.Editor;
 /// too), and the focused grid's three mirror planes: each on or off, moved by half a cell, or put through the middle
 /// of the selection. Plane changes are undo steps. The planes are drawn in the world while mirror mode is on.
 /// </summary>
-public sealed class SymmetryMenu
+public sealed class SymmetryMenu : IBarMenu
 {
     private static readonly string[] AxisNames = { "X", "Y", "Z" };
     private static readonly string[] PlaneNames = { "X (left / right)", "Y (up / down)", "Z (front / back)" };
@@ -43,11 +43,10 @@ public sealed class SymmetryMenu
         showMessage(BuilderEdits.MirrorMode ? "Mirror mode on" : "Mirror mode off", Theme.Accent, 2500);
     }
 
-    /// <summary>For the toolbar button.</summary>
-    public string Label => BuilderEdits.MirrorMode || (focus.Grid != null && RotationalSymmetry.Of(focus.Grid).Enabled) ? "Symmetry: on" : "Symmetry";
+    /// <summary>Mirror mode is on, or the focused grid's rotational symmetry makes copies (it has a centre).</summary>
+    public bool IsOn => BuilderEdits.MirrorMode || (focus.Grid != null && RotationalSymmetry.Of(focus.Grid) is { Enabled: true, Center: not null });
 
-    /// <summary>The rows the menu needs.</summary>
-    public int Rows => 7 + 3;
+    public float Width => 440;
 
     /// <summary>Turns mirror mode on or off; on, a grid without planes gets one across its middle on X.</summary>
     public void SetMirrorMode(bool on)
@@ -58,37 +57,46 @@ public sealed class SymmetryMenu
             SetPlane(grid, 0, Center(grid, 0), null);
     }
 
-    public void Draw(RectangleF area, float rowHeight)
+    public void Build(RowList rows, float rowHeight)
     {
-        var y = area.Y;
         var gap = ui.Px(4);
-        var grid = focus.Grid;
-        var enabled = BuilderEdits.MirrorMode;
-        var toggled = ui.Checkbox(new RectangleF(area.X, y, area.Width, rowHeight), "Mirror mode", enabled,
-            "Placing, removing, selecting, moving, turning, copying, pasting and painting also do it mirrored across the planes");
-        if (toggled != enabled)
-            SetMirrorMode(toggled);
-
-        y += rowHeight + ui.Px(6);
-        if (grid == null)
+        rows.Add(rowHeight, DrawMirrorMode).Add(ui.Px(6));
+        if (focus.Grid == null)
         {
-            ui.Label(new Vector2(area.X, y + rowHeight / 2), "Focus a grid to set its planes", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+            rows.Add(rowHeight, row => ui.Label(new Vector2(row.X, row.Center.Y), "Focus a grid to set its planes", Theme.TextDim,
+                MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER));
             return;
         }
 
-        ui.Label(new Vector2(area.X, y + rowHeight / 2), $"Planes of {grid.DisplayName}", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, area.Width);
-        y += rowHeight;
-
+        rows.Add(rowHeight, row => ui.Label(new Vector2(row.X, row.Center.Y), $"Planes of {focus.Grid?.DisplayName}", Theme.TextDim,
+            MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, row.Width));
         for (var axis = 0; axis < 3; axis++)
         {
-            DrawPlaneRow(new RectangleF(area.X, y, area.Width, rowHeight), grid, axis);
-            y += rowHeight + gap;
+            var plane = axis;
+            rows.Add(rowHeight, row =>
+            {
+                if (focus.Grid is { } grid)
+                    DrawPlaneRow(row, grid, plane);
+            }).Add(gap);
         }
 
-        y += ui.Px(4);
-        showPlanes = ui.Checkbox(new RectangleF(area.X, y, area.Width, rowHeight), "Show planes and axis", showPlanes, "Draw the mirror planes and the rotation axis in the world");
-        y += rowHeight + ui.Px(10);
-        DrawRotation(new RectangleF(area.X, y, area.Width, rowHeight), grid);
+        rows.Add(gap)
+            .Add(rowHeight, row => showPlanes = ui.Checkbox(row, "Show planes and axis", showPlanes, "Draw the mirror planes and the rotation axis in the world"))
+            .Add(ui.Px(10))
+            .Add(3 * rowHeight + 2 * gap, area =>
+            {
+                if (focus.Grid is { } grid)
+                    DrawRotation(new RectangleF(area.X, area.Y, area.Width, rowHeight), grid);
+            });
+    }
+
+    private void DrawMirrorMode(RectangleF row)
+    {
+        var enabled = BuilderEdits.MirrorMode;
+        var toggled = ui.Checkbox(row, "Mirror mode", enabled,
+            "Placing, removing, selecting, moving, turning, copying, pasting and painting also do it mirrored across the planes");
+        if (toggled != enabled)
+            SetMirrorMode(toggled);
     }
 
     /// <summary>
@@ -184,7 +192,7 @@ public sealed class SymmetryMenu
     }
 
     /// <summary>The focused grid's planes while mirror mode is on and its rotation axis while that is on (always while the menu is open).</summary>
-    public void DrawPlanes(bool menuOpen)
+    public void DrawPlanes(ScreenLines lines, bool menuOpen)
     {
         var grid = focus.Grid;
         if (grid == null || (!menuOpen && !showPlanes))
@@ -192,7 +200,7 @@ public sealed class SymmetryMenu
 
         var rotation = RotationalSymmetry.Of(grid);
         if (rotation.Enabled && rotation.Center.HasValue)
-            Overlay.DrawRotationAxis(grid, rotation.Axis, rotation.Center.Value, rotation.Order);
+            Overlay.DrawRotationAxis(lines, grid, rotation.Axis, rotation.Center.Value, rotation.Order);
 
         if (!menuOpen && !BuilderEdits.MirrorMode)
             return;
@@ -201,7 +209,7 @@ public sealed class SymmetryMenu
         {
             var doubled = Symmetry.PlaneDoubled(grid, axis);
             if (doubled.HasValue)
-                Overlay.DrawMirrorPlane(grid, axis, doubled.Value);
+                Overlay.DrawMirrorPlane(lines, grid, axis, doubled.Value);
         }
     }
 }
