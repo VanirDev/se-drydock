@@ -48,10 +48,6 @@ public sealed class SymmetryMenu : IBarMenu
 
     public float Width => 440;
 
-    public int Rows => 7 + 3;
-
-    public float Spacing => 16;
-
     /// <summary>Turns mirror mode on or off; on, a grid without planes gets one across its middle on X.</summary>
     public void SetMirrorMode(bool on)
     {
@@ -61,37 +57,46 @@ public sealed class SymmetryMenu : IBarMenu
             SetPlane(grid, 0, Center(grid, 0), null);
     }
 
-    public void Draw(RectangleF area, float rowHeight)
+    public void Build(RowList rows, float rowHeight)
     {
-        var y = area.Y;
         var gap = ui.Px(4);
-        var grid = focus.Grid;
-        var enabled = BuilderEdits.MirrorMode;
-        var toggled = ui.Checkbox(new RectangleF(area.X, y, area.Width, rowHeight), "Mirror mode", enabled,
-            "Placing, removing, selecting, moving, turning, copying, pasting and painting also do it mirrored across the planes");
-        if (toggled != enabled)
-            SetMirrorMode(toggled);
-
-        y += rowHeight + ui.Px(6);
-        if (grid == null)
+        rows.Add(rowHeight, DrawMirrorMode).Add(ui.Px(6));
+        if (focus.Grid == null)
         {
-            ui.Label(new Vector2(area.X, y + rowHeight / 2), "Focus a grid to set its planes", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+            rows.Add(rowHeight, row => ui.Label(new Vector2(row.X, row.Center.Y), "Focus a grid to set its planes", Theme.TextDim,
+                MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER));
             return;
         }
 
-        ui.Label(new Vector2(area.X, y + rowHeight / 2), $"Planes of {grid.DisplayName}", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, area.Width);
-        y += rowHeight;
-
+        rows.Add(rowHeight, row => ui.Label(new Vector2(row.X, row.Center.Y), $"Planes of {focus.Grid?.DisplayName}", Theme.TextDim,
+            MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, row.Width));
         for (var axis = 0; axis < 3; axis++)
         {
-            DrawPlaneRow(new RectangleF(area.X, y, area.Width, rowHeight), grid, axis);
-            y += rowHeight + gap;
+            var plane = axis;
+            rows.Add(rowHeight, row =>
+            {
+                if (focus.Grid is { } grid)
+                    DrawPlaneRow(row, grid, plane);
+            }).Add(gap);
         }
 
-        y += ui.Px(4);
-        showPlanes = ui.Checkbox(new RectangleF(area.X, y, area.Width, rowHeight), "Show planes and axis", showPlanes, "Draw the mirror planes and the rotation axis in the world");
-        y += rowHeight + ui.Px(10);
-        DrawRotation(new RectangleF(area.X, y, area.Width, rowHeight), grid);
+        rows.Add(gap)
+            .Add(rowHeight, row => showPlanes = ui.Checkbox(row, "Show planes and axis", showPlanes, "Draw the mirror planes and the rotation axis in the world"))
+            .Add(ui.Px(10))
+            .Add(3 * rowHeight + 2 * gap, area =>
+            {
+                if (focus.Grid is { } grid)
+                    DrawRotation(new RectangleF(area.X, area.Y, area.Width, rowHeight), grid);
+            });
+    }
+
+    private void DrawMirrorMode(RectangleF row)
+    {
+        var enabled = BuilderEdits.MirrorMode;
+        var toggled = ui.Checkbox(row, "Mirror mode", enabled,
+            "Placing, removing, selecting, moving, turning, copying, pasting and painting also do it mirrored across the planes");
+        if (toggled != enabled)
+            SetMirrorMode(toggled);
     }
 
     /// <summary>
