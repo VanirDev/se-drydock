@@ -14,7 +14,7 @@ namespace ClientPlugin.Editor;
 /// too), and the focused grid's three mirror planes: each on or off, moved by half a cell, or put through the middle
 /// of the selection. Plane changes are undo steps. The planes are drawn in the world while mirror mode is on.
 /// </summary>
-public sealed class SymmetryMenu
+public sealed class SymmetryMenu : IBarMenu
 {
     private static readonly string[] AxisNames = { "X", "Y", "Z" };
     private static readonly string[] PlaneNames = { "X (left / right)", "Y (up / down)", "Z (front / back)" };
@@ -46,8 +46,11 @@ public sealed class SymmetryMenu
     /// <summary>Mirror mode is on, or the focused grid's rotational symmetry makes copies (it has a centre).</summary>
     public bool IsOn => BuilderEdits.MirrorMode || (focus.Grid != null && RotationalSymmetry.Of(focus.Grid) is { Enabled: true, Center: not null });
 
-    /// <summary>The rows the menu needs.</summary>
+    public float Width => 440;
+
     public int Rows => 7 + 3;
+
+    public float Spacing => 16;
 
     /// <summary>Turns mirror mode on or off; on, a grid without planes gets one across its middle on X.</summary>
     public void SetMirrorMode(bool on)

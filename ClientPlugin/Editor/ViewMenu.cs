@@ -9,7 +9,7 @@ namespace ClientPlugin.Editor;
 /// The toolbar's View menu: framing the grid, the preset views, which side of the grid is up for the orbit camera, and whether
 /// selected blocks are tinted.
 /// </summary>
-public sealed class ViewMenu
+public sealed class ViewMenu : IBarMenu
 {
     private readonly Ui ui;
     private readonly OrbitCamera camera;
@@ -26,11 +26,11 @@ public sealed class ViewMenu
         this.close = close;
     }
 
-    /// <summary>The rows the menu needs.</summary>
+    public float Width => 280;
+
     public int Rows => 1 + 7 + 1 + 2 + 1;
 
-    /// <summary>The space between the rows, in unscaled pixels.</summary>
-    public const float Spacing = 8 + 8 + 2 * 4;
+    public float Spacing => 8 + 8 + 2 * 4;
 
     public void Draw(RectangleF area, float rowHeight)
     {
