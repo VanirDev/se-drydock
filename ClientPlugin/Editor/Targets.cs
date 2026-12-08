@@ -10,7 +10,7 @@ namespace ClientPlugin.Editor;
 /// </summary>
 public static class Targets
 {
-    public static SymmetrySplit Of(IEnumerable<MySlimBlock> blocks) => Symmetry.Split(Subassemblies.Expand(blocks));
+    public static SymmetrySplit Of(IEnumerable<MySlimBlock> blocks) => Symmetry.Split(SubassemblyScope.Expand(blocks));
 
     public static SymmetrySplit Of(MySlimBlock block) => Of(new[] { block });
 }

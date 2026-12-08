@@ -111,9 +111,10 @@ public static class SymmetricCopies
     /// <summary>The copies of the subassemblies among the copied blocks, at the copies' cells.</summary>
     public static void CopySubassemblies(MyCubeGrid grid, Dictionary<Vector3I, Vector3I> newMins)
     {
-        var copies = Subassemblies.CopiesWithin(grid, newMins.Keys);
+        var inside = SubassemblyScope.OpenIn(grid);
+        var copies = Subassemblies.CopiesWithin(grid, newMins.Keys, inside);
         foreach (var copy in copies)
             copy.Members = new HashSet<Vector3I>(copy.Members.Select(min => newMins[min]));
-        Subassemblies.AddCopies(grid, copies);
+        Subassemblies.AddCopies(grid, copies, inside);
     }
 }

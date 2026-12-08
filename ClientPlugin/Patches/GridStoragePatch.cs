@@ -71,70 +71,51 @@ public static class GridStoragePatch
 /// <summary>
 /// Subassemblies follow their blocks to another grid, nested as they were: when a grid merges into another (a paste
 /// onto a grid) and when a grid splits. The member blocks are noted before, and their cells read in the grid they end
-/// up in after. Blocks that merge into a grid with an opened subassembly join it, those not in a subassembly already.
+/// up in after.
 /// </summary>
 [HarmonyPatch]
 public static class SubassemblyHandOverPatch
 {
-    public sealed class Before
-    {
-        public List<(Subassembly Copy, List<MySlimBlock> Blocks)> Subassemblies;
-        public List<MySlimBlock> Blocks;
-    }
-
     [HarmonyPrefix]
     [HarmonyPatch(typeof(MyCubeGrid), "MergeGridInternal")]
     // ReSharper disable once UnusedMember.Local
-    private static void MergePrefix(MyCubeGrid __instance, MyCubeGrid gridToMerge, out Before __state) =>
-        __state = Note(gridToMerge, Subassemblies.OpenIn(__instance) != Guid.Empty);
+    private static void MergePrefix(MyCubeGrid gridToMerge, out List<(Subassembly, List<MySlimBlock>)> __state) => __state = Note(gridToMerge);
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(MyCubeGrid), "MergeGridInternal")]
     // ReSharper disable once UnusedMember.Local
-    private static void MergePostfix(MyCubeGrid __instance, Before __state)
-    {
-        HandOver(__state, null);
-        if (__state?.Blocks != null)
-            Subassemblies.Merged(__instance, __state.Blocks);
-    }
+    private static void MergePostfix(List<(Subassembly, List<MySlimBlock>)> __state) => HandOver(__state, null);
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(MyCubeGrid), nameof(MyCubeGrid.CreateSplit))]
     // ReSharper disable once UnusedMember.Local
-    private static void SplitPrefix(MyCubeGrid originalGrid, out Before __state) => __state = Note(originalGrid, false);
+    private static void SplitPrefix(MyCubeGrid originalGrid, out List<(Subassembly, List<MySlimBlock>)> __state) => __state = Note(originalGrid);
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(MyCubeGrid), nameof(MyCubeGrid.CreateSplit))]
     // ReSharper disable once UnusedMember.Local
-    private static void SplitPostfix(MyCubeGrid originalGrid, Before __state) => HandOver(__state, originalGrid);
+    private static void SplitPostfix(MyCubeGrid originalGrid, List<(Subassembly, List<MySlimBlock>)> __state) => HandOver(__state, originalGrid);
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(MyCubeGrid), nameof(MyCubeGrid.CreateSplits))]
     // ReSharper disable once UnusedMember.Local
-    private static void SplitsPrefix(MyCubeGrid originalGrid, out Before __state) => __state = Note(originalGrid, false);
+    private static void SplitsPrefix(MyCubeGrid originalGrid, out List<(Subassembly, List<MySlimBlock>)> __state) => __state = Note(originalGrid);
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(MyCubeGrid), nameof(MyCubeGrid.CreateSplits))]
     // ReSharper disable once UnusedMember.Local
-    private static void SplitsPostfix(MyCubeGrid originalGrid, Before __state) => HandOver(__state, originalGrid);
+    private static void SplitsPostfix(MyCubeGrid originalGrid, List<(Subassembly, List<MySlimBlock>)> __state) => HandOver(__state, originalGrid);
 
-    private static Before Note(MyCubeGrid grid, bool withBlocks)
-    {
-        var subassemblies = Subassemblies.Of(grid).Count == 0 ? null : Subassemblies.WithBlocks(grid);
-        if (subassemblies == null && !withBlocks)
-            return null;
-
-        return new Before { Subassemblies = subassemblies, Blocks = withBlocks ? grid.GetBlocks().ToList() : null };
-    }
+    private static List<(Subassembly, List<MySlimBlock>)> Note(MyCubeGrid grid) => Subassemblies.Of(grid).Count == 0 ? null : Subassemblies.WithBlocks(grid);
 
     /// <summary>The subassemblies with blocks that are now in another grid than <paramref name="stays"/> are copied there.</summary>
-    private static void HandOver(Before before, MyCubeGrid stays)
+    private static void HandOver(List<(Subassembly Copy, List<MySlimBlock> Blocks)> before, MyCubeGrid stays)
     {
-        if (before?.Subassemblies == null)
+        if (before == null)
             return;
 
-        var grids = before.Subassemblies.SelectMany(item => item.Blocks).Select(block => block.CubeGrid).Where(grid => grid != null && grid != stays).Distinct().ToList();
+        var grids = before.SelectMany(item => item.Blocks).Select(block => block.CubeGrid).Where(grid => grid != null && grid != stays).Distinct().ToList();
         foreach (var grid in grids)
-            Subassemblies.Adopt(grid, before.Subassemblies);
+            Subassemblies.Adopt(grid, before);
     }
 }

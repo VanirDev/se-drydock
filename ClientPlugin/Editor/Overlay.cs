@@ -117,7 +117,7 @@ public static partial class Overlay
         var boxes = new Dictionary<Subassembly, (Sandbox.Game.Entities.MyCubeGrid Grid, BoundingBoxI Box)>();
         foreach (var block in split.All)
         {
-            var subassembly = Subassemblies.UnitOf(block);
+            var subassembly = SubassemblyScope.UnitOf(block);
             if (subassembly == null)
                 continue;
 

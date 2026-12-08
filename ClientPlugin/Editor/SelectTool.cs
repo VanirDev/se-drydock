@@ -15,8 +15,9 @@ namespace ClientPlugin.Editor;
 /// <list type="bullet">
 /// <item>Click a block to select it, Shift + click adds, Ctrl + click toggles, a click on nothing clears. A block of
 /// another grid than the one being edited selects its whole grid first (<see cref="PicksWholeGrid"/>).</item>
-/// <item>A subassembly is picked whole. Double click one to open it (<see cref="Subassemblies.Open"/>): then its
-/// blocks are picked one by one, until a click outside it or Esc closes it again.</item>
+/// <item>A subassembly is picked whole. Double click one to open it (<see cref="SubassemblyScope.Open"/>): then its
+/// blocks are picked one by one. A click outside it closes it, one level at a time until the block is inside, and
+/// Esc closes one level.</item>
 /// <item>Drag a box: left to right selects blocks entirely inside it (window), right to left also selects blocks it
 /// touches (crossing). Shift adds to the selection, Ctrl removes from it. Hidden blocks are included.</item>
 /// </list>
@@ -24,7 +25,6 @@ namespace ClientPlugin.Editor;
 public sealed class SelectTool
 {
     private const float DragThreshold = 5f;
-    private const int DoubleClickMs = 450;
 
     private readonly Selection selection;
     private readonly EditFocus focus;
@@ -35,9 +35,8 @@ public sealed class SelectTool
     private Vector2 cursor;
     private MySlimBlock pressedBlock;
 
-    // The subassembly the last click picked, and when, for a double click
-    private Guid lastClickUnit;
-    private int lastClickAt;
+    // On the subassembly a click picked
+    private readonly DoubleClick doubleClick = new DoubleClick();
 
     public SelectTool(Selection selection, EditFocus focus)
     {
@@ -121,7 +120,7 @@ public sealed class SelectTool
     {
         if (block == null)
         {
-            lastClickUnit = Guid.Empty;
+            doubleClick.Click(null);
             if (mode == SelectionMode.Set)
                 selection.Clear();
             return;
@@ -133,26 +132,22 @@ public sealed class SelectTool
             return;
         }
 
-        if (IsOutsideOpened(block))
-            Subassemblies.CloseAll();
+        while (IsOutsideOpened(block))
+            SubassemblyScope.CloseOne();
 
-        var unit = Subassemblies.UnitOf(block);
-        var now = Environment.TickCount;
-        if (unit != null && mode == SelectionMode.Set && unit.Id == lastClickUnit && unchecked(now - lastClickAt) < DoubleClickMs)
+        var unit = SubassemblyScope.UnitOf(block);
+        if (doubleClick.Click(unit?.Id) && unit != null && mode == SelectionMode.Set)
         {
-            Subassemblies.Open(block.CubeGrid, unit);
-            lastClickUnit = Guid.Empty;
-            selection.Set(Subassemblies.Pick(block));
+            SubassemblyScope.Open(block.CubeGrid, unit);
+            selection.Set(SubassemblyScope.Pick(block));
             return;
         }
 
-        lastClickUnit = unit?.Id ?? Guid.Empty;
-        lastClickAt = now;
-        selection.Apply(Subassemblies.Pick(block), mode);
+        selection.Apply(SubassemblyScope.Pick(block), mode);
     }
 
     private static bool IsOutsideOpened(MySlimBlock block) =>
-        Subassemblies.OpenedGrid is { } grid && (block.CubeGrid != grid || !Subassemblies.IsInside(block));
+        SubassemblyScope.OpenedGrid is { } grid && (block.CubeGrid != grid || !SubassemblyScope.IsInside(block));
 
     private void ApplyBox(IEnumerable<MyCubeGrid> grids, SelectionMode mode)
     {
@@ -167,12 +162,12 @@ public sealed class SelectTool
             // In an opened subassembly, a box picks from inside it
             foreach (var block in grid.GetBlocks())
             {
-                if (Subassemblies.IsInside(block) && IsInBox(block, box, crossing))
+                if (SubassemblyScope.IsInside(block) && IsInBox(block, box, crossing))
                     found.Add(block);
             }
         }
 
-        selection.Apply(Subassemblies.Expand(found), mode);
+        selection.Apply(SubassemblyScope.Expand(found), mode);
     }
 
     private bool IsInBox(MySlimBlock block, RectangleF box, bool crossing)

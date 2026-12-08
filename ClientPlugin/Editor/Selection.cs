@@ -154,7 +154,7 @@ public sealed class Selection
     /// </summary>
     public SymmetrySplit Symmetric()
     {
-        var state = string.Join(";", CountsByGrid().Keys.Select(Symmetry.StateOf)) + ";" + Subassemblies.Version;
+        var state = string.Join(";", CountsByGrid().Keys.Select(Symmetry.StateOf)) + ";" + SubassemblyScope.Version;
         if (symmetricVersion == Version && symmetricState == state && symmetric.IsAlive)
             return symmetric;
 
@@ -221,7 +221,7 @@ public sealed class Selection
 
     /// <summary>The selected blocks with the rest of their subassemblies (which go along), per grid.</summary>
     public Dictionary<MyCubeGrid, List<MySlimBlock>> ByGridWithSubassemblies() =>
-        Subassemblies.Expand(blocks).GroupBy(block => block.CubeGrid).ToDictionary(group => group.Key, group => group.ToList());
+        SubassemblyScope.Expand(blocks).GroupBy(block => block.CubeGrid).ToDictionary(group => group.Key, group => group.ToList());
 
     private static bool IsAlive(MySlimBlock block)
     {

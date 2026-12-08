@@ -67,7 +67,7 @@ public sealed class PropertiesPanel
             return;
         }
 
-        if (summaryVersion != selection.Version || subassembliesVersion != Subassemblies.Version)
+        if (summaryVersion != selection.Version || subassembliesVersion != SubassemblyScope.Version)
             Summarize();
 
         ui.Panel(area);
@@ -180,9 +180,9 @@ public sealed class PropertiesPanel
 
         gridCount = grids.Count;
 
-        subassembliesVersion = Subassemblies.Version;
+        subassembliesVersion = SubassemblyScope.Version;
         blocksGrid = grids.Count == 1 ? grids.First() : null;
-        wholeSubassemblies = blocksGrid == null ? new List<Subassembly>() : Subassemblies.WholeIn(selection, blocksGrid);
+        wholeSubassemblies = blocksGrid == null ? new List<Subassembly>() : SubassemblyScope.WholeIn(selection, blocksGrid);
         exactlyOneSubassembly = wholeSubassemblies.Count == 1 && Subassemblies.Blocks(blocksGrid, wholeSubassemblies[0]).Count == selection.Count;
         groups = counts.Select(pair => (pair.Key, pair.Value))
             .OrderByDescending(group => group.Item2)

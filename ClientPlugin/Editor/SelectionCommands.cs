@@ -108,10 +108,10 @@ public sealed class SelectionCommands
             showMessage($"Painted {Counts.Blocks(painted)}", Theme.Accent, 2500);
     }
 
-    /// <summary>Selects all blocks of the grids, or the blocks of the opened subassembly when one is given.</summary>
-    public void SelectAll(IEnumerable<MyCubeGrid> grids, List<MySlimBlock> opened = null)
+    /// <summary>Selects all blocks of the grids, those in the opened subassembly on its grid.</summary>
+    public void SelectAll(IEnumerable<MyCubeGrid> grids)
     {
-        selection.Set(opened ?? grids.SelectMany(grid => grid.GetBlocks()).ToList());
+        selection.Set(grids.SelectMany(grid => grid.GetBlocks()).Where(SubassemblyScope.IsInside).ToList());
         showMessage($"Selected {Counts.Blocks(selection.Count)}", Theme.Accent, 2500);
     }
 }

@@ -21,7 +21,6 @@ public sealed class ExplorerPanel
 {
     private const int RefreshFrames = 30;
     private const int MaxVisibleRows = 9;
-    private const int DoubleClickMilliseconds = 400;
 
     private readonly List<Row> rows = new List<Row>();
 
@@ -46,9 +45,7 @@ public sealed class ExplorerPanel
     private int framesToRefresh;
     private int subassembliesVersion = -1;
     private float scroll;
-    private MyCubeGrid lastClicked;
-    private Guid lastClickedSubassembly;
-    private int lastClickTime;
+    private readonly DoubleClick doubleClick = new DoubleClick();
 
     /// <summary>A grid row was clicked: select the grid.</summary>
     public event Action<MyCubeGrid> GridClicked;
@@ -88,23 +85,20 @@ public sealed class ExplorerPanel
             listed.Add(grid);
             var subassemblies = Subassemblies.Of(grid);
             if (subassemblies.Count > 0)
-                AddSubassemblies(grid, subassemblies, Guid.Empty, depth + 1, new HashSet<Guid>());
+                AddSubassemblies(grid, subassemblies, Guid.Empty, depth + 1);
         }
 
         // Each subassembly with the ones in it below it, a level deeper
-        void AddSubassemblies(MyCubeGrid grid, IReadOnlyList<Subassembly> subassemblies, Guid parent, int depth, HashSet<Guid> added)
+        void AddSubassemblies(MyCubeGrid grid, IReadOnlyList<Subassembly> subassemblies, Guid parent, int depth)
         {
             foreach (var subassembly in subassemblies.Where(subassembly => subassembly.Parent == parent).OrderBy(subassembly => subassembly.Name))
             {
-                if (!added.Add(subassembly.Id))
-                    continue;
-
                 var blocks = Subassemblies.Blocks(grid, subassembly);
                 if (blocks.Count == 0)
                     continue;
 
                 rows.Add(new Row(grid, depth, subassembly, blocks));
-                AddSubassemblies(grid, subassemblies, subassembly.Id, depth + 1, added);
+                AddSubassemblies(grid, subassemblies, subassembly.Id, depth + 1);
             }
         }
 
@@ -124,9 +118,9 @@ public sealed class ExplorerPanel
 
     public void Draw(Ui ui, RectangleF area, EditFocus focus, Selection selection)
     {
-        if (subassembliesVersion != Subassemblies.Version)
+        if (subassembliesVersion != SubassemblyScope.Version)
         {
-            subassembliesVersion = Subassemblies.Version;
+            subassembliesVersion = SubassemblyScope.Version;
             framesToRefresh = 0;
         }
 
@@ -179,7 +173,7 @@ public sealed class ExplorerPanel
             ui.Fill(rect, Theme.ButtonHover);
 
         // The opened one has a bar on its left
-        var opened = Subassemblies.OpenedGrid == row.Grid && Subassemblies.Opened?.Id == row.Subassembly.Id;
+        var opened = SubassemblyScope.OpenedGrid == row.Grid && SubassemblyScope.Opened?.Id == row.Subassembly.Id;
         if (opened)
             ui.Fill(new RectangleF(rect.X, rect.Y + ui.Px(3), ui.Px(3), rect.Height - ui.Px(6)), Theme.Subassembly);
 
@@ -197,18 +191,10 @@ public sealed class ExplorerPanel
         if (!hovered || !MyInput.Static.IsNewLeftMousePressed())
             return;
 
-        var now = Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
-        if (row.Subassembly.Id == lastClickedSubassembly && now - lastClickTime < DoubleClickMilliseconds)
-        {
-            lastClickedSubassembly = Guid.Empty;
+        if (doubleClick.Click(row.Subassembly.Id))
             SubassemblyOpened?.Invoke(row.Grid, row.Subassembly);
-            return;
-        }
-
-        lastClicked = null;
-        lastClickedSubassembly = row.Subassembly.Id;
-        lastClickTime = now;
-        SubassemblyClicked?.Invoke(row.Grid, row.Subassembly);
+        else
+            SubassemblyClicked?.Invoke(row.Grid, row.Subassembly);
     }
 
     private void DrawRow(Ui ui, RectangleF rect, MyCubeGrid grid, int depth, bool focused, bool selected)
@@ -253,17 +239,9 @@ public sealed class ExplorerPanel
         if (!hovered || !MyInput.Static.IsNewLeftMousePressed())
             return;
 
-        var now = Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
-        if (grid == lastClicked && now - lastClickTime < DoubleClickMilliseconds)
-        {
-            lastClicked = null;
+        if (doubleClick.Click(grid))
             FocusClicked?.Invoke(grid);
-            return;
-        }
-
-        lastClicked = grid;
-        lastClickedSubassembly = Guid.Empty;
-        lastClickTime = now;
-        GridClicked?.Invoke(grid);
+        else
+            GridClicked?.Invoke(grid);
     }
 }

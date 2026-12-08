@@ -5,23 +5,32 @@ using ClientPlugin.UI;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
 using VRage.Input;
+using VRage.Utils;
 using VRageMath;
 
 namespace ClientPlugin.Editor;
 
 /// <summary>
 /// Making and breaking up subassemblies (Ctrl + G, Ctrl + Shift + G, or the properties panel), picking one from the
-/// grids panel, and showing them: a box around each selected one, and all its members lit up when one is hovered.
+/// grids panel, opening and closing them (<see cref="SubassemblyScope"/>), and showing them: a box around each
+/// selected one and the opened one, and the path down to the opened one.
 /// </summary>
 public sealed class SubassemblyTool
 {
     private readonly Selection selection;
     private readonly Action<string, Color, int> showMessage;
 
-    public SubassemblyTool(Selection selection, Action<string, Color, int> showMessage)
+    /// <param name="properties">Its buttons make, break up and open subassemblies.</param>
+    /// <param name="explorer">Its subassembly rows pick and open them.</param>
+    public SubassemblyTool(Selection selection, Action<string, Color, int> showMessage, PropertiesPanel properties, ExplorerPanel explorer)
     {
         this.selection = selection;
         this.showMessage = showMessage;
+        properties.MakeSubassemblyRequested += Make;
+        properties.BreakUpRequested += BreakUp;
+        properties.OpenSubassemblyRequested += Open;
+        explorer.SubassemblyClicked += Select;
+        explorer.SubassemblyOpened += Open;
     }
 
     /// <summary>Ctrl + G makes, Ctrl + Shift + G breaks up. True if one was pressed.</summary>
@@ -51,7 +60,7 @@ public sealed class SubassemblyTool
     public void Make()
     {
         var grid = SelectionGrid;
-        var created = grid == null ? null : Subassemblies.Create(grid, selection.Blocks);
+        var created = grid == null ? null : Subassemblies.Create(grid, selection.Blocks, SubassemblyScope.OpenIn(grid));
         if (created == null)
         {
             showMessage("Select blocks of one grid to make a subassembly", Color.OrangeRed, 2500);
@@ -66,7 +75,7 @@ public sealed class SubassemblyTool
     public void BreakUp()
     {
         var grid = SelectionGrid;
-        var whole = grid == null ? null : Subassemblies.WholeIn(selection, grid);
+        var whole = grid == null ? null : SubassemblyScope.WholeIn(selection, grid);
         if (whole == null || whole.Count == 0)
         {
             showMessage("No subassembly selected", Color.OrangeRed, 2500);
@@ -89,9 +98,9 @@ public sealed class SubassemblyTool
             return;
 
         var parent = Subassemblies.ById(grid, subassembly.Parent);
-        if (parent?.Id != Subassemblies.Opened?.Id || (parent != null && Subassemblies.OpenedGrid != grid))
+        if (parent?.Id != SubassemblyScope.Opened?.Id || (parent != null && SubassemblyScope.OpenedGrid != grid))
         {
-            Subassemblies.Open(grid, parent);
+            SubassemblyScope.Open(grid, parent);
             selection.Set(blocks);
             return;
         }
@@ -102,7 +111,7 @@ public sealed class SubassemblyTool
     /// <summary>Opens the subassembly, to work on its blocks, with nothing selected.</summary>
     public void Open(MyCubeGrid grid, Subassembly subassembly)
     {
-        Subassemblies.Open(grid, subassembly);
+        SubassemblyScope.Open(grid, subassembly);
         selection.Clear();
         showMessage($"Opened {subassembly.Name}: its blocks are picked one by one, new blocks join it (Esc closes it)", Theme.Subassembly, 3500);
     }
@@ -110,15 +119,70 @@ public sealed class SubassemblyTool
     /// <summary>Closes the opened subassembly, going up one level, and selects it. False if none was open.</summary>
     public bool CloseOne()
     {
-        var opened = Subassemblies.Opened;
-        var grid = Subassemblies.OpenedGrid;
-        if (!Subassemblies.CloseOne())
+        var opened = SubassemblyScope.Opened;
+        if (opened == null)
             return false;
 
-        var blocks = Subassemblies.Blocks(grid, opened);
-        if (blocks.Count > 0)
-            selection.Set(blocks);
+        CloseTo(Subassemblies.ById(SubassemblyScope.OpenedGrid, opened.Parent));
         return true;
+    }
+
+    /// <summary>
+    /// Goes up the opened path to <paramref name="level"/> (null: the grid's top level), with the subassembly just
+    /// below it on the path selected, as one block.
+    /// </summary>
+    private void CloseTo(Subassembly level)
+    {
+        var grid = SubassemblyScope.OpenedGrid;
+        var path = SubassemblyScope.OpenedPath();
+        var left = path[level == null ? 0 : path.FindIndex(subassembly => subassembly.Id == level.Id) + 1];
+        SubassemblyScope.Open(grid, level);
+        selection.Set(Subassemblies.Blocks(grid, left));
+    }
+
+    /// <summary>
+    /// While a subassembly is opened, where the editing is: the grid, then the subassemblies down to the opened one.
+    /// Each goes back up to its level when clicked. Returns the height it takes, with a gap below, 0 for none.
+    /// </summary>
+    public float DrawOpenedPath(Ui ui, Vector2 at)
+    {
+        var path = SubassemblyScope.OpenedPath();
+        var grid = SubassemblyScope.OpenedGrid;
+        if (path.Count == 0 || grid == null)
+            return 0;
+
+        var names = new List<string> { grid.DisplayName ?? "Grid" };
+        names.AddRange(path.Select(subassembly => subassembly.Name));
+
+        var padding = ui.Px(6);
+        var rowHeight = ui.Px(28);
+        var gap = ui.Px(6);
+        var separator = ui.MeasureText(">").X;
+        var width = 2 * padding + names.Sum(name => ui.ButtonWidth(name)) + (names.Count - 1) * (separator + 2 * gap);
+        var height = rowHeight + 2 * padding;
+        ui.Panel(new RectangleF(at.X, at.Y, width, height), Theme.Menu);
+
+        var x = at.X + padding;
+        var y = at.Y + padding;
+        for (var i = 0; i < names.Count; i++)
+        {
+            if (i > 0)
+            {
+                ui.Label(new Vector2(x + gap, y + rowHeight / 2), ">", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+                x += separator + 2 * gap;
+            }
+
+            var last = i == names.Count - 1;
+            var buttonWidth = ui.ButtonWidth(names[i]);
+            var hint = last ? "The opened subassembly: its blocks are picked one by one, new blocks join it (Esc closes it)"
+                : i == 0 ? "Close the subassemblies, back to the whole grid" : $"Back to {names[i]}";
+            if (ui.Button(new RectangleF(x, y, buttonWidth, rowHeight), names[i], active: last, hint: hint) && !last)
+                CloseTo(i == 0 ? null : path[i - 1]);
+
+            x += buttonWidth;
+        }
+
+        return height + ui.Px(8);
     }
 
     /// <summary>
@@ -129,29 +193,29 @@ public sealed class SubassemblyTool
     {
         WholeSubassemblyRemoval.Draw();
 
-        if (Subassemblies.Opened is { } opened)
+        if (SubassemblyScope.Opened is { } opened)
         {
-            if (openedBox.Version != Subassemblies.Version)
+            if (openedBox.Version != SubassemblyScope.Version)
             {
-                var blocks = Subassemblies.Blocks(Subassemblies.OpenedGrid, opened);
-                openedBox = (Subassemblies.Version, blocks.Count > 0 ? CellBox.Of(blocks) : (BoundingBoxI?)null);
+                var blocks = Subassemblies.Blocks(SubassemblyScope.OpenedGrid, opened);
+                openedBox = (SubassemblyScope.Version, blocks.Count > 0 ? CellBox.Of(blocks) : (BoundingBoxI?)null);
             }
 
             if (openedBox.Box is { } box)
-                Overlay.DrawOpenedBox(Subassemblies.OpenedGrid, box);
+                Overlay.DrawOpenedBox(SubassemblyScope.OpenedGrid, box);
         }
 
-        if (boxesSelection != selection.Version || boxesSubassemblies != Subassemblies.Version || selectedBoxes.Any(box => box.Grid.MarkedForClose))
+        if (boxesSelection != selection.Version || boxesSubassemblies != SubassemblyScope.Version || selectedBoxes.Any(box => box.Grid.MarkedForClose))
         {
             boxesSelection = selection.Version;
-            boxesSubassemblies = Subassemblies.Version;
+            boxesSubassemblies = SubassemblyScope.Version;
             selectedBoxes.Clear();
             foreach (var grid in selection.Blocks.Select(block => block.CubeGrid).Distinct().ToList())
             {
                 if (selection.ContainsGrid(grid))
                     continue;
 
-                foreach (var subassembly in Subassemblies.WholeIn(selection, grid))
+                foreach (var subassembly in SubassemblyScope.WholeIn(selection, grid))
                     selectedBoxes.Add((grid, CellBox.Of(Subassemblies.Blocks(grid, subassembly))));
             }
         }
