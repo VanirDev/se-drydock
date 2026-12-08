@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ClientPlugin.UI;
 using Sandbox.Game.Entities.Cube;
 using Sandbox.Game.World;
 using VRage.Game;
@@ -11,30 +12,34 @@ using VRageRender;
 namespace ClientPlugin.Editor;
 
 /// <summary>
-/// 3D overlays drawn into the world with billboards. Call these from the editor screen's draw,
-/// the game submits the billboards after all screens have drawn.
+/// Overlays on the world: outlines as lines on the screen, like the rest of the editor's UI, and faces and planes
+/// drawn into the world with billboards. Call these from the editor screen's draw, before its panels, with
+/// <see cref="Ui"/> set; the game submits the billboards after all screens have drawn.
 /// </summary>
 public static partial class Overlay
 {
     private static readonly MyStringId LineMaterial = MyStringId.GetOrCompute("Square");
 
-    // Same look as the welder's target highlight (MyWelder, MyRenderComponentEngineerTool.DrawHighlight)
-    private static readonly MyStringId HoverMaterial = MyStringId.GetOrCompute("GizmoDrawLine");
+    // The welder's target highlight colour (MyWelder, MyRenderComponentEngineerTool.DrawHighlight)
     private static readonly Color HoverColor = Color.Green * 0.75f;
-    // The welder's line texture is green, the selection uses the white one so it can be tinted
     private static readonly MyStringId SelectionMaterial = MyStringId.GetOrCompute("GizmoDrawLineWhite");
     private static readonly Color SelectionColor = new Color(80, 190, 255) * 0.9f;
 
-    /// <summary>
-    /// Selections bigger than this get one box around the selected blocks of each grid instead of their shell
-    /// (<see cref="DrawShell(IEnumerable{MySlimBlock}, Color, Color?, float, bool)"/>).
-    /// </summary>
-    private const int MaxSelectionOutlines = 3000;
+    /// <summary>The editor's UI, which draws the outlines. Nothing is outlined while it is not set.</summary>
+    public static Ui Ui { get; set; }
+
+    // As wide as the line around a move's target
+    private static float LineThickness => Math.Max(1f, 1.5f * Ui.Scale);
+
+    // How opaque a line is where blocks are in front of it, or at the back of a box. Sprites are not premultiplied,
+    // so a colour times a factor also darkens it
+    private const float BehindAlpha = 0.4f;
 
     /// <summary>
-    /// Wireframe around the block exactly like the one shown when aiming a hand welder at it.
+    /// Selections bigger than this get one box around the selected blocks of each grid instead of their shell
+    /// (<see cref="DrawShell"/>).
     /// </summary>
-    public static void DrawHoverHighlight(MySlimBlock block) => DrawBlockOutline(block, HoverColor, HoverMaterial, null);
+    private const int MaxSelectionOutlines = 3000;
 
     private static readonly Color ObstructionColor = new Color(255, 60, 50);
 
@@ -47,8 +52,8 @@ public static partial class Overlay
 
     private static float FindPulse => 0.8f + 0.2f * (float)Math.Sin(Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds * 0.008);
 
-    /// <summary>Red wireframe around a block that is in the way of a move.</summary>
-    public static void DrawObstruction(MySlimBlock block) => DrawBlockOutline(block, ObstructionColor, SelectionMaterial, null);
+    /// <summary>Blocks in the way of a move: one red shell around them.</summary>
+    public static void DrawObstructions(IEnumerable<MySlimBlock> blocks) => DrawShell(blocks, ObstructionColor, halo: true);
 
     /// <summary>
     /// The selection: one box around each grid selected as a whole, and the shell of the other selected blocks (with
@@ -73,16 +78,9 @@ public static partial class Overlay
     /// <summary>A box around a whole grid: in the selection colour, or the hover colour.</summary>
     public static void DrawGridBox(Sandbox.Game.Entities.MyCubeGrid grid, bool hovered)
     {
-        var world = grid.PositionComp.WorldMatrixRef;
         var size = grid.GridSize;
-        var box = new BoundingBoxD((Vector3D)grid.Min * size - size / 2 - 0.1, (Vector3D)grid.Max * size + size / 2 + 0.1);
-        var color = hovered ? GridHoverColor : SelectionColor;
-        var lineWidth = grid.GridSizeEnum == MyCubeSize.Large ? 0.1f : 0.05f;
-        var camera = MySector.MainCamera;
-        if (camera != null)
-            lineWidth = Math.Max(lineWidth, (float)Vector3D.Distance(camera.Position, world.Translation) * 0.002f);
-
-        MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1, lineWidth, null, SelectionMaterial);
+        var box = new BoundingBoxD((Vector3D)grid.Min * size - size / 2, (Vector3D)grid.Max * size + size / 2);
+        DrawBox(grid, grid.PositionComp.WorldMatrixRef, box, hovered ? GridHoverColor : SelectionColor);
     }
 
     private static readonly Color SymmetricColor = new Color(60, 255, 215);
@@ -94,7 +92,8 @@ public static partial class Overlay
         if (list.Count > MaxSelectionOutlines)
             DrawSelectionBounds(list, SymmetricColor);
         else
-            DrawShell(list, SymmetricColor, tint, halo: list.Count <= MaxTargetOutlines);
+            DrawShell(list, SymmetricColor, tint, halo: list.Count <= MaxTargetOutlines,
+                faintHidden: list.Count <= MaxTargetOutlines);
     }
 
     /// <summary>
@@ -103,7 +102,8 @@ public static partial class Overlay
     /// </summary>
     public static void DrawFindShell(IEnumerable<MySlimBlock> blocks) => DrawShell(blocks.Take(MaxTargetOutlines), FindColor * FindPulse, null, 1.5f, halo: true);
 
-    // A large target (a big subassembly, a wide paint brush) is shown by its first blocks and its boxes
+    // A large target (a big subassembly, a wide paint brush) is shown by its first blocks and its boxes. Selections
+    // bigger than this lose their outlines' dark edges and faint hidden edges, which would cover the blocks
     private const int MaxTargetOutlines = 400;
 
     /// <summary>
@@ -112,8 +112,18 @@ public static partial class Overlay
     /// </summary>
     public static void DrawTarget(SymmetrySplit split)
     {
-        DrawShell(split.Leads.Take(MaxTargetOutlines), HoverColor, halo: true);
-        DrawShell(split.Followers.Take(MaxTargetOutlines), SymmetricColor, halo: true);
+        var leads = new List<(Vector3D From, Vector3D To)>();
+        var leadsHidden = new List<(Vector3D From, Vector3D To)>();
+        AddShellLines(split.Leads.Take(MaxTargetOutlines), null, leads, leadsHidden);
+        var copies = new List<(Vector3D From, Vector3D To)>();
+        var copiesHidden = new List<(Vector3D From, Vector3D To)>();
+        AddShellLines(split.Followers.Take(MaxTargetOutlines), null, copies, copiesHidden);
+
+        // The edges the camera can't see faint, like a box's, and first, so the seen ones draw over them
+        DrawLines(leadsHidden, Faint(HoverColor));
+        DrawLines(copiesHidden, Faint(SymmetricColor));
+        DrawLines(leads, HoverColor, halo: true);
+        DrawLines(copies, SymmetricColor, halo: true);
 
         // The subassemblies among them that act as single blocks, each with the members it has there
         var boxes = new Dictionary<Subassembly, (Sandbox.Game.Entities.MyCubeGrid Grid, BoundingBoxI Box)>();
@@ -148,9 +158,24 @@ public static partial class Overlay
         var axisColor = ClientPlugin.UI.Theme.AxisColors[axis];
         var fill = axisColor * 0.12f;
         MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref fill, MySimpleObjectRasterizer.Solid, 1, 0.01f, LineMaterial, null);
-        var edge = axisColor * 0.8f;
-        var lineWidth = Math.Max(size * 0.03f, MySector.MainCamera != null ? (float)Vector3D.Distance(MySector.MainCamera.Position, world.Translation) * 0.001f : 0f);
-        MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref edge, MySimpleObjectRasterizer.Wireframe, 1, lineWidth, null, SelectionMaterial);
+
+        // The plane's edge, one line around the middle of the slab
+        var first = (axis + 1) % 3;
+        var second = (axis + 2) % 3;
+        var corners = new Vector3D[4];
+        for (var i = 0; i < 4; i++)
+        {
+            var local = Vector3D.Zero;
+            local.SetDim(axis, at);
+            local.SetDim(first, i == 1 || i == 2 ? max.GetDim(first) : min.GetDim(first));
+            local.SetDim(second, i >= 2 ? max.GetDim(second) : min.GetDim(second));
+            corners[i] = Vector3D.Transform(local, world);
+        }
+
+        var segments = new List<(Vector3D From, Vector3D To)>();
+        for (var i = 0; i < 4; i++)
+            segments.Add((corners[i], corners[(i + 1) % 4]));
+        DrawGridLines(grid, segments, axisColor * 0.8f);
     }
 
     /// <summary>
@@ -173,19 +198,20 @@ public static partial class Overlay
         var a = Vector3D.Transform(from, world);
         var b = Vector3D.Transform(to, world);
         var color = new Color(230, 90, 230);
-        var thickness = Math.Max(size * 0.06f, MySector.MainCamera != null ? (float)Vector3D.Distance(MySector.MainCamera.Position, (a + b) / 2) * 0.0015f : 0f);
-        MyTransparentGeometry.AddLineBillboard(LineMaterial, color.ToVector4(), a, (Vector3)(b - a), 1f, thickness, MyBillboard.BlendTypeEnum.Standard);
 
-        // Dots around the axis where the copies of a point next to it go
+        // Spokes around the axis toward where the copies of a point next to it go
         var worldDirection = Vector3D.TransformNormal(direction, world);
         var side = Vector3D.CalculatePerpendicularVector(worldDirection);
         var middle = Vector3D.Transform(center, world);
+        var spokes = new List<(Vector3D From, Vector3D To)>();
         for (var i = 0; i < order; i++)
         {
             var angle = MathHelper.TwoPi * i / order;
-            var spoke = Vector3D.Transform(side, QuaternionD.CreateFromAxisAngle(worldDirection, angle)) * size * 2;
-            MyTransparentGeometry.AddLineBillboard(LineMaterial, (color * 0.7f).ToVector4(), middle, (Vector3)spoke, 1f, thickness * 0.7f, MyBillboard.BlendTypeEnum.Standard);
+            spokes.Add((middle, middle + Vector3D.Transform(side, QuaternionD.CreateFromAxisAngle(worldDirection, angle)) * size * 2));
         }
+
+        DrawGridLines(grid, spokes, new Color(color.ToVector3() * 0.7f));
+        DrawGridLines(grid, new List<(Vector3D From, Vector3D To)> { (a, b) }, color);
     }
 
     /// <summary>A box around cells of a grid in the subassembly colour.</summary>
@@ -198,16 +224,10 @@ public static partial class Overlay
 
     private static void DrawCellBox(Sandbox.Game.Entities.MyCubeGrid grid, BoundingBoxI cells, Color color, double marginCells)
     {
-        var world = grid.PositionComp.WorldMatrixRef;
         var size = grid.GridSize;
         var margin = size * marginCells;
         var box = new BoundingBoxD((Vector3D)cells.Min * size - size / 2 - margin, (Vector3D)cells.Max * size + size / 2 + margin);
-        var lineWidth = grid.GridSizeEnum == MyCubeSize.Large ? 0.08f : 0.04f;
-        var camera = MySector.MainCamera;
-        if (camera != null)
-            lineWidth = Math.Max(lineWidth, (float)Vector3D.Distance(camera.Position, Vector3D.Transform(box.Center, world)) * 0.002f);
-
-        MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1, lineWidth, null, SelectionMaterial);
+        DrawBox(grid, grid.PositionComp.WorldMatrixRef, box, color);
     }
 
     /// <summary>The shell of the blocks in the selection colour.</summary>
@@ -216,7 +236,7 @@ public static partial class Overlay
         if (blocks.Count > MaxSelectionOutlines)
             DrawSelectionBounds(blocks, SelectionColor);
         else
-            DrawShell(blocks, SelectionColor, tint, halo: blocks.Count <= MaxTargetOutlines);
+            DrawShell(blocks, SelectionColor, tint, halo: blocks.Count <= MaxTargetOutlines, faintHidden: blocks.Count <= MaxTargetOutlines);
     }
 
     /// <summary>One box per grid around the blocks, in grid space.</summary>
@@ -232,73 +252,115 @@ public static partial class Overlay
         foreach (var pair in bounds)
         {
             var grid = pair.Key;
-            var frame = new GridFrame(grid);
-            var world = MatrixD.CreateScale(grid.GridSize) * frame.World;
+            var world = MatrixD.CreateScale(grid.GridSize) * WorldOf(grid);
             var half = new Vector3D(0.5);
-            var box = new BoundingBoxD((Vector3D)pair.Value.Min - half, (Vector3D)pair.Value.Max + half);
-            var lineWidth = grid.GridSizeEnum == MyCubeSize.Large ? 0.1f : 0.05f;
-            var camera = MySector.MainCamera;
-            if (camera != null)
-                lineWidth = Math.Max(lineWidth, (float)Vector3D.Distance(camera.Position, world.Translation) * 0.0015f);
-
-            MySimpleObjectDraw.DrawTransparentBox(ref world, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1, lineWidth, null,
-                SelectionMaterial);
+            DrawBox(grid, world, new BoundingBoxD((Vector3D)pair.Value.Min - half, (Vector3D)pair.Value.Max + half), color);
         }
     }
 
-    private sealed class GridFrame
+    /// <summary>Where the grid is drawn this frame.</summary>
+    private static MatrixD WorldOf(Sandbox.Game.Entities.MyCubeGrid grid) => grid.Physics?.GetWorldMatrix() ?? grid.WorldMatrix;
+
+    /// <summary>
+    /// The edges of a box on the grid, in <paramref name="world"/> space: faint at the back of the box, so it reads as
+    /// a volume, and where the grid's blocks are in front of them, so it doesn't cover them.
+    /// </summary>
+    private static void DrawBox(Sandbox.Game.Entities.MyCubeGrid grid, MatrixD world, BoundingBoxD box, Color color)
     {
-        public readonly Sandbox.Game.Entities.MyCubeGrid Grid;
-        public readonly MatrixD World;
-        public readonly MatrixD WorldToLocal;
-        public readonly uint RenderObjectId;
-
-        public GridFrame(Sandbox.Game.Entities.MyCubeGrid grid)
-        {
-            Grid = grid;
-            World = grid.Physics?.GetWorldMatrix() ?? grid.WorldMatrix;
-            WorldToLocal = MatrixD.Invert(grid.PositionComp.WorldMatrixRef);
-            RenderObjectId = grid.Render.GetRenderObjectID();
-        }
-    }
-
-    private static void DrawBlockOutline(MySlimBlock block, Color color, MyStringId material, GridFrame frame, float widthScale = 1f)
-    {
-        frame ??= new GridFrame(block.CubeGrid);
-        var grid = block.CubeGrid;
-        var definition = block.BlockDefinition;
-
-        block.Orientation.GetMatrix(out Matrix orientation);
-        MatrixD blockWorld = orientation;
-        blockWorld = blockWorld * Matrix.CreateTranslation(block.Position) * Matrix.CreateScale(grid.GridSize) * frame.World;
-
-        // The welder's widths, but never thinner than about two pixels, as the editor camera is often far away
-        var lineWidth = grid.GridSizeEnum == MyCubeSize.Large ? 0.06f : 0.03f;
         var camera = MySector.MainCamera;
-        if (camera != null)
-        {
-            var distance = (float)Vector3D.Distance(camera.Position, blockWorld.Translation);
-            lineWidth = Math.Max(lineWidth, distance * 0.0025f);
-        }
-
-        lineWidth *= widthScale;
-        var half = new Vector3(0.5f);
-        var margin = new Vector3(0.05f);
-        var box = new BoundingBoxD(-definition.Center - half - margin, definition.Size - definition.Center - half + margin);
-
-        var renderObjectId = frame.RenderObjectId;
-        if (renderObjectId == uint.MaxValue)
-        {
-            MySimpleObjectDraw.DrawTransparentBox(ref blockWorld, ref box, ref color, MySimpleObjectRasterizer.Wireframe, 1,
-                lineWidth, null, material);
+        if (Ui == null || camera == null)
             return;
+
+        var corners = new Vector3D[8];
+        for (var i = 0; i < 8; i++)
+        {
+            var local = new Vector3D((i & 1) == 0 ? box.Min.X : box.Max.X, (i & 2) == 0 ? box.Min.Y : box.Max.Y, (i & 4) == 0 ? box.Min.Z : box.Max.Z);
+            corners[i] = Vector3D.Transform(local, world);
         }
 
-        // Attached to the grid's render object, so the outline does not lag behind a moving grid
-        var worldToLocal = frame.WorldToLocal;
-        MySimpleObjectDraw.DrawAttachedTransparentBox(ref blockWorld, ref box, ref color, renderObjectId, ref worldToLocal,
-            MySimpleObjectRasterizer.Wireframe, Vector3I.One, lineWidth, null, material, onlyFrontFaces: false,
-            MyBillboard.BlendTypeEnum.Standard, gridSizedLineWidth: false);
+        // Which faces the camera sees, by axis * 2 + (0 for the min face, 1 for the max face)
+        var facing = new bool[6];
+        for (var face = 0; face < 6; face++)
+        {
+            var axis = face / 2;
+            var normal = Vector3D.Zero;
+            normal.SetDim(axis, face % 2 == 0 ? -1 : 1);
+            var center = box.Center;
+            center.SetDim(axis, face % 2 == 0 ? box.Min.GetDim(axis) : box.Max.GetDim(axis));
+            facing[face] = Vector3D.Dot(Vector3D.TransformNormal(normal, world), camera.Position - Vector3D.Transform(center, world)) > 0;
+        }
+
+        // An edge is at the front when one of the two faces it joins is seen
+        var front = new List<(Vector3D From, Vector3D To)>();
+        var back = new List<(Vector3D From, Vector3D To)>();
+        for (var i = 0; i < 8; i++)
+        {
+            for (var bit = 1; bit < 8; bit <<= 1)
+            {
+                if ((i & bit) != 0)
+                    continue;
+
+                var seen = false;
+                for (var axis = 0; axis < 3; axis++)
+                    seen |= 1 << axis != bit && facing[axis * 2 + ((i >> axis) & 1)];
+                (seen ? front : back).Add((corners[i], corners[i | bit]));
+            }
+        }
+
+        DrawGridLines(grid, front, color, back);
+    }
+
+    /// <summary>
+    /// Lines on the grid: in <paramref name="color"/> where the camera sees them, faint where the grid's blocks are in
+    /// front of them, and faint all along the <paramref name="faint"/> ones.
+    /// </summary>
+    private static void DrawGridLines(Sandbox.Game.Entities.MyCubeGrid grid, List<(Vector3D From, Vector3D To)> lines, Color color,
+        List<(Vector3D From, Vector3D To)> faint = null)
+    {
+        if (Ui == null)
+            return;
+
+        var sight = new CellSight(grid);
+        var seen = new List<(Vector3D From, Vector3D To)>();
+        var hidden = faint ?? new List<(Vector3D From, Vector3D To)>();
+        foreach (var (from, to) in lines)
+            sight.Split(from, to, seen, hidden);
+
+        DrawLines(hidden, Faint(color));
+        DrawLines(seen, color);
+    }
+
+    private static Color Faint(Color color) => new Color(color, color.A / 255f * BehindAlpha);
+
+    private static readonly List<(Vector2 From, Vector2 To)> Projected = new List<(Vector2 From, Vector2 To)>();
+
+    /// <summary>
+    /// Lines on the screen, with <paramref name="halo"/> a pixel of dark edge on each side, all the edges first so
+    /// none covers another line's colour. The lines run on half their width past their ends, closing the corners.
+    /// </summary>
+    private static void DrawLines(List<(Vector3D From, Vector3D To)> lines, Color color, float widthScale = 1f, bool halo = false)
+    {
+        if (Ui == null)
+            return;
+
+        var projected = Projected;
+        projected.Clear();
+        foreach (var (from, to) in lines)
+        {
+            if (Screen3D.TryProjectSegment(from, to, out var a, out var b))
+                projected.Add((a, b));
+        }
+
+        var thickness = LineThickness * widthScale;
+        if (halo)
+        {
+            var edge = Math.Max(1f, (float)Math.Round(Ui.Px(1)));
+            foreach (var (from, to) in projected)
+                Ui.Line(from, to, HaloColor, thickness + 2 * edge, joined: true);
+        }
+
+        foreach (var (from, to) in projected)
+            Ui.Line(from, to, color, thickness, joined: true);
     }
 
     /// <summary>Axis triad at the orbit pivot: red = right (X), green = up (Y), blue = backward (Z).</summary>

@@ -141,48 +141,51 @@ public sealed class SubassemblyTool
     }
 
     /// <summary>
-    /// While a subassembly is opened, where the editing is: the grid, then the subassemblies down to the opened one.
-    /// Each goes back up to its level when clicked. Returns the height it takes, with a gap below, 0 for none.
+    /// While a subassembly is opened, where the editing is: the grid, then the subassemblies down to the opened one,
+    /// centred on <paramref name="centerX"/>. Each goes back up to its level when clicked. Returns the y below it.
     /// </summary>
-    public float DrawOpenedPath(Ui ui, Vector2 at)
+    public float DrawOpenedPath(Ui ui, float top, float centerX)
     {
         var path = SubassemblyScope.OpenedPath();
         var grid = SubassemblyScope.OpenedGrid;
         if (path.Count == 0 || grid == null)
-            return 0;
+            return top;
 
         var names = new List<string> { grid.DisplayName ?? "Grid" };
         names.AddRange(path.Select(subassembly => subassembly.Name));
 
-        var padding = ui.Px(6);
-        var rowHeight = ui.Px(28);
-        var gap = ui.Px(6);
-        var separator = ui.MeasureText(">").X;
-        var width = 2 * padding + names.Sum(name => ui.ButtonWidth(name)) + (names.Count - 1) * (separator + 2 * gap);
-        var height = rowHeight + 2 * padding;
-        ui.Panel(new RectangleF(at.X, at.Y, width, height), Theme.Menu);
+        var height = ui.Px(34);
+        var padding = ui.Px(4);
+        var rowHeight = height - 2 * padding;
+        var separator = ui.Px(16);
+        var label = ui.CaptionWidth("Inside") + ui.Px(14);
+        var width = 2 * padding + label + names.Sum(name => ui.ToolButtonWidth(name)) + (names.Count - 1) * separator;
+        var rect = new RectangleF(centerX - width / 2, top, width, height);
+        ui.Panel(rect);
+        ui.Fill(new RectangleF(rect.X, rect.Y, ui.Px(2), rect.Height), Theme.Subassembly);
+        ui.Caption(new Vector2(rect.X + padding + ui.Px(8), rect.Center.Y), "Inside", Theme.TextDim);
 
-        var x = at.X + padding;
-        var y = at.Y + padding;
+        var x = rect.X + padding + label;
+        var y = rect.Y + padding;
         for (var i = 0; i < names.Count; i++)
         {
             if (i > 0)
             {
-                ui.Label(new Vector2(x + gap, y + rowHeight / 2), ">", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-                x += separator + 2 * gap;
+                ui.Label(new Vector2(x + separator / 2, rect.Center.Y), "/", Theme.TextFaint, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
+                x += separator;
             }
 
             var last = i == names.Count - 1;
-            var buttonWidth = ui.ButtonWidth(names[i]);
+            var buttonWidth = ui.ToolButtonWidth(names[i]);
             var hint = last ? "The opened subassembly: its blocks are picked one by one, new blocks join it (Esc closes it)"
                 : i == 0 ? "Close the subassemblies, back to the whole grid" : $"Back to {names[i]}";
-            if (ui.Button(new RectangleF(x, y, buttonWidth, rowHeight), names[i], active: last, hint: hint) && !last)
+            if (ui.ToolButton(new RectangleF(x, y, buttonWidth, rowHeight), names[i], active: last, hint: hint) && !last)
                 CloseTo(i == 0 ? null : path[i - 1]);
 
             x += buttonWidth;
         }
 
-        return height + ui.Px(8);
+        return rect.Bottom + ui.Px(6);
     }
 
     /// <summary>A box around each subassembly the selection holds completely, and around the opened one.</summary>

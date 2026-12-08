@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using ClientPlugin.UI;
 using Sandbox.Game.Entities;
 using Sandbox.ModAPI;
@@ -52,27 +53,6 @@ public sealed class TransformTool
     /// <summary>The cursor is over a handle, or one is being dragged.</summary>
     public bool IsOverHandle =>
         CapturesMouse || (IsGizmoShown && !gizmo.Hovered.IsNone) || (IsVolumeShown && volume.HoveredFace >= 0);
-
-    /// <summary>For the status bar: the mouse and key controls of the tool.</summary>
-    public string Hints => Tool switch
-    {
-        EditTool.Move => "Drag an arrow: move along an axis   Drag a square: move in a plane   Esc: cancel   MMB: orbit   Wheel: zoom",
-        EditTool.Rotate => "Drag a ring: turn in quarter turns   Esc: cancel   MMB: orbit   Wheel: zoom",
-        _ => "LMB: select   Shift / Ctrl: add / toggle   Drag: box   Drag a face handle: grow / shrink   Del: remove   MMB: orbit   Wheel: zoom",
-    };
-
-    /// <summary>For the status bar: the move in progress, null when there is none.</summary>
-    public string Status
-    {
-        get
-        {
-            if (move == null)
-                return null;
-
-            var offset = move.TargetBounds.Min - move.Bounds.Min;
-            return $"{move.Verb} {Counts.Blocks(move.Blocks.Count)}{SymmetricText}   offset ({offset.X}, {offset.Y}, {offset.Z})   {move.Status}";
-        }
-    }
 
     private static bool IsBuilderActive => MyCubeBuilder.Static?.IsActivated == true;
 
@@ -413,6 +393,13 @@ public sealed class TransformTool
 
     #region Drawing
 
+    /// <summary>What goes under the outlines of the selection: the selection volume's box.</summary>
+    public void DrawUnder()
+    {
+        if (IsVolumeShown)
+            volume.DrawBox(ui);
+    }
+
     /// <summary>The handles in the world, and where a waiting move puts the blocks.</summary>
     public void Draw()
     {
@@ -437,34 +424,28 @@ public sealed class TransformTool
         foreach (var symmetric in move.SymmetricTargets())
             Screen3D.Box(ui, grid.WorldMatrix, CellBox.ToLocal(symmetric, grid.GridSize), move.Color * 0.6f, Math.Max(1f, 1.2f * ui.Scale));
 
-        var shown = 0;
-        foreach (var block in move.Obstructions)
-        {
-            Overlay.DrawObstruction(block);
-            if (++shown >= MaxObstructionOutlines)
-                break;
-        }
+        Overlay.DrawObstructions(move.Obstructions.Take(MaxObstructionOutlines));
     }
 
-    /// <summary>While a (blocked) move waits: what is in the way, with Cancel, centred below <paramref name="top"/>.</summary>
-    public void DrawMoveBar(float top)
+    /// <summary>While a (blocked) move waits: what is in the way, with Cancel, centred under <paramref name="topCenter"/>.</summary>
+    public void DrawMoveBar(Vector2 topCenter)
     {
         if (move == null || gizmo.IsDragging)
             return;
 
         var text = $"{move.Verb} {Counts.Blocks(move.Blocks.Count)}{SymmetricText}: {move.Status}";
-        var padding = ui.Px(8);
-        var rowHeight = ui.Px(28);
-        var gap = ui.Px(6);
-        var cancelWidth = ui.ButtonWidth("Cancel");
+        var padding = ui.Px(4);
+        var rowHeight = ui.Px(26);
+        var cancelWidth = ui.ToolButtonWidth("Cancel");
         var textWidth = ui.MeasureText(text).X;
-        var width = 2 * padding + textWidth + ui.Px(16) + cancelWidth;
-        var rect = new RectangleF(ui.Screen.Center.X - width / 2, top, width, rowHeight + 2 * padding);
-        ui.Panel(rect, Theme.Menu);
-        ui.Label(new Vector2(rect.X + padding, rect.Center.Y), text, move.Color, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+        var width = 2 * padding + ui.Px(14) + textWidth + ui.Px(16) + cancelWidth;
+        var rect = new RectangleF(topCenter.X - width / 2, topCenter.Y, width, rowHeight + 2 * padding);
+        ui.Panel(rect);
+        ui.Fill(new RectangleF(rect.X, rect.Y, ui.Px(2), rect.Height), move.Color);
+        ui.Label(new Vector2(rect.X + padding + ui.Px(10), rect.Center.Y), text, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
-        var x = rect.X + padding + textWidth + ui.Px(16);
-        if (ui.Button(new RectangleF(x, rect.Y + padding, cancelWidth, rowHeight), "Cancel", hint: "Leave everything as it is (Esc)"))
+        var x = rect.Right - padding - cancelWidth;
+        if (ui.ToolButton(new RectangleF(x, rect.Y + padding, cancelWidth, rowHeight), "Cancel", hint: "Leave everything as it is (Esc)"))
             TryCancel();
     }
 

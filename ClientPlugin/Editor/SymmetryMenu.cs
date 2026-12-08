@@ -43,8 +43,8 @@ public sealed class SymmetryMenu
         showMessage(BuilderEdits.MirrorMode ? "Mirror mode on" : "Mirror mode off", Theme.Accent, 2500);
     }
 
-    /// <summary>For the toolbar button.</summary>
-    public string Label => BuilderEdits.MirrorMode || (focus.Grid != null && RotationalSymmetry.Of(focus.Grid).Enabled) ? "Symmetry: on" : "Symmetry";
+    /// <summary>Mirror mode is on, or the focused grid's rotational symmetry makes copies (it has a centre).</summary>
+    public bool IsOn => BuilderEdits.MirrorMode || (focus.Grid != null && RotationalSymmetry.Of(focus.Grid) is { Enabled: true, Center: not null });
 
     /// <summary>The rows the menu needs.</summary>
     public int Rows => 7 + 3;

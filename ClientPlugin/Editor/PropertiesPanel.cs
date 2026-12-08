@@ -59,6 +59,39 @@ public sealed class PropertiesPanel
     /// <summary>Open the selected subassembly, to work on its blocks.</summary>
     public event Action<MyCubeGrid, Subassembly> OpenSubassemblyRequested;
 
+    /// <summary>The height the panel needs for the selection, at most <paramref name="max"/>. 0 with nothing selected.</summary>
+    public float Height(Ui ui, float max)
+    {
+        if (selection.IsEmpty)
+            return 0;
+
+        if (summaryVersion != selection.Version || subassembliesVersion != Subassemblies.Version)
+            Summarize();
+
+        var padding = ui.Px(10);
+        var rowHeight = ui.Px(28);
+        var gap = ui.Px(6);
+        var line = ui.LineHeight + ui.Px(4);
+        var wholeGrids = selection.IsWholeGrids ? selection.WholeGrids() : null;
+        var wholeGrid = wholeGrids?.Count == 1 ? wholeGrids[0] : null;
+
+        // Title, content, actions
+        var height = 2 * padding + rowHeight + gap + gap + rowHeight;
+        if (exactlyOneSubassembly)
+            height += rowHeight + gap;
+        if (blocksGrid != null && wholeGrid == null)
+            height += rowHeight + gap;
+
+        if (wholeGrid != null)
+            height += ui.LineHeight + ui.Px(8) + 5 * line + ui.LineHeight / 2 + ui.LineHeight;
+        else if (selection.Count == 1)
+            height += BlockHeight(ui, selection.Blocks.First());
+        else
+            height += 3 * line + line / 2 + line + groups.Count * ui.Px(24);
+
+        return Math.Min(max, height);
+    }
+
     public void Draw(Ui ui, RectangleF area)
     {
         if (selection.IsEmpty)
@@ -80,11 +113,13 @@ public sealed class PropertiesPanel
 
         var wholeGrids = selection.IsWholeGrids ? selection.WholeGrids() : null;
         var wholeGrid = wholeGrids?.Count == 1 ? wholeGrids[0] : null;
-        var title = wholeGrid != null ? "SELECTED GRID"
-            : exactlyOneSubassembly ? $"SUBASSEMBLY  {selection.Count} BLOCKS"
-            : selection.Count == 1 ? "SELECTED BLOCK"
-            : $"SELECTED  {selection.Count} BLOCKS";
-        ui.Label(new Vector2(x, y + rowHeight / 2), title, Theme.Accent, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+        var title = wholeGrid != null ? "Selected grid"
+            : exactlyOneSubassembly ? "Subassembly"
+            : selection.Count == 1 ? "Selected block"
+            : "Selection";
+        ui.Caption(new Vector2(x, y + rowHeight / 2), title);
+        if (selection.Count > 1 && wholeGrid == null)
+            ui.Label(new Vector2(x + width, y + rowHeight / 2), Counts.Blocks(selection.Count), Theme.TextFaint, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
         y += rowHeight + gap;
 
         // The subassembly's name, changed by typing into it
@@ -204,7 +239,7 @@ public sealed class PropertiesPanel
 
         var viewport = new RectangleF(area.X, y, area.Width, area.Bottom - y);
         var itemHeight = ui.Px(24);
-        ui.Fill(viewport, Theme.Button * 0.5f);
+        ui.Fill(viewport, Theme.Pane);
         listScroll = ui.Scroll(viewport, listScroll, groups.Count * itemHeight, itemHeight * 3);
         using (ui.Clip(viewport))
         {
@@ -243,6 +278,17 @@ public sealed class PropertiesPanel
         Row(ui, x, width, ref y, "PCU", pcu.ToString("N0"));
         y += ui.LineHeight / 2;
         ui.Label(new Vector2(x, y), "Click one of its blocks to select just that block", Theme.TextDim, maxWidth: width);
+    }
+
+    /// <summary>Height of <see cref="DrawBlock"/> for the block.</summary>
+    private static float BlockHeight(Ui ui, MySlimBlock block)
+    {
+        var line = ui.LineHeight + ui.Px(4);
+        var rows = 10 + (block.FatBlock != null && block.FatBlock.IDModule != null ? 1 : 0);
+        var height = ui.Px(64) + ui.Px(10) + rows * line;
+        if (!string.IsNullOrEmpty(block.BlockDefinition.Context?.ModName))
+            height += 2 * ui.LineHeight + ui.Px(6);
+        return height;
     }
 
     private static void DrawBlock(Ui ui, RectangleF area, MySlimBlock block)
