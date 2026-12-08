@@ -25,6 +25,10 @@ public sealed class SymmetryMenu : IBarMenu
     private readonly Action<string, Color, int> showMessage;
     private bool showPlanes = true;
 
+    // What the rows were built for
+    private MyCubeGrid builtGrid;
+    private bool builtRotation;
+
     public SymmetryMenu(Ui ui, EditFocus focus, Selection selection, Action<string, Color, int> showMessage)
     {
         this.ui = ui;
@@ -57,11 +61,19 @@ public sealed class SymmetryMenu : IBarMenu
             SetPlane(grid, 0, Center(grid, 0), null);
     }
 
+    /// <summary>The focused grid changed, or its rotational symmetry was turned on or off.</summary>
+    public bool Outdated => focus.Grid != builtGrid || RotationOn(focus.Grid) != builtRotation;
+
+    private static bool RotationOn(MyCubeGrid grid) => grid != null && RotationalSymmetry.Of(grid).Enabled;
+
     public void Build(RowList rows, float rowHeight)
     {
+        builtGrid = focus.Grid;
+        builtRotation = RotationOn(builtGrid);
+
         var gap = ui.Px(4);
         rows.Add(rowHeight, DrawMirrorMode).Add(ui.Px(6));
-        if (focus.Grid == null)
+        if (builtGrid == null)
         {
             rows.Add(rowHeight, row => ui.Label(new Vector2(row.X, row.Center.Y), "Focus a grid to set its planes", Theme.TextDim,
                 MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER));
@@ -83,11 +95,14 @@ public sealed class SymmetryMenu : IBarMenu
         rows.Add(gap)
             .Add(rowHeight, row => showPlanes = ui.Checkbox(row, "Show planes and axis", showPlanes, "Draw the mirror planes and the rotation axis in the world"))
             .Add(ui.Px(10))
-            .Add(3 * rowHeight + 2 * gap, area =>
-            {
-                if (focus.Grid is { } grid)
-                    DrawRotation(new RectangleF(area.X, area.Y, area.Width, rowHeight), grid);
-            });
+            .Add(rowHeight, DrawRotationSwitch);
+        if (!builtRotation)
+            return;
+
+        rows.Add(gap)
+            .Add(rowHeight, DrawRotationAxis)
+            .Add(gap)
+            .Add(rowHeight, DrawRotationCenter);
     }
 
     private void DrawMirrorMode(RectangleF row)
@@ -99,22 +114,28 @@ public sealed class SymmetryMenu : IBarMenu
             SetMirrorMode(toggled);
     }
 
-    /// <summary>
-    /// Rotational symmetry of the focused grid: on or off, the axis turned around, two or four copies, and where the
-    /// axis goes through. Each change is an undo step.
-    /// </summary>
-    private void DrawRotation(RectangleF row, MyCubeGrid grid)
+    // Rotational symmetry of the focused grid: on or off, the axis turned around, two or four copies, and where the
+    // axis goes through. Each change is an undo step. A row draws nothing in the frame the grid goes away or the
+    // rotation is turned off, before the rows are built again.
+
+    private void DrawRotationSwitch(RectangleF row)
     {
+        if (focus.Grid is not { } grid)
+            return;
+
         var settings = RotationalSymmetry.Of(grid);
-        var gap = ui.Px(4);
         var enabled = ui.Checkbox(row, "Rotational symmetry", settings.Enabled,
             "Placing and removing blocks also does it turned around an axis, and the turned copies go along with selections, moves, copies and pastes");
         if (enabled != settings.Enabled)
             RotationalSymmetry.Change(grid, enabled ? "Rotational symmetry on" : "Rotational symmetry off", settings with { Enabled = enabled, Center = settings.Center ?? Center(grid) });
-        if (!settings.Enabled)
+    }
+
+    private void DrawRotationAxis(RectangleF row)
+    {
+        if (focus.Grid is not { } grid || RotationalSymmetry.Of(grid) is not { Enabled: true } settings)
             return;
 
-        row.Y += row.Height + gap;
+        var gap = ui.Px(4);
         var x = row.X;
         ui.Label(new Vector2(x, row.Center.Y), "Axis", Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         x += ui.Px(60);
@@ -136,10 +157,15 @@ public sealed class SymmetryMenu : IBarMenu
                 RotationalSymmetry.Change(grid, $"Rotational symmetry, {label}", settings with { Order = order });
             x += width + gap;
         }
+    }
 
-        row.Y += row.Height + gap;
-        const string centerLabel = "Axis to selection";
-        if (ui.Button(new RectangleF(row.X, row.Y, ui.ButtonWidth(centerLabel), row.Height), centerLabel, hint: "Put the axis through the middle of the selection, or of the grid"))
+    private void DrawRotationCenter(RectangleF row)
+    {
+        if (focus.Grid is not { } grid || RotationalSymmetry.Of(grid) is not { Enabled: true } settings)
+            return;
+
+        const string label = "Axis to selection";
+        if (ui.Button(new RectangleF(row.X, row.Y, ui.ButtonWidth(label), row.Height), label, hint: "Put the axis through the middle of the selection, or of the grid"))
             RotationalSymmetry.Change(grid, "Move the rotation axis", settings with { Center = Center(grid) });
     }
 

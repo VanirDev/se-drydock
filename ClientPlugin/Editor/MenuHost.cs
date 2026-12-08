@@ -12,11 +12,20 @@ public interface IBarMenu
     /// <summary>The menu's width, in pixels at 1080p.</summary>
     float Width { get; }
 
-    /// <summary>Adds the menu's rows, as it opens. A row of controls is <paramref name="rowHeight"/> high.</summary>
+    /// <summary>
+    /// Adds the menu's rows, as it opens and whenever <see cref="Outdated"/>. A row of controls is
+    /// <paramref name="rowHeight"/> high.
+    /// </summary>
     void Build(RowList rows, float rowHeight);
+
+    /// <summary>What the menu shows changed since the last <see cref="Build"/>, so its rows no longer fit.</summary>
+    bool Outdated { get; }
 }
 
-/// <summary>Draws the top bar's open menu in a popup under its button. A click outside the menu and its button closes it.</summary>
+/// <summary>
+/// Draws the top bar's open menu in a popup under its button, sized to its rows. A click outside the menu and its
+/// button closes it.
+/// </summary>
 public sealed class MenuHost
 {
     private readonly Ui ui;
@@ -43,7 +52,7 @@ public sealed class MenuHost
             return;
         }
 
-        if (built != item || builtScale != ui.Scale)
+        if (built != item || builtScale != ui.Scale || menu.Outdated)
         {
             rows.Clear();
             menu.Build(rows, ui.Px(26));

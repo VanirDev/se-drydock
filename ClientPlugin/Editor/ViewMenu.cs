@@ -41,6 +41,8 @@ public sealed class ViewMenu : IBarMenu
 
     public float Width => 280;
 
+    public bool Outdated => false;
+
     public void Build(RowList rows, float rowHeight)
     {
         var gap = ui.Px(4);
