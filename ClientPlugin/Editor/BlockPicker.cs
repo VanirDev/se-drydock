@@ -17,7 +17,8 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// Finds the grid and block under the mouse cursor: the nearest block whose model the ray from the camera through the
 /// cursor passes through, glass included. The ray goes on through the open parts of blocks that don't fill their
-/// cells, so the block seen behind them is the one picked.
+/// cells, so the block seen behind them is the one picked. A block with no model triangles to aim at (some modded
+/// models) is picked by its cells.
 /// </summary>
 public sealed class BlockPicker
 {
@@ -170,7 +171,7 @@ public sealed class BlockPicker
             if (!grid.TryGetCube(cell, out var cube) || !tested.Add(cube.CubeBlock))
                 continue;
 
-            if (!TryHitBlock(grid, cube, ref line, out var distance, out var hitNormal) || distance >= nearest)
+            if (!TryHitBlock(grid, cube.CubeBlock, cube, ref line, out var distance, out var hitNormal) || distance >= nearest)
                 continue;
 
             nearest = distance;
@@ -189,10 +190,7 @@ public sealed class BlockPicker
                 continue;
 
             tested.Add(fatBlock.SlimBlock);
-            var distance = double.MaxValue;
-            var hitNormal = Vector3.Zero;
-            HitEntity(fatBlock, ref line, ref distance, ref hitNormal);
-            if (distance >= nearest)
+            if (!TryHitBlock(grid, fatBlock.SlimBlock, null, ref line, out var distance, out var hitNormal) || distance >= nearest)
                 continue;
 
             nearest = distance;
@@ -203,31 +201,41 @@ public sealed class BlockPicker
         return block != null;
     }
 
-    private static bool TryHitBlock(MyCubeGrid grid, MyCube cube, ref LineD line, out double distance, out Vector3 normal)
+    /// <summary>
+    /// Where the line meets the block's model, or its cells when none of its models has triangles to search.
+    /// <paramref name="cube"/> is a cell of the block, for armour, which has no entity of its own.
+    /// </summary>
+    private static bool TryHitBlock(MyCubeGrid grid, MySlimBlock block, MyCube cube, ref LineD line, out double distance, out Vector3 normal)
     {
         distance = double.MaxValue;
         normal = Vector3.Zero;
 
-        var fatBlock = cube.CubeBlock.FatBlock;
-        if (fatBlock != null)
+        var modelled = false;
+        if (block.FatBlock != null)
         {
-            HitEntity(fatBlock, ref line, ref distance, ref normal);
+            HitEntity(block.FatBlock, ref line, ref distance, ref normal, ref modelled);
         }
-        else
+        else if (cube != null)
         {
-            // Armour is drawn from the grid's cube parts, not an entity of its own
+            // Armour is drawn from the grid's cube parts
             var gridWorld = grid.PositionComp.WorldMatrixRef;
             foreach (var part in cube.Parts)
-                HitModel(part.Model, grid, part.InstanceData.LocalMatrix * gridWorld, ref line, ref distance, ref normal);
+                modelled |= HitModel(part.Model, grid, part.InstanceData.LocalMatrix * gridWorld, ref line, ref distance, ref normal);
         }
+
+        if (!modelled)
+            HitCells(grid, block, ref line, ref distance, ref normal);
 
         return distance < double.MaxValue;
     }
 
-    /// <summary>The nearest hit on the model of the entity or its subparts (door panels, turret barrels).</summary>
-    private static void HitEntity(MyEntity entity, ref LineD line, ref double distance, ref Vector3 normal)
+    /// <summary>
+    /// The nearest hit on the model of the entity or its subparts (door panels, turret barrels). <paramref name="modelled"/>
+    /// is set when one of the models has triangles to search.
+    /// </summary>
+    private static void HitEntity(MyEntity entity, ref LineD line, ref double distance, ref Vector3 normal, ref bool modelled)
     {
-        HitModel(entity.ModelCollision, entity, entity.PositionComp.WorldMatrixRef, ref line, ref distance, ref normal);
+        modelled |= HitModel(entity.ModelCollision, entity, entity.PositionComp.WorldMatrixRef, ref line, ref distance, ref normal);
         HitGlass(entity.Model, entity.PositionComp.WorldMatrixRef, ref line, ref distance, ref normal);
 
         if (entity.Subparts == null)
@@ -236,29 +244,66 @@ public sealed class BlockPicker
         foreach (var subpart in entity.Subparts.Values)
         {
             if (!subpart.Closed && !subpart.MarkedForClose)
-                HitEntity(subpart, ref line, ref distance, ref normal);
+                HitEntity(subpart, ref line, ref distance, ref normal, ref modelled);
         }
     }
 
-    /// <summary>Where the line meets the model placed in the world by <paramref name="world"/>, if nearer than <paramref name="distance"/>.</summary>
-    private static void HitModel(MyModel model, IMyEntity entity, MatrixD world, ref LineD line, ref double distance, ref Vector3 normal)
+    /// <summary>
+    /// Where the line meets the model placed in the world by <paramref name="world"/>, if nearer than
+    /// <paramref name="distance"/>. False when the model has no triangles to search (no ModelBvh).
+    /// </summary>
+    private static bool HitModel(MyModel model, IMyEntity entity, MatrixD world, ref LineD line, ref double distance, ref Vector3 normal)
     {
         var triangles = model?.GetTrianglePruningStructure();
         if (triangles == null)
-            return;
+            return false;
 
         var toModel = MatrixD.Invert(world);
         var hit = triangles.GetIntersectionWithLine(entity, ref line, ref toModel, IntersectionFlags.ALL_TRIANGLES);
         if (!hit.HasValue)
-            return;
+            return true;
 
         // Through the matrix rather than the hit's own distance, which is in the model's units
         var hitDistance = Vector3D.Distance(line.From, Vector3D.Transform(hit.Value.IntersectionPointInObjectSpace, world));
-        if (hitDistance >= distance)
+        if (hitDistance < distance)
+        {
+            distance = hitDistance;
+            normal = Vector3.Normalize((Vector3)Vector3D.TransformNormal(hit.Value.NormalInObjectSpace, world));
+        }
+
+        return true;
+    }
+
+    /// <summary>Where the line enters the block's cells, if nearer than <paramref name="distance"/>, with the normal of the face it enters by.</summary>
+    private static void HitCells(MyCubeGrid grid, MySlimBlock block, ref LineD line, ref double distance, ref Vector3 normal)
+    {
+        var box = CellBox.ToLocal(CellBox.Of(block), grid.GridSize);
+        var toLocal = grid.PositionComp.WorldMatrixNormalizedInv;
+        var from = Vector3D.Transform(line.From, toLocal);
+        var direction = Vector3D.TransformNormal(line.Direction, toLocal);
+        var entry = box.Intersects(new RayD(from, direction));
+        if (!entry.HasValue || entry.Value >= distance)
             return;
 
-        distance = hitDistance;
-        normal = Vector3.Normalize((Vector3)Vector3D.TransformNormal(hit.Value.NormalInObjectSpace, world));
+        distance = entry.Value;
+        var point = from + direction * entry.Value;
+        var face = Vector3D.Zero;
+        var nearestFace = double.MaxValue;
+        for (var axis = 0; axis < 3; axis++)
+        {
+            for (var side = -1; side <= 1; side += 2)
+            {
+                var off = Math.Abs(point.GetDim(axis) - (side < 0 ? box.Min.GetDim(axis) : box.Max.GetDim(axis)));
+                if (off >= nearestFace)
+                    continue;
+
+                nearestFace = off;
+                face = Vector3D.Zero;
+                face.SetDim(axis, side);
+            }
+        }
+
+        normal = Vector3.Normalize((Vector3)Vector3D.TransformNormal(face, grid.PositionComp.WorldMatrixRef));
     }
 
     // The glass of each model, three corners per triangle in the model's space
