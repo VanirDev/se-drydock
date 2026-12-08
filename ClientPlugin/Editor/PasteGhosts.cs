@@ -14,7 +14,7 @@ public static class PasteGhosts
     private static readonly CopyGhosts Ghosts = new CopyGhosts(maxShellCells: 6000);
 
     /// <summary>Once per frame: the ghosts while pasting.</summary>
-    public static void Draw()
+    public static void Draw(ScreenLines lines)
     {
         var grid = CopyPaste.IsPasting ? CopyPaste.Target : null;
         var previews = CopyPaste.PreviewGrids;
@@ -27,7 +27,7 @@ public static class PasteGhosts
         }
 
         var preview = previews[0];
-        Ghosts.Draw(grid, $"{mapping.Translation} {mapping.Forward} {mapping.Up} {preview.BlocksCount}", () => Landed(preview, mapping));
+        Ghosts.Draw(lines, grid, $"{mapping.Translation} {mapping.Forward} {mapping.Up} {preview.BlocksCount}", () => Landed(preview, mapping));
     }
 
     /// <summary>The preview's blocks as they will land on the grid.</summary>

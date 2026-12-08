@@ -442,19 +442,19 @@ public sealed class PaintTool
     }
 
     /// <summary>Outlines the blocks the tool paints.</summary>
-    public void Draw()
+    public void Draw(ScreenLines lines)
     {
         if (!InUse)
             return;
 
         if (eyedropBlock != null && SlimBlocks.IsLive(eyedropBlock))
         {
-            Overlay.DrawFindHighlight(eyedropBlock);
+            Overlay.DrawFindHighlight(lines, eyedropBlock);
             return;
         }
 
         if (targets.Count > 0 && targetSplit.IsAlive)
-            Overlay.DrawTarget(targetSplit);
+            Overlay.DrawTarget(lines, targetSplit);
     }
 
     /// <summary>

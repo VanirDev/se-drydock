@@ -131,7 +131,7 @@ public static class BuilderEdits
     /// the copies of an area being removed (Ctrl + right drag) in red, and in red what a right click removes besides
     /// the block under the cursor (the builder outlines that one). Nothing while the ghost block is hidden.
     /// </summary>
-    public static void Draw()
+    public static void Draw(ScreenLines lines)
     {
         var builder = MyCubeBuilder.Static;
         if (builder?.IsActivated != true || ShipyardController.HideBuilderGhost)
@@ -140,17 +140,17 @@ public static class BuilderEdits
             return;
         }
 
-        DrawCopies(builder);
+        DrawCopies(lines, builder);
 
         if (Target is not { } target)
             return;
 
         var removes = Targets.Of(target);
         if (removes.Leads.Count > 1 || removes.Copies.Count > 0)
-            Overlay.DrawRemoval(removes);
+            Overlay.DrawRemoval(lines, removes);
     }
 
-    private static void DrawCopies(MyCubeBuilder builder)
+    private static void DrawCopies(ScreenLines lines, MyCubeBuilder builder)
     {
         var grid = CurrentGrid(builder);
         var definition = builder.CurrentBlockDefinition;
@@ -166,13 +166,13 @@ public static class BuilderEdits
             Ghosts.Reset();
             var area = new BoundingBoxI(Vector3I.Min(space.m_startRemove.Value, space.m_continueBuild.Value), Vector3I.Max(space.m_startRemove.Value, space.m_continueBuild.Value));
             foreach (var copy in Symmetry.Of(grid))
-                Overlay.DrawGhostBox(grid, copy.Apply(area), Overlay.RemovalColor);
+                Overlay.DrawGhostBox(lines, grid, copy.Apply(area), Overlay.RemovalColor);
             return;
         }
 
         var orientation = new MyBlockOrientation(Base6Directions.GetForward(ref space.m_localMatrixAdd), Base6Directions.GetUp(ref space.m_localMatrixAdd));
         var key = $"{definition.Id} {space.m_min} {orientation.Forward} {orientation.Up} {space.m_startBuild} {space.m_continueBuild}";
-        Ghosts.Draw(grid, key, () => Placements(definition, space, orientation));
+        Ghosts.Draw(lines, grid, key, () => Placements(definition, space, orientation));
     }
 
     /// <summary>The block in hand, or the line or plane of them a drag places.</summary>

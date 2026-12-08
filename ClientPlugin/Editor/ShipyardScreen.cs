@@ -43,6 +43,7 @@ public sealed class ShipyardScreen : MyModScreen
     private readonly MenuHost menus;
     private readonly VariantPane variants;
     private readonly MessageBar messages = new MessageBar();
+    private readonly ScreenLines lines;
 
     private readonly EditFocus focus = new EditFocus();
     private readonly ExplorerPanel explorer = new ExplorerPanel();
@@ -97,6 +98,7 @@ public sealed class ShipyardScreen : MyModScreen
         symmetryMenu = new SymmetryMenu(ui, focus, selection, ShowMessage);
         sceneMenu = new SceneMenu(ui, camera);
         layout = new EditorLayout(ui, explorer, properties);
+        lines = new ScreenLines(ui);
         topBar = new TopBar(ui, layout, undo, () => side.ShowsPaint, () => symmetryMenu.IsOn);
         topBar.BuildClicked += Build;
         topBar.ToolClicked += SwitchTool;
@@ -200,6 +202,7 @@ public sealed class ShipyardScreen : MyModScreen
         clipboard.Close();
         UndoHistory.Recording = false;
         BuilderEdits.Close();
+        lines.Clear();
         Overlay.ForgetShells();
         Patches.RotationHintsPlacementPatch.Area = null;
 
@@ -599,28 +602,28 @@ public sealed class ShipyardScreen : MyModScreen
 
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
-        Overlay.Ui = ui;
-        transform.DrawUnder();
-        Overlay.DrawSelection(selection, tint: Config.Current.SelectionTint && transform.Tool != EditTool.Paint);
-        subassemblies.Draw();
-        paint.Draw();
-        side.DrawWorld();
-        PasteGhosts.Draw();
-        BuilderEdits.Draw();
+        transform.DrawUnder(lines);
+        Overlay.DrawSelection(lines, selection, tint: Config.Current.SelectionTint && transform.Tool != EditTool.Paint);
+        subassemblies.Draw(lines);
+        paint.Draw(lines);
+        side.DrawWorld(lines);
+        PasteGhosts.Draw(lines);
+        BuilderEdits.Draw(lines);
         if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle && !paint.InUse && !CopyPaste.IsPasting)
         {
             // Another grid is picked as a whole first
             if (selectTool.PicksWholeGrid(picker.Block))
-                Overlay.DrawGridBox(picker.Grid, hovered: true);
+                Overlay.DrawGridBox(lines, picker.Grid, hovered: true);
             else
-                Overlay.DrawTarget(Targets.Of(picker.Block));
+                Overlay.DrawTarget(lines, Targets.Of(picker.Block));
         }
 
         if (drag != DragMode.None)
             Overlay.DrawPivot(camera);
 
-        symmetryMenu.DrawPlanes(topBar.OpenMenu == TopBarItem.Symmetry);
+        symmetryMenu.DrawPlanes(lines, topBar.OpenMenu == TopBarItem.Symmetry);
         sceneMenu.DrawWorld(topBar.OpenMenu == TopBarItem.Scene);
+        lines.Draw();
 
         // The handles over the outlines
         transform.Draw();

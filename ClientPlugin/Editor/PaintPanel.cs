@@ -124,13 +124,13 @@ public sealed class PaintPanel
     }
 
     /// <summary>Outlines the blocks of the colour in use under the cursor in the list.</summary>
-    public void DrawWorld()
+    public void DrawWorld(ScreenLines lines)
     {
         var use = hovered ?? editing;
         if (use == null)
             return;
 
-        Overlay.DrawFindShell(use.Blocks.Where(SlimBlocks.IsLive));
+        Overlay.DrawFindShell(lines, use.Blocks.Where(SlimBlocks.IsLive));
     }
 
     #region Picker

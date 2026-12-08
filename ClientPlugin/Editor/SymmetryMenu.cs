@@ -192,7 +192,7 @@ public sealed class SymmetryMenu : IBarMenu
     }
 
     /// <summary>The focused grid's planes while mirror mode is on and its rotation axis while that is on (always while the menu is open).</summary>
-    public void DrawPlanes(bool menuOpen)
+    public void DrawPlanes(ScreenLines lines, bool menuOpen)
     {
         var grid = focus.Grid;
         if (grid == null || (!menuOpen && !showPlanes))
@@ -200,7 +200,7 @@ public sealed class SymmetryMenu : IBarMenu
 
         var rotation = RotationalSymmetry.Of(grid);
         if (rotation.Enabled && rotation.Center.HasValue)
-            Overlay.DrawRotationAxis(grid, rotation.Axis, rotation.Center.Value, rotation.Order);
+            Overlay.DrawRotationAxis(lines, grid, rotation.Axis, rotation.Center.Value, rotation.Order);
 
         if (!menuOpen && !BuilderEdits.MirrorMode)
             return;
@@ -209,7 +209,7 @@ public sealed class SymmetryMenu : IBarMenu
         {
             var doubled = Symmetry.PlaneDoubled(grid, axis);
             if (doubled.HasValue)
-                Overlay.DrawMirrorPlane(grid, axis, doubled.Value);
+                Overlay.DrawMirrorPlane(lines, grid, axis, doubled.Value);
         }
     }
 }

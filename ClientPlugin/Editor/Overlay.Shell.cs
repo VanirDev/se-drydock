@@ -19,9 +19,6 @@ public static partial class Overlay
     // How far off the blocks' faces the tint is drawn, in cells
     private const float ShellLift = 0.03f;
 
-    // The dark edges along a line with a halo
-    private static readonly Color HaloColor = new Color(0, 0, 0, 150);
-
     // A solid fill that stays fully visible right up to the faces it is drawn on: the game's Square fades out near
     // surfaces like soft particles, and the shell is only a few centimetres off the blocks
     private static readonly MyStringId ShellMaterial = MyStringId.GetOrCompute("ShipyardShellLine");
@@ -51,32 +48,25 @@ public static partial class Overlay
     /// Blocks drawn as one shell per grid: the edges where the surface they make up ends or turns a corner, and, with
     /// a <paramref name="tint"/>, their faces that face away from the other blocks. Blocks next to each other read as
     /// one region and a block left out among them shows as a gap, which an outline around each block hides (its
-    /// neighbours' outlines draw its edges too). The edges are lines on the screen, only where the camera sees one
-    /// of the faces they join, and with <paramref name="faintHidden"/> faint where it sees neither. With a
-    /// <paramref name="halo"/> the seen lines have dark edges, so they read on blocks of their own colour.
+    /// neighbours' outlines draw its edges too). The edges are lines on the screen where the camera sees one of the
+    /// faces they join. With a <paramref name="halo"/> they have dark edges, so they read on blocks of their own
+    /// colour, and are faint where the camera sees neither face.
     /// </summary>
-    public static void DrawShell(IEnumerable<MySlimBlock> blocks, Color line, Color? tint = null, float widthScale = 1f, bool halo = false,
-        bool faintHidden = false)
+    public static void DrawShell(ScreenLines lines, IEnumerable<MySlimBlock> blocks, Color line, Color? tint = null, float widthScale = 1f, bool halo = false)
     {
-        ShellSeen.Clear();
-        ShellHidden.Clear();
-        AddShellLines(blocks, tint, ShellSeen, faintHidden ? ShellHidden : null);
-
-        if (faintHidden)
-            DrawLines(ShellHidden, Faint(line), widthScale);
-        DrawLines(ShellSeen, line, widthScale, halo);
+        foreach (var shell in BlockShells.Get(null, blocks, MakeShells))
+            shell.AddTo(lines, line, tint, widthScale, halo);
     }
 
     /// <summary>The shell of cells of the grid, as <see cref="DrawShell"/> draws blocks.</summary>
-    public static void DrawCellShell(MyCubeGrid grid, ICollection<Vector3I> cells, Color line, Color? tint = null, float widthScale = 1f, bool halo = false)
+    public static void DrawCellShell(ScreenLines lines, MyCubeGrid grid, ICollection<Vector3I> cells, Color line, Color? tint = null, float widthScale = 1f,
+        bool halo = false)
     {
         if (cells.Count == 0 || grid == null || grid.MarkedForClose)
             return;
 
-        ShellSeen.Clear();
         foreach (var shell in CellShells.Get(grid, cells, set => new List<Shell> { new Shell(grid, set) }))
-            shell.AddTo(tint, ShellSeen, null);
-        DrawLines(ShellSeen, line, widthScale, halo);
+            shell.AddTo(lines, line, tint, widthScale, halo);
     }
 
     /// <summary>Lets go of the shells kept from frame to frame, and the grids and blocks they hold.</summary>
@@ -84,27 +74,10 @@ public static partial class Overlay
     {
         BlockShells.Clear();
         CellShells.Clear();
-        ShellSeen.Clear();
-        ShellHidden.Clear();
     }
-
-    private static readonly List<(Vector3D From, Vector3D To)> ShellSeen = new List<(Vector3D From, Vector3D To)>();
-    private static readonly List<(Vector3D From, Vector3D To)> ShellHidden = new List<(Vector3D From, Vector3D To)>();
 
     private static readonly ShellCache<MySlimBlock> BlockShells = new ShellCache<MySlimBlock>();
     private static readonly ShellCache<Vector3I> CellShells = new ShellCache<Vector3I>();
-
-    /// <summary>
-    /// The edges of the blocks' shell, per grid as <see cref="DrawShell"/> finds them: into <paramref name="seen"/> where
-    /// the camera sees a face they join, and the rest into <paramref name="hidden"/> when it is given. With a
-    /// <paramref name="tint"/> their outer faces are tinted.
-    /// </summary>
-    private static void AddShellLines(IEnumerable<MySlimBlock> blocks, Color? tint, List<(Vector3D From, Vector3D To)> seen,
-        List<(Vector3D From, Vector3D To)> hidden)
-    {
-        foreach (var shell in BlockShells.Get(null, blocks, MakeShells))
-            shell.AddTo(tint, seen, hidden);
-    }
 
     private static List<Shell> MakeShells(HashSet<MySlimBlock> blocks)
     {
@@ -334,10 +307,10 @@ public static partial class Overlay
         public bool IsCurrent => !grid.MarkedForClose && GridRevisions.Of(grid) == revision;
 
         /// <summary>
-        /// Adds the lines the camera sees now to <paramref name="seenLines"/>, and the others to
-        /// <paramref name="hiddenLines"/> when it is given. With a <paramref name="tint"/> the faces are tinted.
+        /// Adds the lines the camera sees now, and with a <paramref name="halo"/> the others faint. With a
+        /// <paramref name="tint"/> the faces are tinted.
         /// </summary>
-        public void AddTo(Color? tint, List<(Vector3D From, Vector3D To)> seenLines, List<(Vector3D From, Vector3D To)> hiddenLines)
+        public void AddTo(ScreenLines lines, Color line, Color? tint, float widthScale, bool halo)
         {
             var world = WorldOf(grid);
             var size = grid.GridSize;
@@ -360,8 +333,9 @@ public static partial class Overlay
                 placedAt = world;
             }
 
-            seenLines.AddRange(seen);
-            hiddenLines?.AddRange(hidden);
+            lines.Add(seen, line, widthScale, halo);
+            if (halo)
+                lines.AddFaint(hidden, line, widthScale);
 
             if (!tint.HasValue)
                 return;
@@ -622,14 +596,14 @@ public static partial class Overlay
         }
 
         /// <summary>
-        /// Adds the line in the world, about a cell at a time, to <paramref name="seen"/> where nothing is in front of
-        /// it and to <paramref name="hidden"/> where the grid is, each straight stretch as one line.
+        /// Adds the line in the world, looked at about a cell at a time: in <paramref name="color"/> where nothing is in
+        /// front of it and faint where the grid is, each straight stretch as one line.
         /// </summary>
-        public void Split(Vector3D from, Vector3D to, List<(Vector3D From, Vector3D To)> seen, List<(Vector3D From, Vector3D To)> hidden)
+        public void Split(Vector3D from, Vector3D to, ScreenLines lines, Color color)
         {
             if (!camera.HasValue)
             {
-                seen.Add((from, to));
+                lines.Add(from, to, color);
                 return;
             }
 
@@ -644,7 +618,12 @@ public static partial class Overlay
                 if (i < pieces && pieceHidden == runHidden)
                     continue;
 
-                (runHidden ? hidden : seen).Add((Vector3D.Lerp(from, to, (double)runStart / pieces), Vector3D.Lerp(from, to, (double)i / pieces)));
+                var start = Vector3D.Lerp(from, to, (double)runStart / pieces);
+                var end = Vector3D.Lerp(from, to, (double)i / pieces);
+                if (runHidden)
+                    lines.AddFaint(start, end, color);
+                else
+                    lines.Add(start, end, color);
                 runStart = i;
                 runHidden = pieceHidden;
             }
@@ -731,10 +710,11 @@ public static partial class Overlay
     public static readonly Color RemovalColor = new Color(255, 60, 50);
 
     /// <summary>A see-through ghost of blocks to come: the shell of their cells, with tinted faces.</summary>
-    public static void DrawGhost(MyCubeGrid grid, ICollection<Vector3I> cells, Color color) => DrawCellShell(grid, cells, color, color * 0.2f, halo: true);
+    public static void DrawGhost(ScreenLines lines, MyCubeGrid grid, ICollection<Vector3I> cells, Color color) =>
+        DrawCellShell(lines, grid, cells, color, color * 0.2f, halo: true);
 
     /// <summary>A box around cells of the grid, for more cells than a ghost is drawn for.</summary>
-    public static void DrawGhostBox(MyCubeGrid grid, ICollection<Vector3I> cells, Color color)
+    public static void DrawGhostBox(ScreenLines lines, MyCubeGrid grid, ICollection<Vector3I> cells, Color color)
     {
         if (cells.Count == 0 || grid == null || grid.MarkedForClose)
             return;
@@ -747,21 +727,21 @@ public static partial class Overlay
             max = Vector3I.Max(max, cell);
         }
 
-        DrawGhostBox(grid, new BoundingBoxI(min, max), color);
+        DrawGhostBox(lines, grid, new BoundingBoxI(min, max), color);
     }
 
-    public static void DrawGhostBox(MyCubeGrid grid, BoundingBoxI cells, Color color)
+    public static void DrawGhostBox(ScreenLines lines, MyCubeGrid grid, BoundingBoxI cells, Color color)
     {
         if (grid != null && !grid.MarkedForClose)
-            DrawCellBox(grid, cells, color, 0.05);
+            DrawCellBox(lines, grid, cells, color, 0.05);
     }
 
     /// <summary>
     /// What a right click with a block in hand removes besides the block the builder outlines, in red: the symmetric
     /// copies, and the whole subassembly (with the block itself, so it reads as one shell).
     /// </summary>
-    public static void DrawRemoval(SymmetrySplit split) =>
-        DrawShell((split.Leads.Count > 1 ? split.All : split.Followers).Take(MaxTargetOutlines), RemovalColor, RemovalColor * 0.2f, halo: true);
+    public static void DrawRemoval(ScreenLines lines, SymmetrySplit split) =>
+        DrawShell(lines, (split.Leads.Count > 1 ? split.All : split.Followers).Take(MaxTargetOutlines), RemovalColor, RemovalColor * 0.2f, halo: true);
 
     /// <summary>Two axes along a face with the normal.</summary>
     private static (Vector3I U, Vector3I V) Tangents(Vector3I normal) =>

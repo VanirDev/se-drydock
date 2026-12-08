@@ -394,18 +394,17 @@ public sealed class TransformTool
     #region Drawing
 
     /// <summary>What goes under the outlines of the selection: the selection volume's box.</summary>
-    public void DrawUnder()
+    public void DrawUnder(ScreenLines lines)
     {
         if (IsVolumeShown)
-            volume.DrawBox(ui);
+            volume.DrawBox(lines);
+        if (move != null)
+            DrawMoveTarget(lines);
     }
 
     /// <summary>The handles in the world, and where a waiting move puts the blocks.</summary>
     public void Draw()
     {
-        if (move != null)
-            DrawMoveTarget();
-
         if (IsVolumeShown)
             volume.Draw(ui);
 
@@ -414,17 +413,17 @@ public sealed class TransformTool
     }
 
     /// <summary>Box around where the blocks go, in the colour of what applying would do, and the blocks in the way.</summary>
-    private void DrawMoveTarget()
+    private void DrawMoveTarget(ScreenLines lines)
     {
         if (move.Outcome == MoveOutcome.Unchanged)
             return;
 
         var grid = move.Grid;
-        Screen3D.Box(ui, grid.WorldMatrix, CellBox.ToLocal(move.TargetBounds, grid.GridSize), move.Color, Math.Max(1f, 1.5f * ui.Scale));
+        Overlay.DrawBox(lines, grid, grid.WorldMatrix, CellBox.ToLocal(move.TargetBounds, grid.GridSize), move.Color);
         foreach (var symmetric in move.SymmetricTargets())
-            Screen3D.Box(ui, grid.WorldMatrix, CellBox.ToLocal(symmetric, grid.GridSize), move.Color * 0.6f, Math.Max(1f, 1.2f * ui.Scale));
+            Overlay.DrawBox(lines, grid, grid.WorldMatrix, CellBox.ToLocal(symmetric, grid.GridSize), move.Color * 0.6f);
 
-        Overlay.DrawObstructions(move.Obstructions.Take(MaxObstructionOutlines));
+        Overlay.DrawObstructions(lines, move.Obstructions.Take(MaxObstructionOutlines));
     }
 
     /// <summary>While a (blocked) move waits: what is in the way, with Cancel, centred under <paramref name="topCenter"/>.</summary>

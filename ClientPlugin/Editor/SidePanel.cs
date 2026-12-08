@@ -34,10 +34,10 @@ public sealed class SidePanel
     }
 
     /// <summary>What the panel highlights in the world. Call before the panels are drawn.</summary>
-    public void DrawWorld()
+    public void DrawWorld(ScreenLines lines)
     {
         if (ShowsPaint)
-            paint.DrawWorld();
+            paint.DrawWorld(lines);
     }
 
     /// <summary>The panel, unless the user hid it (<see cref="Config.ShowSidePanel"/>).</summary>

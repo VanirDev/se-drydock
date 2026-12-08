@@ -189,7 +189,7 @@ public sealed class SubassemblyTool
     }
 
     /// <summary>A box around each subassembly the selection holds completely, and around the opened one.</summary>
-    public void Draw()
+    public void Draw(ScreenLines lines)
     {
         if (SubassemblyScope.Opened is { } opened)
         {
@@ -200,7 +200,7 @@ public sealed class SubassemblyTool
             }
 
             if (openedBox.Box is { } box)
-                Overlay.DrawOpenedBox(SubassemblyScope.OpenedGrid, box);
+                Overlay.DrawOpenedBox(lines, SubassemblyScope.OpenedGrid, box);
         }
 
         if (boxesSelection != selection.Version || boxesSubassemblies != SubassemblyScope.Version || selectedBoxes.Any(box => box.Grid.MarkedForClose))
@@ -219,7 +219,7 @@ public sealed class SubassemblyTool
         }
 
         foreach (var (grid, box) in selectedBoxes)
-            Overlay.DrawCellBox(grid, box);
+            Overlay.DrawCellBox(lines, grid, box);
     }
 
     // The boxes Draw draws around selected subassemblies, worked out again when the selection or the subassemblies change
