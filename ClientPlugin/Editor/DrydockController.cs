@@ -12,9 +12,9 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// Watches for the editor hotkey and opens the editor when the session allows it.
 /// </summary>
-public static class ShipyardController
+public static class DrydockController
 {
-    private static ShipyardScreen screen;
+    private static DrydockScreen screen;
 
     public static bool IsOpen => screen?.IsOpen == true;
 
@@ -60,7 +60,7 @@ public static class ShipyardController
             return;
         }
 
-        screen = new ShipyardScreen();
+        screen = new DrydockScreen();
         screen.Open();
     }
 
@@ -68,13 +68,13 @@ public static class ShipyardController
     {
         if (Sync.MultiplayerActive)
         {
-            reason = "Shipyard works only in offline single player worlds";
+            reason = "Drydock works only in offline single player worlds";
             return false;
         }
 
         if (!MySession.Static.CreativeMode)
         {
-            reason = "Shipyard works only in creative worlds";
+            reason = "Drydock works only in creative worlds";
             return false;
         }
 

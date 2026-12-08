@@ -17,7 +17,7 @@ namespace ClientPlugin;
 // ReSharper disable once UnusedType.Global
 public class Plugin : IPlugin
 {
-    public const string Name = "Shipyard";
+    public const string Name = "Drydock";
     public static Plugin Instance { get; private set; }
     private SettingsGenerator settingsGenerator;
 
@@ -53,7 +53,7 @@ public class Plugin : IPlugin
 
     public void Update()
     {
-        ShipyardController.Update();
+        DrydockController.Update();
     }
 
     // ReSharper disable once UnusedMember.Global

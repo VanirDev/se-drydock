@@ -134,7 +134,7 @@ public sealed class PalettePanel
                 var isSelected = entry.Block != null && selected != null && IsSamePair(entry.Block, selected);
                 var hint = entry.Definition.DisplayNameText;
                 if (entry.Block == null)
-                    hint += " (not usable in Shipyard)";
+                    hint += " (not usable in Drydock)";
 
                 // Click to build with the block, or drag the tile onto a toolbar slot
                 var isNew = entry.NewContent?.IsNewContent() == true;

@@ -114,7 +114,7 @@ public static class Icons
         var rows = columns > 0 ? (count + columns - 1) / columns : 0;
         var textureSize = new Vector2I(CeilingPowerOfTwo(columns * cell), CeilingPowerOfTwo(rows * cell));
         var texture = columns > 0 && textureSize.Y <= limit
-            ? textures.Create("ShipyardIcons", textureSize, MyGeneratedTextureFormat.Linear)
+            ? textures.Create("DrydockIcons", textureSize, MyGeneratedTextureFormat.Linear)
             : null;
         if (texture == null)
         {

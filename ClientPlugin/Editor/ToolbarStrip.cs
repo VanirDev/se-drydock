@@ -254,7 +254,7 @@ public sealed class ToolbarStrip
             return $"Empty slot {slot + 1}";
 
         var name = (item as MyToolbarItemDefinition)?.Definition?.DisplayNameText ?? item.DisplayName?.ToString();
-        return item is MyToolbarItemCubeBlock ? name : $"{name} (not usable in Shipyard)";
+        return item is MyToolbarItemCubeBlock ? name : $"{name} (not usable in Drydock)";
     }
 
     private static RectangleF Union(RectangleF a, RectangleF b)
@@ -291,7 +291,7 @@ public sealed class ToolbarStrip
 
         if (item is not MyToolbarItemCubeBlock)
         {
-            notify?.Invoke("Only blocks can be used in Shipyard");
+            notify?.Invoke("Only blocks can be used in Drydock");
             return;
         }
 

@@ -17,7 +17,7 @@ public static class HideBuilderGhostPatch
     // ReSharper disable once UnusedMember.Local
     private static bool Prefix(MyCubeBuilder __instance)
     {
-        if (!ShipyardController.HideBuilderGhost)
+        if (!DrydockController.HideBuilderGhost)
             return true;
 
         // Same as the builder does when it has nothing to show

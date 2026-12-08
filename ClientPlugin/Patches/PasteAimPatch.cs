@@ -17,7 +17,7 @@ public static class PasteAimPatch
     // ReSharper disable once UnusedMember.Local
     private static bool Prefix(ref MatrixD __result)
     {
-        if (!ShipyardController.IsOpen || MyBlockBuilderBase.PlacementProvider == null || MySector.MainCamera == null)
+        if (!DrydockController.IsOpen || MyBlockBuilderBase.PlacementProvider == null || MySector.MainCamera == null)
             return true;
 
         var direction = MyBlockBuilderBase.IntersectionDirection;
@@ -47,7 +47,7 @@ public static class PasteSnapReachPatch
     private static void Prefix(MyGridClipboard __instance, out float __state)
     {
         __state = -1f;
-        if (!ShipyardController.IsOpen)
+        if (!DrydockController.IsOpen)
             return;
 
         __state = DragDistance(__instance);

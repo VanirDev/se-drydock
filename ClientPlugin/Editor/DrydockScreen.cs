@@ -21,7 +21,7 @@ namespace ClientPlugin.Editor;
 /// drives the spectator camera as a CAD-style orbit camera and draws the editor UI.
 /// Building goes through the game's own block builder, aimed with the mouse instead of the crosshair.
 /// </summary>
-public sealed class ShipyardScreen : MyModScreen
+public sealed class DrydockScreen : MyModScreen
 {
     private readonly OrbitCamera camera = new OrbitCamera();
     private readonly BlockPicker picker = new BlockPicker();
@@ -78,8 +78,8 @@ public sealed class ShipyardScreen : MyModScreen
 
     private static MyCubeBuilder Builder => MyCubeBuilder.Static;
 
-    public ShipyardScreen()
-        : base("Shipyard")
+    public DrydockScreen()
+        : base("Drydock")
     {
         toolbar = new ToolbarStrip(text => ShowMessage(text, Color.OrangeRed));
         selectTool = new SelectTool(selection, focus);
@@ -129,7 +129,7 @@ public sealed class ShipyardScreen : MyModScreen
         var session = MySession.Static;
         previousCameraMode = session.GetCameraControllerEnum();
         previousSpectatorView = MySpectator.Static.GetViewMatrix();
-        ShipyardController.CameraBeforeEditor = (previousCameraMode, previousSpectatorView);
+        DrydockController.CameraBeforeEditor = (previousCameraMode, previousSpectatorView);
 
         // Third person movement leaves a pending "save camera settings" request that is only processed while
         // the camera is not first person. The editor's camera would process it and store third person for the
@@ -192,8 +192,8 @@ public sealed class ShipyardScreen : MyModScreen
         selection.Clear();
         SubassemblyScope.CloseAll();
         toolbar.Close();
-        ShipyardController.HideBuilderGhost = false;
-        ShipyardController.CameraBeforeEditor = null;
+        DrydockController.HideBuilderGhost = false;
+        DrydockController.CameraBeforeEditor = null;
         topBar.CloseMenu();
         Scene.LightDirection = null;
         MySector.ResetEyeAdaptation = true;
@@ -204,7 +204,7 @@ public sealed class ShipyardScreen : MyModScreen
         BuilderEdits.Close();
         lines.Clear();
         Overlay.ForgetShells();
-        ShipyardController.RotationCubeArea = null;
+        DrydockController.RotationCubeArea = null;
 
         // The grids that are in pieces split now, the editor asked before closing
         HeldSplits.End(isUnloading);
@@ -344,7 +344,7 @@ public sealed class ShipyardScreen : MyModScreen
 
     protected override void OnHandleInput()
     {
-        // The editor hotkey is handled by ShipyardController, both for opening and closing
+        // The editor hotkey is handled by DrydockController, both for opening and closing
         var input = MyInput.Static;
         menuClosedThisFrame = false;
         UpdateRay();
@@ -526,7 +526,7 @@ public sealed class ShipyardScreen : MyModScreen
     {
         drag = mode;
         dragAnchor = input.GetMousePosition();
-        ShipyardController.HideBuilderGhost = true;
+        DrydockController.HideBuilderGhost = true;
     }
 
     private void ContinueDrag(IMyInput input)
@@ -551,7 +551,7 @@ public sealed class ShipyardScreen : MyModScreen
             return;
 
         drag = DragMode.None;
-        ShipyardController.HideBuilderGhost = false;
+        DrydockController.HideBuilderGhost = false;
     }
 
     private void HandlePanelKeys(IMyInput input)
@@ -593,7 +593,7 @@ public sealed class ShipyardScreen : MyModScreen
         ui.Begin();
 
         // The ghost block follows the cursor, hide it while the cursor is over the editor's panels and toolbar
-        ShipyardController.HideBuilderGhost = drag != DragMode.None || ui.MouseOverUi;
+        DrydockController.HideBuilderGhost = drag != DragMode.None || ui.MouseOverUi;
 
         if (drag == DragMode.None && ui.HasMouse && !ui.MouseOverUi)
             picker.Update(ui.Mouse);
@@ -645,7 +645,7 @@ public sealed class ShipyardScreen : MyModScreen
 
         // The block builder's rotation cube, in the free space at the top right, clear of the panels
         var free = layout.Free(bar.Bottom + layout.Gap);
-        ShipyardController.RotationCubeArea = layout.RotationCube(free);
+        DrydockController.RotationCubeArea = layout.RotationCube(free);
 
         toolbar.Draw(ui, BuilderBlocks.IsActiveBlock);
         messages.Draw(ui, (toolbar.Area.Width > 0 ? toolbar.Area.Y : ui.Screen.Bottom - layout.Margin) - layout.Gap);

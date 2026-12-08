@@ -100,7 +100,7 @@ public static class Scene
                 return null;
 
             // The shade is part of the name, the renderer keeps textures by path
-            var name = $"Shipyard{background}{shade}";
+            var name = $"Drydock{background}{shade}";
 
             try
             {

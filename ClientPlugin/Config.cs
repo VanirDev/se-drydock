@@ -34,10 +34,10 @@ public class Config : INotifyPropertyChanged
 
     #region User interface
 
-    public readonly string Title = "Shipyard";
+    public readonly string Title = "Drydock";
 
     [Separator("Editor")]
-    [Keybind(description: "Opens and closes the Shipyard editor. Right click to unbind.")]
+    [Keybind(description: "Opens and closes the Drydock editor. Right click to unbind.")]
     public Binding ToggleEditor
     {
         get => toggleEditor;

@@ -5,10 +5,10 @@
     <Id>D168CAAB-D398-41C3-B2AB-93233B6211A8</Id>
 
     <!-- GitHub repository ID -->
-    <RepoId>VanirDev/se-shipyard</RepoId>
+    <RepoId>VanirDev/se-drydock</RepoId>
 
     <!-- The name of your plugin that will appear in the plugin list -->
-    <FriendlyName>Shipyard</FriendlyName>
+    <FriendlyName>Drydock</FriendlyName>
 
     <!-- The author name that you want to appear in the plugin list -->
     <Author>VanirDev</Author>
@@ -17,7 +17,7 @@
     <Tooltip>CAD-style, mouse driven ship editor for offline creative worlds</Tooltip>
 
     <!-- Optional plugin description. If omitted, this will be the same as the Tooltip. 1000 characters max. -->
-    <Description>Shipyard adds a CAD-style ship editor to Space Engineers.
+    <Description>Drydock adds a CAD-style ship editor to Space Engineers.
 
         Orbit, pan and zoom around your ship with the mouse, pick blocks under the cursor and work from panels
         instead of flying around in first person. Works in offline single player creative worlds.

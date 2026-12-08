@@ -14,7 +14,7 @@ public static class SceneEnvironmentPatch
     // ReSharper disable once UnusedMember.Local
     private static void Prefix(ref MyEnvironmentData data, ref bool resetEyeAdaptation)
     {
-        if (!ShipyardController.IsOpen)
+        if (!DrydockController.IsOpen)
             return;
 
         if (Scene.Apply(ref data))
@@ -35,7 +35,7 @@ public static class SunFlarePatch
     // ReSharper disable once UnusedMember.Local
     private static void Postfix()
     {
-        if (!ShipyardController.IsOpen)
+        if (!DrydockController.IsOpen)
             return;
 
         var flare = SunFlare();
@@ -68,7 +68,7 @@ public static class BackdropExposurePatch
     // ReSharper disable once UnusedMember.Local
     private static void Postfix(ref MyPostprocessSettings settings)
     {
-        if (sending || !ShipyardController.IsOpen || Config.Current.Background == SceneBackground.World || !settings.EnableEyeAdaptation)
+        if (sending || !DrydockController.IsOpen || Config.Current.Background == SceneBackground.World || !settings.EnableEyeAdaptation)
             return;
 
         var copy = settings;
