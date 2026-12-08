@@ -23,22 +23,24 @@ public static class PasteGhosts
     private static readonly List<HashSet<Vector3I>> Fits = new List<HashSet<Vector3I>>();
     private static readonly HashSet<Vector3I> Blocked = new HashSet<Vector3I>();
 
-    /// <summary>The blocks that will be copied, and those that won't fit, for the preview as it is now.</summary>
-    public static int Copies { get; private set; }
+    /// <summary>Once per frame: while pasting, works the ghosts out again when the preview moved, and draws them.</summary>
+    public static void Draw()
+    {
+        if (CopyPaste.IsPasting)
+            Draw(CopyPaste.Target, CopyPaste.PreviewGrids);
+        else
+            Reset();
+    }
 
-    public static int Skipped { get; private set; }
-
-    public static void Reset()
+    private static void Reset()
     {
         shown = null;
         target = null;
         Fits.Clear();
         Blocked.Clear();
-        Copies = Skipped = 0;
     }
 
-    /// <summary>Once per frame while pasting: works the ghosts out again when the preview moved, and draws them.</summary>
-    public static void Draw(MyCubeGrid grid, IReadOnlyList<MyCubeGrid> previews)
+    private static void Draw(MyCubeGrid grid, IReadOnlyList<MyCubeGrid> previews)
     {
         // Copies are added only when the whole paste lands on the one grid
         if (grid == null || grid.MarkedForClose || previews.Count != 1 || !TryCellMapping(previews[0], grid, out var mapping))
@@ -76,7 +78,6 @@ public static class PasteGhosts
     {
         Fits.Clear();
         Blocked.Clear();
-        Copies = Skipped = 0;
         target = null;
 
         var copies = Symmetry.Of(grid);
@@ -99,13 +100,11 @@ public static class PasteGhosts
                 if (cells.Any(cell => used.Contains(cell) || grid.CubeExists(cell)))
                 {
                     Blocked.UnionWith(cells);
-                    Skipped++;
                     continue;
                 }
 
                 used.UnionWith(cells);
                 fit.UnionWith(cells);
-                Copies++;
             }
 
             if (fit.Count > 0)
