@@ -21,7 +21,7 @@ public static class VersionCard
     public static RectangleF Area(Ui ui, float margin)
     {
         var padding = ui.Px(8);
-        var size = ui.MeasureText(Text);
+        var size = ui.MeasureText(Text, Theme.SmallTextScale);
         var width = size.X + 2 * padding;
         var height = ui.Px(22);
         return new RectangleF(ui.Screen.Right - margin - width, ui.Screen.Bottom - margin - height, width, height);
@@ -31,6 +31,8 @@ public static class VersionCard
     {
         var rect = Area(ui, margin);
         ui.Panel(rect);
-        ui.Label(rect.Center, Text, Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
+        // The font's line box has more room above the letters than below, so centring it leaves them low
+        ui.Label(new Vector2(rect.Center.X, rect.Center.Y - ui.Px(1)), Text, Theme.TextDim,
+            MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER, scale: Theme.SmallTextScale);
     }
 }

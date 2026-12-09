@@ -11,6 +11,9 @@ public static class Theme
     public const string Font = "White";
     public const float TextScale = 0.7f;
 
+    /// <summary>Small print, such as the version card.</summary>
+    public const float SmallTextScale = 0.6f;
+
     /// <summary>Section labels: smaller, upper case and letter spaced.</summary>
     public const float CaptionScale = 0.56f;
 

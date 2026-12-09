@@ -293,18 +293,19 @@ public sealed class Ui
     }
 
     public void Label(Vector2 position, string text, Color? color = null,
-        MyGuiDrawAlignEnum align = MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_TOP, float maxWidth = float.PositiveInfinity)
+        MyGuiDrawAlignEnum align = MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_TOP, float maxWidth = float.PositiveInfinity,
+        float scale = Theme.TextScale)
     {
         if (string.IsNullOrEmpty(text))
             return;
 
-        MyScreenSpaceText.DrawPixels(Theme.Font, text, position, Theme.TextScale, color ?? Theme.Text, align, maxWidth);
+        MyScreenSpaceText.DrawPixels(Theme.Font, text, position, scale, color ?? Theme.Text, align, maxWidth);
     }
 
-    public Vector2 MeasureText(string text)
+    public Vector2 MeasureText(string text, float scale = Theme.TextScale)
     {
         measureBuffer.Clear().Append(text);
-        return MyScreenSpaceText.MeasurePixels(Theme.Font, measureBuffer, Theme.TextScale);
+        return MyScreenSpaceText.MeasurePixels(Theme.Font, measureBuffer, scale);
     }
 
     /// <summary>
