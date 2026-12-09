@@ -25,9 +25,20 @@ public static partial class UndoHistory
             Records = records;
         }
 
-        public string Name { get; }
+        public string Name { get; internal set; }
 
         internal List<Record> Records { get; }
+
+        /// <summary>The selection before the step and after it (UndoHistory.Selection.cs).</summary>
+        internal List<(long Grid, Vector3I Min, string Subtype)> SelectionBefore { get; set; }
+
+        internal List<(long Grid, Vector3I Min, string Subtype)> SelectionAfter { get; set; }
+
+        /// <summary>The step only changes the selection.</summary>
+        internal bool SelectsOnly { get; set; }
+
+        /// <summary>A selection step made while the left button was held: more of the same drag joins it.</summary>
+        internal bool Dragged { get; set; }
     }
 
     /// <summary>A change a step undoes and redoes.</summary>

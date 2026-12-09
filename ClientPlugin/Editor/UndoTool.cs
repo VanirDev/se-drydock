@@ -1,15 +1,13 @@
 using System;
-using System.Collections.Generic;
 using ClientPlugin.UI;
-using Sandbox.Game.Entities.Cube;
 using VRage.Input;
 using VRageMath;
 
 namespace ClientPlugin.Editor;
 
 /// <summary>
-/// Undo and redo from the keys (Ctrl + Z, Ctrl + Y or Ctrl + Shift + Z) and the toolbar. What a step brings back or
-/// moves is selected afterwards.
+/// Undo and redo from the keys (Ctrl + Z, Ctrl + Y or Ctrl + Shift + Z) and the toolbar. The history puts the
+/// selection back too, and selection changes are steps of their own (UndoHistory.Selection.cs).
 /// </summary>
 public sealed class UndoTool
 {
@@ -63,14 +61,10 @@ public sealed class UndoTool
             return;
 
         dropTransientState();
-        var affected = new List<MySlimBlock>();
-        var done = undo ? UndoHistory.Undo(affected, out var text) : UndoHistory.Redo(affected, out text);
+        var done = undo ? UndoHistory.Undo(out var text) : UndoHistory.Redo(out text);
         showMessage(text, done ? Theme.Accent : Color.OrangeRed, done ? 2500 : 5000);
 
         selection.Prune();
-        if (affected.Count > 0)
-            selection.Set(affected);
-        else
-            selection.Touch();
+        selection.Touch();
     }
 }

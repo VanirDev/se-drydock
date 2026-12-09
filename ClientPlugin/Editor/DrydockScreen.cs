@@ -173,6 +173,7 @@ public sealed class DrydockScreen : MyModScreen
 
         // Everything done to grids from here on can be undone
         UndoHistory.Recording = true;
+        UndoHistory.Track(selection);
         BuilderEdits.Open();
         clipboard.Open();
 
@@ -183,6 +184,8 @@ public sealed class DrydockScreen : MyModScreen
 
     protected override void OnClosed(bool isUnloading)
     {
+        // Clearing the selection as the editor closes is not a step
+        UndoHistory.Track(null);
         Icons.Release();
         cameraControls.EndDrag();
         picker.Clear();

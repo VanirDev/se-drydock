@@ -51,7 +51,14 @@ public static partial class UndoHistory
             this.waitFrames = waitFrames;
             Committed = committed;
             this.landed = landed;
+            SelectionBefore = CurrentSelection();
         }
+
+        /// <summary>The selection when the step started.</summary>
+        public List<(long Grid, Vector3I Min, string Subtype)> SelectionBefore { get; }
+
+        /// <summary>The selection the step's operation made, null if it made none.</summary>
+        public List<(long Grid, Vector3I Min, string Subtype)> SelectionAfter { get; set; }
 
         private Action<List<MySlimBlock>> landed;
 
