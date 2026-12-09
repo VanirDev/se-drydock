@@ -5,9 +5,9 @@ panels like in Blender or Fusion360, instead of jetpacking or spectating around 
 
 ![The Drydock editor with a subassembly of a ship selected](https://github.com/VanirDev/se-drydock/raw/media/readme/editor.png)
 
-Drydock is a [Pulsar](https://github.com/SpaceGT/Pulsar) plugin for offline single player creative
-worlds. Design the ship there, save it as a blueprint with Ctrl+B, then build it in survival with a
-projector.
+Drydock is a [Pulsar](https://github.com/SpaceGT/Pulsar) plugin for _**offline single player creative
+worlds**_. Design the ship there, save it as a blueprint with Ctrl+B, then build it in survival with a
+projector. Look at a grid, and press **_CTRL+SHIFT+Y_** to open the studio.
 
 ## Orbit controls
 
@@ -25,7 +25,7 @@ under the cursor.
 
 ![Placing armour blocks and slopes](https://github.com/VanirDev/se-drydock/raw/media/readme/placing.gif)
 
-## Select, move, group
+## Select, move, group, undo, redo
 
 Click or box select, then drag the gizmo. Arrows and plane squares move in whole cells, and rings
 turn in quarter turns. Ctrl+G makes the selection a subassembly that selects, moves, copies and
@@ -61,7 +61,7 @@ eyedropper on Alt.
 
 ## Also
 
-- Undo and redo for every edit, with the selection part of the history
+- Undo and redo for every edit, movement, selection for 200 changes
 - Copy and paste that snaps onto grids like the game's own paste
 - A grids panel listing every grid and its subassemblies
 - Plain grey or white backdrops and adjustable lighting for clean screenshots
