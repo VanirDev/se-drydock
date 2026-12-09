@@ -9,8 +9,8 @@ namespace ClientPlugin.Editor;
 
 /// <summary>
 /// The box above the toolbar while an array of copies waits (<see cref="PendingCopy"/>): how many copies it makes
-/// (typed, - and +, the wheel over the number, or the - and + keys), what applying would do, Confirm (Enter) and
-/// Cancel (Esc).
+/// (typed, - and +, the wheel over the number, or the - and + keys), Confirm (Enter) and Cancel (Esc). The strip on
+/// its left edge has the colour of what applying would do, and Confirm's hint says why it can't when it can't.
 /// </summary>
 public sealed class ArrayBox
 {
@@ -52,12 +52,8 @@ public sealed class ArrayBox
         var cancelWidth = ui.ToolButtonWidth("Cancel");
         var label = "Array";
         var labelWidth = ui.MeasureText(label).X;
-        var symmetric = copy.SymmetricCount > 0 ? $" (+{copy.SymmetricCount} symmetric)" : "";
-        var status = $"{Counts.Blocks(copy.Blocks.Count)}{symmetric} each: {copy.Status}";
-        var statusWidth = ui.MeasureText(status).X;
 
-        var width = 2 * padding + ui.Px(10) + labelWidth + ui.Px(10) + 2 * stepWidth + fieldWidth + 2 * gap + ui.Px(14) + statusWidth + ui.Px(16)
-                    + confirmWidth + gap + cancelWidth;
+        var width = 2 * padding + ui.Px(10) + labelWidth + ui.Px(10) + 2 * stepWidth + fieldWidth + 2 * gap + ui.Px(16) + confirmWidth + gap + cancelWidth;
         var height = rowHeight + 2 * padding;
         var rect = new RectangleF(bottomCenter.X - width / 2, bottomCenter.Y - height, width, height);
         ui.Panel(rect);
@@ -77,9 +73,6 @@ public sealed class ArrayBox
 
         if (ui.ToolButton(new RectangleF(x, y, stepWidth, rowHeight), "+", hint: $"One copy more (+), up to {copy.CopyLimit}"))
             copy.SetCopies(copy.Copies + 1);
-        x += stepWidth + ui.Px(14);
-
-        ui.Label(new Vector2(x, rect.Center.Y), status, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
         x = rect.Right - padding - cancelWidth - gap - confirmWidth;
         var confirmHint = copy.CanApply ? "Add the copies (Enter)" : $"Can't add them: {copy.Status}";
