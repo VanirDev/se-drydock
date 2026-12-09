@@ -85,7 +85,7 @@ Still to come:
 - Shadowbox building
 - Ship statistics
 - View cube gizmos
-- Orthogonal camera mode (hopefully)
+- Orthographic camera mode (hopefully)
 
 ## Contributing
 
