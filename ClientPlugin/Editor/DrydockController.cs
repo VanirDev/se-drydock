@@ -64,6 +64,13 @@ public static class DrydockController
         screen.Open();
     }
 
+    /// <summary>Lets go of the editor once it has closed, so it doesn't keep the world it was opened in.</summary>
+    public static void Forget(DrydockScreen closed)
+    {
+        if (screen == closed)
+            screen = null;
+    }
+
     private static bool CanOpen(out string reason)
     {
         if (Sync.MultiplayerActive)

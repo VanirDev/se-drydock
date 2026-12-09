@@ -93,6 +93,13 @@ public static class ColorPalette
         Skin = skin == MyStringHash.NullOrEmpty ? string.Empty : skin.String;
     }
 
+    /// <summary>Lets go of the skins listed for the session, when the world unloads.</summary>
+    public static void Forget()
+    {
+        skins = null;
+        skinsSession = null;
+    }
+
     /// <summary>The skins the colour picker lists: no skin first, then the armour skins by name.</summary>
     public static IReadOnlyList<ArmorSkin> Skins()
     {

@@ -234,6 +234,14 @@ public static class CopyPaste
         }
     }
 
+    /// <summary>Stops following the last paste, when the world unloads.</summary>
+    public static void Forget()
+    {
+        framesSincePaste = -1;
+        PastedInto.Clear();
+        GridsBeforePaste.Clear();
+    }
+
     private static List<long> ExistingGridIds()
     {
         var ids = new List<long>();
