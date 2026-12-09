@@ -235,8 +235,7 @@ public sealed class TopBar
                 along += ButtonSize;
                 var active = IsActive(item, placing, tool);
                 var hintAt = vertical ? new Vector2(bar.Right + layout.Gap, rect.Y) : new Vector2(rect.X, bar.Bottom + layout.Gap);
-                var faded = item == TopBarItem.Redo && !undo.CanRedo;
-                if (ui.ToolButton(rect, IconOf(item), active, TooltipOf(item, rect, active), hintAt, accent: !IsMenu(item), accentLeft: vertical, faded: faded))
+                if (ui.ToolButton(rect, IconOf(item), active, TooltipOf(item, rect, active), hintAt, accent: !IsMenu(item), accentLeft: vertical, faded: IsFaded(item)))
                     OnClick(item);
                 DrawExtras(item, rect);
             }
@@ -293,6 +292,15 @@ public sealed class TopBar
         TopBarItem.Settings => Icon.Settings,
         TopBarItem.Close => Icon.Close,
         _ => null,
+    };
+
+    /// <summary>
+    /// Buttons with nothing to do now. Only Redo: Undo with an empty history still cancels a waiting move or array.
+    /// </summary>
+    private bool IsFaded(TopBarItem item) => item switch
+    {
+        TopBarItem.Redo => !undo.CanRedo,
+        _ => false,
     };
 
     /// <summary>The button's tooltip while the mouse is over it. A menu's button has none while its menu is open.</summary>

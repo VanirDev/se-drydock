@@ -32,7 +32,7 @@ public sealed class SettingsMenu : IBarMenu
                 Config.MoveSpeedMin, Config.MoveSpeedMax, "0.0", Config.MoveSpeedDescription), 1))
             .Add(ui.Px(8))
             .Add(rowHeight, row => Config.Current.SelectionTint = ui.Checkbox(row, "Tint selected blocks", Config.Current.SelectionTint,
-                "Tint the faces of selected blocks as well as outlining them. Off while painting, so you see the real colours"));
+                Config.SelectionTintDescription));
     }
 
     /// <summary>A label and a button for each choice, the chosen one marked.</summary>

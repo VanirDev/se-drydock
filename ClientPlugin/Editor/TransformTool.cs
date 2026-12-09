@@ -102,9 +102,7 @@ public sealed class TransformTool
         if (Tool is EditTool.Move or EditTool.Rotate && value is not (EditTool.Move or EditTool.Rotate))
         {
             gizmo.EndDrag();
-            if (move != null)
-                ShowMessage(move.CancelledMessage, Theme.Accent);
-            CancelMove();
+            DropMove();
         }
 
         if (value != EditTool.Select)
@@ -125,20 +123,13 @@ public sealed class TransformTool
         {
             if (!move.IsAlive)
             {
-                var cancelled = move.CancelledMessage;
-                var verb = Array != null ? "copied" : "moved";
-                gizmo.EndDrag();
-                CancelMove();
-                ShowMessage($"The blocks being {verb} were changed. {cancelled}", Color.OrangeRed);
+                DropMove($"The blocks being {(Array != null ? "copied" : "moved")} were changed.", Color.OrangeRed);
             }
             else if (IsMouseTaken)
             {
                 // Taking a block or pasting ends the move or copy. It is never applied without asking: a waiting one
                 // is blocked, or a copy not moved yet.
-                var cancelled = move.CancelledMessage;
-                gizmo.EndDrag();
-                CancelMove();
-                ShowMessage(cancelled, Theme.Accent);
+                DropMove();
             }
             else
             {
@@ -182,9 +173,7 @@ public sealed class TransformTool
 
         if (move != null)
         {
-            var cancelled = move.CancelledMessage;
-            CancelMove();
-            ShowMessage(cancelled, Theme.Accent);
+            DropMove();
             return true;
         }
 
@@ -420,6 +409,22 @@ public sealed class TransformTool
         ShowMessage(message, warn ? Theme.Warning : Theme.Accent, warn ? 4000 : 2500);
     }
 
+    /// <summary>
+    /// Drops the waiting move or copy, ending a gizmo drag on it, and says so: its cancelled message, after
+    /// <paramref name="reason"/> if one is given. Does nothing without one.
+    /// </summary>
+    private void DropMove(string reason = null, Color? color = null)
+    {
+        if (move == null)
+            return;
+
+        var cancelled = move.CancelledMessage;
+        gizmo.EndDrag();
+        CancelMove();
+        ShowMessage(reason == null ? cancelled : $"{reason} {cancelled}", color ?? Theme.Accent);
+    }
+
+    /// <summary>Drops the waiting move or copy without a message.</summary>
     private void CancelMove()
     {
         move?.Dispose();

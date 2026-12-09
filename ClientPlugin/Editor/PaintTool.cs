@@ -484,7 +484,7 @@ public sealed class PaintTool
         x += sliderWidth + gap;
 
         SurfaceOnly = ui.Checkbox(new RectangleF(x, y, rect.Right - padding - x, rowHeight), "Surface only", SurfaceOnly,
-            "With a radius, paint only the surface under the cursor, not the hull behind it");
+            Config.PaintSurfaceOnlyDescription);
 
         if (!taking)
             return;

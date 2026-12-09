@@ -185,7 +185,7 @@ public abstract class PendingTransform : IDisposable
         MoveOutcome.Blocked when Obstructions.Count == 0 => Repeats > 1 ? "The copies overlap" : "Overlaps its symmetric copy",
         MoveOutcome.Blocked => $"{Counts.Blocks(Obstructions.Count)} in the way",
         MoveOutcome.LosesBlocks => $"{Counts.Blocks(LostBlocks)} would be lost",
-        MoveOutcome.Splits => Disconnected == 1 ? "1 disconnected section" : $"{Disconnected} disconnected sections",
+        MoveOutcome.Splits => Counts.DisconnectedSections(Disconnected),
         MoveOutcome.Free => "Free",
         _ => UnchangedStatus,
     };
@@ -195,8 +195,8 @@ public abstract class PendingTransform : IDisposable
     /// <summary>For the message after applying it now: what happens when the editor closes, or null if nothing does.</summary>
     protected string ClosingNote => Outcome switch
     {
-        MoveOutcome.Splits => $"{Status} split{(Disconnected == 1 ? "s" : "")} off when the editor closes",
-        MoveOutcome.LosesBlocks => $"{Counts.Blocks(LostBlocks)} {(LostBlocks == 1 ? "is" : "are")} removed when the editor closes",
+        MoveOutcome.Splits => $"{Counts.DisconnectedSections(Disconnected)} {Counts.Verb(Disconnected, "splits", "split")} off when the editor closes",
+        MoveOutcome.LosesBlocks => $"{Counts.Blocks(LostBlocks)} {Counts.Verb(LostBlocks, "is", "are")} removed when the editor closes",
         _ => null,
     };
 
