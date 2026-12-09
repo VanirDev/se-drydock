@@ -2,13 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.UI;
+using Sandbox;
 using Sandbox.Definitions;
 using Sandbox.Engine.Utils;
 using Sandbox.Game;
 using Sandbox.Game.Entities;
+using Sandbox.Game.GUI;
 using Sandbox.Game.World;
+using Sandbox.Graphics.GUI;
 using Sandbox.ModAPI;
 using VRage;
+using VRage.Audio;
 using VRage.Game;
 using VRage.Input;
 using VRage.Utils;
@@ -24,6 +28,8 @@ namespace ClientPlugin.Editor;
 public sealed class DrydockScreen : MyModScreen
 {
     private readonly OrbitCamera camera = new OrbitCamera();
+    private readonly CameraControls cameraControls;
+    private readonly BlockEyedropper eyedropper;
     private readonly BlockPicker picker = new BlockPicker();
     private readonly Ui ui = new Ui();
     private readonly MouseRayPlacementProvider placement = new MouseRayPlacementProvider();
@@ -56,9 +62,6 @@ public sealed class DrydockScreen : MyModScreen
     private MyCameraControllerEnum previousCameraMode;
     private MatrixD previousSpectatorView;
 
-    private DragMode drag;
-    private Vector2 dragAnchor;
-
     // A click that closes a menu does nothing else
     private bool menuClosedThisFrame;
     private readonly SymmetryMenu symmetryMenu;
@@ -69,18 +72,13 @@ public sealed class DrydockScreen : MyModScreen
     private static bool showDiagnostics;
 #endif
 
-    private enum DragMode
-    {
-        None,
-        Orbit,
-        Pan,
-    }
-
     private static MyCubeBuilder Builder => MyCubeBuilder.Static;
 
     public DrydockScreen()
         : base("Drydock")
     {
+        cameraControls = new CameraControls(camera, FrameTarget, () => focus.Grid);
+        eyedropper = new BlockEyedropper(ui, picker, placement);
         toolbar = new ToolbarStrip(text => ShowMessage(text, Color.OrangeRed));
         selectTool = new SelectTool(selection, focus);
         properties = new PropertiesPanel(selection, focus);
@@ -103,18 +101,19 @@ public sealed class DrydockScreen : MyModScreen
         topBar.BuildClicked += Build;
         topBar.ToolClicked += SwitchTool;
         topBar.CloseClicked += RequestClose;
-        menus = new MenuHost(ui, layout, topBar, new Dictionary<TopBarItem, IBarMenu>
+        menus = new MenuHost(ui, topBar, new Dictionary<TopBarItem, IBarMenu>
         {
             [TopBarItem.Symmetry] = symmetryMenu,
             [TopBarItem.View] = new ViewMenu(ui, camera, FrameTarget, () => topBar.CloseMenu()),
             [TopBarItem.Scene] = sceneMenu,
+            [TopBarItem.Settings] = new SettingsMenu(ui),
         });
         variants = new VariantPane(ui, toolbar);
         explorer.GridClicked += PickGrid;
         explorer.FocusClicked += Focus;
         focus.Changed += explorer.Invalidate;
         clipboard = new ClipboardTool(selection, transform, commands, () => picker.Block, () => placement.RayStart, ShowMessage, DropTransientState);
-        properties.CopyRequested += clipboard.CopyInPlace;
+        properties.CopyRequested += clipboard.CopyOnly;
         DrawMouseCursor = true;
         CloseOnEscape = true;
         SkipTransition = true;
@@ -185,7 +184,7 @@ public sealed class DrydockScreen : MyModScreen
     protected override void OnClosed(bool isUnloading)
     {
         Icons.Release();
-        EndDrag();
+        cameraControls.EndDrag();
         picker.Clear();
         DropTransientState();
         side.Reset();
@@ -293,7 +292,9 @@ public sealed class DrydockScreen : MyModScreen
     protected override bool OnCancelling()
     {
         // Esc steps back one level: close a menu, cancel a box selection, a handle drag or a waiting move, stop
-        // pasting, leave the text box, stop placing, clear the selection, close a subassembly, then close the editor
+        // pasting, leave the text box, stop placing, clear the selection, close a subassembly. With nothing left to
+        // step back from, it opens the game's pause menu over the editor, like Esc in the game; the editor closes with
+        // its hotkey or the Close button
         if (topBar.CloseMenu())
             return false;
 
@@ -327,8 +328,15 @@ public sealed class DrydockScreen : MyModScreen
         if (!selection.IsEmpty)
             selection.Clear();
         else if (!subassemblies.CloseOne())
-            RequestClose();
+            OpenPauseMenu();
         return false;
+    }
+
+    /// <summary>The game's pause menu, as Esc opens it in the game. It opens over the editor, which stays open under it.</summary>
+    private static void OpenPauseMenu()
+    {
+        MyGuiAudio.PlaySound(MyGuiSounds.HudMouseClick);
+        MyGuiSandbox.AddScreen(MyGuiSandbox.CreateScreen(MyPerGameSettings.GUI.MainMenu, !MySandboxGame.IsPaused));
     }
 
     /// <summary>Closes the editor, after asking first when grids would split (<see cref="HeldSplits"/>).</summary>
@@ -357,14 +365,15 @@ public sealed class DrydockScreen : MyModScreen
 
         if (!ui.KeyboardCaptured)
         {
-            HandleViewKeys(input);
+            cameraControls.HandleKeys(input);
             symmetryMenu.HandleKey(input);
             HandlePanelKeys(input);
             HandleSelectionKeys(input);
             toolbar.HandleKeys(input);
         }
 
-        BuilderEdits.HandleInput(input, CanForwardToBuilder(input));
+        // A tool key is the editor's, also where the game's builder has a control on it (R switches the block's size)
+        BuilderEdits.HandleInput(input, CanForwardToBuilder(input) && !TransformTool.IsToolKey(input));
 
         // Apply right away, so this frame already renders the new view
         camera.Apply(MySpectator.Static);
@@ -384,17 +393,18 @@ public sealed class DrydockScreen : MyModScreen
                && !transform.CapturesMouse
                && !CopyPaste.IsPasting
                && !ui.KeyboardCaptured
+               && !eyedropper.IsActive
                && !input.IsMiddleMousePressed()
                && !input.IsNewKeyPressed(MyKeys.Escape)
                // The wheel zooms the camera, the builder would also cycle block variants with it
                && input.DeltaMouseScrollWheelValue() == 0;
     }
 
-    private bool IsMouseOverWorld => drag == DragMode.None && !ui.MouseOverUi;
+    private bool IsMouseOverWorld => !cameraControls.IsDragging && !ui.MouseOverUi;
 
     private void UpdateRay()
     {
-        if (drag != DragMode.None || !MyScreenSpace.TryGetCursorPositionPixels(out var cursor))
+        if (cameraControls.IsDragging || !MyScreenSpace.TryGetCursorPositionPixels(out var cursor))
             return;
 
         if (BlockPicker.TryGetRay(cursor, out var from, out var to))
@@ -403,15 +413,9 @@ public sealed class DrydockScreen : MyModScreen
 
     private void HandleMouse(IMyInput input)
     {
-        if (drag != DragMode.None)
+        if (cameraControls.IsDragging)
         {
-            if (!input.IsMiddleMousePressed())
-            {
-                EndDrag();
-                return;
-            }
-
-            ContinueDrag(input);
+            cameraControls.ContinueDrag(input, ViewportHeight, VerticalFov);
             return;
         }
 
@@ -447,11 +451,8 @@ public sealed class DrydockScreen : MyModScreen
         if (ui.MouseOverUi)
             return;
 
-        if (input.IsNewMiddleMousePressed())
-        {
-            BeginDrag(input, input.IsAnyShiftKeyPressed() ? DragMode.Pan : DragMode.Orbit);
+        if (cameraControls.TryBeginDrag(input))
             return;
-        }
 
         // A click in the world while a menu is open only closes the menu
         if ((input.IsNewLeftMousePressed() || input.IsNewRightMousePressed()) && topBar.CloseMenu())
@@ -459,6 +460,10 @@ public sealed class DrydockScreen : MyModScreen
             menuClosedThisFrame = true;
             return;
         }
+
+        // With a block in hand, Alt + click takes the block under the cursor instead
+        if (eyedropper.TryPress(input))
+            return;
 
         // With nothing in hand the left button drags a handle under the cursor, or selects
         if (input.IsNewLeftMousePressed() && Builder?.IsActivated != true && !CopyPaste.IsPasting && !ui.IsDragging && TryGetCursor(out var cursor))
@@ -474,8 +479,7 @@ public sealed class DrydockScreen : MyModScreen
         }
 
         // The plain wheel zooms (the game would step through block variants with it)
-        if (wheel != 0)
-            camera.Zoom(wheel, Config.Current.ZoomStep);
+        cameraControls.Zoom(wheel);
     }
 
     private static bool TryGetCursor(out Vector2 cursor) => MyScreenSpace.TryGetCursorPositionPixels(out cursor);
@@ -522,38 +526,6 @@ public sealed class DrydockScreen : MyModScreen
         CopyPaste.Cancel();
     }
 
-    private void BeginDrag(IMyInput input, DragMode mode)
-    {
-        drag = mode;
-        dragAnchor = input.GetMousePosition();
-        DrydockController.HideBuilderGhost = true;
-    }
-
-    private void ContinueDrag(IMyInput input)
-    {
-        var delta = input.GetMousePosition() - dragAnchor;
-        if (delta == Vector2.Zero)
-            return;
-
-        var config = Config.Current;
-        if (drag == DragMode.Orbit)
-            camera.Orbit(delta, config.OrbitSensitivity, config.InvertOrbitY);
-        else
-            camera.Pan(delta, ViewportHeight, VerticalFov, config.PanSensitivity);
-
-        // Keep the hidden cursor where the drag started, so the drag never runs into the screen edge
-        input.SetMousePosition((int)dragAnchor.X, (int)dragAnchor.Y);
-    }
-
-    private void EndDrag()
-    {
-        if (drag == DragMode.None)
-            return;
-
-        drag = DragMode.None;
-        DrydockController.HideBuilderGhost = false;
-    }
-
     private void HandlePanelKeys(IMyInput input)
     {
         var plain = !input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && !input.IsAnyShiftKeyPressed();
@@ -565,25 +537,6 @@ public sealed class DrydockScreen : MyModScreen
 #endif
     }
 
-    private void HandleViewKeys(IMyInput input)
-    {
-        if (input.IsNewKeyPressed(MyKeys.F) && !input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed())
-        {
-            FrameTarget();
-            return;
-        }
-
-        var opposite = input.IsAnyCtrlKeyPressed();
-        if (input.IsNewKeyPressed(MyKeys.NumPad1))
-            camera.SetView(opposite ? ViewPreset.Back : ViewPreset.Front);
-        else if (input.IsNewKeyPressed(MyKeys.NumPad3))
-            camera.SetView(opposite ? ViewPreset.Left : ViewPreset.Right);
-        else if (input.IsNewKeyPressed(MyKeys.NumPad7))
-            camera.SetView(opposite ? ViewPreset.Bottom : ViewPreset.Top);
-        else if (input.IsNewKeyPressed(MyKeys.NumPad5))
-            camera.SetView(ViewPreset.Isometric);
-    }
-
     #endregion
 
     #region Drawing
@@ -593,15 +546,17 @@ public sealed class DrydockScreen : MyModScreen
         ui.Begin();
 
         // The ghost block follows the cursor, hide it while the cursor is over the editor's panels and toolbar
-        DrydockController.HideBuilderGhost = drag != DragMode.None || ui.MouseOverUi;
+        var dragging = cameraControls.IsDragging;
+        DrydockController.HideBuilderGhost = dragging || ui.MouseOverUi || eyedropper.IsActive;
 
-        if (drag == DragMode.None && ui.HasMouse && !ui.MouseOverUi)
+        if (!dragging && ui.HasMouse && !ui.MouseOverUi)
             picker.Update(ui.Mouse);
         else
             picker.Clear();
 
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
+        cameraControls.DrawWorld(lines);
         transform.DrawUnder(lines);
         Overlay.DrawSelection(lines, selection, tint: Config.Current.SelectionTint && transform.Tool != EditTool.Paint);
         subassemblies.Draw(lines);
@@ -609,6 +564,7 @@ public sealed class DrydockScreen : MyModScreen
         side.DrawWorld(lines);
         PasteGhosts.Draw(lines);
         BuilderEdits.Draw(lines);
+        eyedropper.Draw(lines);
         if (picker.HasBlock && !placing && !selectTool.IsBoxing && !transform.IsOverHandle && !paint.InUse && !CopyPaste.IsPasting)
         {
             // Another grid is picked as a whole first
@@ -618,12 +574,12 @@ public sealed class DrydockScreen : MyModScreen
                 Overlay.DrawTarget(lines, Targets.Of(picker.Block));
         }
 
-        if (drag != DragMode.None)
-            Overlay.DrawPivot(camera);
-
         symmetryMenu.DrawPlanes(lines, topBar.OpenMenu == TopBarItem.Symmetry);
         sceneMenu.DrawWorld(topBar.OpenMenu == TopBarItem.Scene);
         lines.Draw();
+
+        // On top of everything in the world, under the editor's panels
+        cameraControls.DrawPivot(ui);
 
         // The handles over the outlines
         transform.Draw();
@@ -635,20 +591,24 @@ public sealed class DrydockScreen : MyModScreen
         side.Draw(ui, layout.Side, current);
         explorer.Draw(ui, layout.Explorer, focus, selection);
         properties.Draw(ui, layout.Properties);
+        VersionCard.Draw(ui, layout.Margin);
         topBar.Draw(placing, transform.Tool);
 
-        // Under the bar: the opened subassembly, then the tool's options
-        var bar = topBar.Area;
-        var below = subassemblies.DrawOpenedPath(ui, bar.Bottom + layout.Gap, bar.Center.X);
-        paint.DrawBar(new Vector2(bar.Center.X, below));
-        transform.DrawMoveBar(new Vector2(bar.Center.X, below));
+        // Under the bar (or at the top, with the bar at the left): the opened subassembly, then the tool's options
+        var options = topBar.OptionsTop;
+        var below = subassemblies.DrawOpenedPath(ui, options.Y, options.X);
+        paint.DrawBar(new Vector2(options.X, below));
+        transform.DrawMoveBar(new Vector2(options.X, below));
 
         // The block builder's rotation cube, in the free space at the top right, clear of the panels
-        var free = layout.Free(bar.Bottom + layout.Gap);
+        var free = topBar.Free;
         DrydockController.RotationCubeArea = layout.RotationCube(free);
 
         toolbar.Draw(ui, BuilderBlocks.IsActiveBlock);
-        messages.Draw(ui, (toolbar.Area.Width > 0 ? toolbar.Area.Y : ui.Screen.Bottom - layout.Margin) - layout.Gap);
+        eyedropper.Update();
+        var aboveToolbar = (toolbar.Area.Width > 0 ? toolbar.Area.Y : ui.Screen.Bottom - layout.Margin) - layout.Gap;
+        var toolbarCenter = toolbar.Area.Width > 0 ? toolbar.Area.Center.X : ui.Screen.Center.X;
+        messages.Draw(ui, transform.DrawArrayBox(new Vector2(toolbarCenter, aboveToolbar), layout.Gap));
         variants.Draw(current, messages.Top - layout.Gap);
         selectTool.Draw(ui);
 #if DEBUG
@@ -659,10 +619,10 @@ public sealed class DrydockScreen : MyModScreen
 
         ui.End();
 
-        // While Alt takes a colour, the cursor is an eyedropper with its tip on the block it takes from
-        var eyedropper = drag == DragMode.None && paint.IsEyedropping && ui.HasMouse && !ui.MouseOverUi;
-        DrawMouseCursor = drag == DragMode.None && !eyedropper;
-        if (eyedropper)
+        // While Alt takes a colour or a block, the cursor is an eyedropper with its tip on the block it takes from
+        var eyedropping = !dragging && ((paint.IsEyedropping && ui.HasMouse && !ui.MouseOverUi) || eyedropper.ShowsCursor);
+        DrawMouseCursor = !dragging && !eyedropping;
+        if (eyedropping)
             Icons.DrawCursor(ui, Icon.Eyedropper, ui.Mouse);
     }
 

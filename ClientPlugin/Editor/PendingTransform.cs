@@ -41,6 +41,11 @@ public enum MoveOutcome
 /// In symmetry mode the symmetric copies of the blocks go along as further parts, each with the move mirrored
 /// (<see cref="SymmetryCopy.Conjugate"/>), its own see-through copy, and its own cells to be free.
 /// </para>
+/// <para>
+/// A copy can be repeated (<see cref="Repeats"/>, an array): repeat k is at the transform applied k times, so each
+/// repeat is the one before it moved and turned the same way again. Every repeat of every part has its own
+/// see-through copy and cells to be free.
+/// </para>
 /// </summary>
 public abstract class PendingTransform : IDisposable
 {
@@ -60,7 +65,8 @@ public abstract class PendingTransform : IDisposable
         /// <summary>For builders: the min of the leading block each one is a copy of.</summary>
         public List<Vector3I> Sources;
 
-        public MyCubeGrid Ghost;
+        /// <summary>The see-through copy of each repeat, the first repeat's first.</summary>
+        public readonly List<MyCubeGrid> Ghosts = new List<MyCubeGrid>();
 
         public MatrixI TransformFor(MatrixI main) => Copy == null ? main : Copy.Conjugate(main);
 
@@ -77,6 +83,7 @@ public abstract class PendingTransform : IDisposable
         Blocks = blocks;
         Bounds = CellBox.Of(blocks);
         Transform = CellTransform.Identity;
+        repeatTransforms.Add(Transform);
         Parts.Add(new Part { Blocks = blocks });
     }
 
@@ -93,7 +100,7 @@ public abstract class PendingTransform : IDisposable
     /// <summary>The symmetric copies that go along.</summary>
     public int SymmetricCount => Count - Blocks.Count;
 
-    /// <summary>Where each symmetric part goes, for drawing.</summary>
+    /// <summary>Where each symmetric part goes, in every repeat, for drawing.</summary>
     public IEnumerable<BoundingBoxI> SymmetricTargets()
     {
         foreach (var part in Parts.Skip(1))
@@ -105,8 +112,44 @@ public abstract class PendingTransform : IDisposable
             var box = boxes[0];
             foreach (var other in boxes.Skip(1))
                 box.Include(other);
-            yield return CellTransform.Apply(part.TransformFor(Transform), box);
+            foreach (var transform in repeatTransforms)
+                yield return CellTransform.Apply(part.TransformFor(transform), box);
         }
+    }
+
+    /// <summary>Where the leading blocks go in the repeats after the first, for drawing.</summary>
+    public IEnumerable<BoundingBoxI> RepeatTargets()
+    {
+        return repeatTransforms.Skip(1).Select(transform => CellTransform.Apply(transform, Bounds));
+    }
+
+    // Repeat k's transform is Transform applied k times, each from the one before
+    private readonly List<MatrixI> repeatTransforms = new List<MatrixI>();
+
+    /// <summary>How many copies the transform makes, each from the one before (1 for a move).</summary>
+    public int Repeats => repeatTransforms.Count;
+
+    /// <summary>The transforms of all repeats, the first first: <see cref="Transform"/> applied once, twice, ...</summary>
+    protected IReadOnlyList<MatrixI> RepeatTransforms => repeatTransforms;
+
+    private void BuildRepeatTransforms(int repeats)
+    {
+        repeatTransforms.Clear();
+        repeatTransforms.Add(Transform);
+        while (repeatTransforms.Count < repeats)
+            repeatTransforms.Add(CellTransform.Then(repeatTransforms[repeatTransforms.Count - 1], Transform));
+    }
+
+    /// <summary>Makes <paramref name="repeats"/> copies, with their see-through copies.</summary>
+    protected void SetRepeats(int repeats)
+    {
+        repeats = Math.Max(1, repeats);
+        if (repeats == Repeats)
+            return;
+
+        BuildRepeatTransforms(repeats);
+        SyncGhosts();
+        Check();
     }
 
     protected static BoundingBoxI BlockCells(MyObjectBuilder_CubeBlock builder)
@@ -139,13 +182,10 @@ public abstract class PendingTransform : IDisposable
     /// <summary>The message when it is dropped.</summary>
     public abstract string CancelledMessage { get; }
 
-    /// <summary>Letting go where it started drops it (a move), or keeps it waiting (a copy, which starts there).</summary>
-    public abstract bool DropWhenUnchanged { get; }
-
     /// <summary>What applying it now would do, in a few words.</summary>
     public string Status => Outcome switch
     {
-        MoveOutcome.Blocked when Obstructions.Count == 0 => "It runs into its symmetric copy",
+        MoveOutcome.Blocked when Obstructions.Count == 0 => Repeats > 1 ? "The copies overlap" : "It runs into its symmetric copy",
         MoveOutcome.Blocked => $"{Counts.Blocks(Obstructions.Count)} in the way",
         MoveOutcome.LosesBlocks => $"{Counts.Blocks(LostBlocks)} would hang on nothing",
         MoveOutcome.Splits => $"The grid would be in {PiecesAfter} pieces",
@@ -182,6 +222,7 @@ public abstract class PendingTransform : IDisposable
             return;
 
         Transform = transform;
+        BuildRepeatTransforms(Repeats);
         Check();
     }
 
@@ -197,8 +238,12 @@ public abstract class PendingTransform : IDisposable
             return;
         }
 
-        // Every part's cells must be free, and no two parts may take the same cell
-        var targets = Parts.SelectMany(part => part.Boxes().Select(box => CellTransform.Apply(part.TransformFor(Transform), box))).ToList();
+        // Every part's cells must be free in every repeat, and no two may take the same cell
+        var targets = Parts.SelectMany(part =>
+        {
+            var boxes = part.Boxes();
+            return repeatTransforms.SelectMany(transform => boxes.Select(box => CellTransform.Apply(part.TransformFor(transform), box)));
+        }).ToList();
         Obstructions.AddRange(BlockMover.InTheWay(Grid, targets, Leaving));
         var claimed = new HashSet<Vector3I>();
         Overlaps = targets.SelectMany(CellBox.Cells).Count(cell => !claimed.Add(cell));
@@ -250,62 +295,85 @@ public abstract class PendingTransform : IDisposable
     {
         foreach (var part in Parts)
         {
-            if (part.Ghost == null || part.Ghost.MarkedForClose)
-                continue;
+            for (var i = 0; i < part.Ghosts.Count && i < repeatTransforms.Count; i++)
+            {
+                var ghost = part.Ghosts[i];
+                if (ghost == null || ghost.MarkedForClose)
+                    continue;
 
-            var world = (MatrixD)CellTransform.ToLocalMatrix(part.TransformFor(Transform), Grid.GridSize) * Grid.WorldMatrix;
-            part.Ghost.PositionComp.SetWorldMatrix(ref world, null, forceUpdate: true);
+                var world = (MatrixD)CellTransform.ToLocalMatrix(part.TransformFor(repeatTransforms[i]), Grid.GridSize) * Grid.WorldMatrix;
+                ghost.PositionComp.SetWorldMatrix(ref world, null, forceUpdate: true);
+            }
         }
     }
 
-    /// <summary>A see-through copy of each part.</summary>
-    protected void CreateGhosts()
+    /// <summary>Adds and removes see-through copies until each part has one for each repeat.</summary>
+    protected void SyncGhosts()
     {
         foreach (var part in Parts)
         {
-            try
+            while (part.Ghosts.Count > Repeats)
             {
-                var builder = CopyPaste.BuildPart(Grid, part.Blocks ?? Blocks);
-                if (part.Builders != null)
-                {
-                    builder.CubeBlocks = part.Builders.Select(block => (MyObjectBuilder_CubeBlock)block.Clone()).ToList();
-                    builder.BlockGroups?.Clear();
-                }
-
-                builder.PositionAndOrientation = new MyPositionAndOrientation(Grid.WorldMatrix);
-                builder.CreatePhysics = false;
-                builder.IsStatic = Grid.IsStatic;
-                builder.LinearVelocity = default;
-                builder.AngularVelocity = default;
-                builder.DisplayName = Grid.DisplayName + " (preview)";
-                MyEntities.RemapObjectBuilder(builder);
-
-                if (MyEntities.CreateFromObjectBuilder(builder, fadeIn: false) is not MyCubeGrid created)
-                    continue;
-
-                created.IsPreview = true;
-                created.Save = false;
-                MakeSeeThrough(created);
-                MyEntities.Add(created);
-                DisableRecursively(created);
-                part.Ghost = created;
+                var last = part.Ghosts[part.Ghosts.Count - 1];
+                if (last != null && !last.MarkedForClose)
+                    last.Close();
+                part.Ghosts.RemoveAt(part.Ghosts.Count - 1);
             }
-            catch (Exception e)
-            {
-                MyLog.Default.WriteLine($"{Plugin.Name}: could not create the move preview: {e}");
-            }
+
+            while (part.Ghosts.Count < Repeats)
+                part.Ghosts.Add(CreateGhost(part));
         }
 
         Update();
+    }
+
+    private MyCubeGrid CreateGhost(Part part)
+    {
+        try
+        {
+            var builder = CopyPaste.BuildPart(Grid, part.Blocks ?? Blocks);
+            if (part.Builders != null)
+            {
+                builder.CubeBlocks = part.Builders.Select(block => (MyObjectBuilder_CubeBlock)block.Clone()).ToList();
+                builder.BlockGroups?.Clear();
+            }
+
+            builder.PositionAndOrientation = new MyPositionAndOrientation(Grid.WorldMatrix);
+            builder.CreatePhysics = false;
+            builder.IsStatic = Grid.IsStatic;
+            builder.LinearVelocity = default;
+            builder.AngularVelocity = default;
+            builder.DisplayName = Grid.DisplayName + " (preview)";
+            MyEntities.RemapObjectBuilder(builder);
+
+            if (MyEntities.CreateFromObjectBuilder(builder, fadeIn: false) is not MyCubeGrid created)
+                return null;
+
+            created.IsPreview = true;
+            created.Save = false;
+            MakeSeeThrough(created);
+            MyEntities.Add(created);
+            DisableRecursively(created);
+            return created;
+        }
+        catch (Exception e)
+        {
+            MyLog.Default.WriteLine($"{Plugin.Name}: could not create the move preview: {e}");
+            return null;
+        }
     }
 
     private void RemoveGhosts()
     {
         foreach (var part in Parts)
         {
-            if (part.Ghost != null && !part.Ghost.MarkedForClose)
-                part.Ghost.Close();
-            part.Ghost = null;
+            foreach (var ghost in part.Ghosts)
+            {
+                if (ghost != null && !ghost.MarkedForClose)
+                    ghost.Close();
+            }
+
+            part.Ghosts.Clear();
         }
     }
 

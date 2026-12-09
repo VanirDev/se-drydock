@@ -22,12 +22,24 @@ public enum TopBarItem
     View,
     Scene,
     Color,
+    Settings,
     Close,
 }
 
+/// <summary>Where the top bar goes (<see cref="Config.TopBarPosition"/>).</summary>
+public enum TopBarPosition
+{
+    /// <summary>A row centred at the top of the screen.</summary>
+    Top,
+
+    /// <summary>A column down the left, against the side panel (or the screen's edge while it is hidden), centred vertically.</summary>
+    Left,
+}
+
 /// <summary>
-/// The tools and the editor's commands as a row of icons at the top of the screen, and the side panel's toggle as a
-/// tab of its own. Symmetry, View and Scene open their menus under the bar (<see cref="MenuHost"/>), one at a time.
+/// The tools and the editor's commands as a row of icons at the top of the screen (or a column at the left), and the
+/// side panel's toggle as a tab of its own. Symmetry, View, Scene and Settings open their menus next to the bar
+/// (<see cref="MenuHost"/>), one at a time.
 /// </summary>
 public sealed class TopBar
 {
@@ -44,24 +56,23 @@ public sealed class TopBar
         new[] { TopBarItem.Undo, TopBarItem.Redo },
         new[] { TopBarItem.Symmetry, TopBarItem.View, TopBarItem.Scene },
         new[] { TopBarItem.Color },
-        new[] { TopBarItem.Close },
+        new[] { TopBarItem.Settings, TopBarItem.Close },
     };
 
     private static readonly Dictionary<TopBarItem, Tooltip> Tooltips = new Dictionary<TopBarItem, Tooltip>
     {
         [TopBarItem.Build] = new Tooltip("Build", null, ("Click", "the last block in hand again"), ("1-9", "a toolbar slot"), ("LMB", "place"), ("RMB", "remove"),
-            ("Ctrl + drag", "a line"), ("Ctrl + Shift + drag", "a plane"), ("Ctrl + wheel", "variant"), ("PgUp-Del", "turn the block"), ("Esc", "put it away")),
+            ("Ctrl + drag", "a line"), ("Ctrl + Shift + drag", "a plane"), ("Ctrl + wheel", "variant"), ("PgUp-Del", "turn the block"),
+            ("Alt + click", "take the block under the cursor"), ("Alt + drag", "put it on a toolbar slot"), ("Esc", "put it away")),
         [TopBarItem.Select] = new Tooltip("Select", "Q", ("LMB", "select"), ("Shift / Ctrl", "add / toggle"), ("Drag", "box select"), ("Face handles", "grow / shrink"),
             ("Double click", "open a subassembly"), ("Ctrl + A", "select all"), ("Del", "remove")),
-        [TopBarItem.Move] = new Tooltip("Move", "W", ("Drag an arrow", "along an axis"), ("Drag a square", "in a plane"), ("Esc", "cancel")),
-        [TopBarItem.Rotate] = new Tooltip("Rotate", "E", ("Drag a ring", "quarter turns"), ("Esc", "cancel")),
+        [TopBarItem.Move] = new Tooltip("Move", "E", ("Drag an arrow", "along an axis"), ("Drag a square", "in a plane"), ("Ctrl + drag", "an array of copies"), ("Enter", "confirm the array"), ("Esc", "cancel")),
+        [TopBarItem.Rotate] = new Tooltip("Rotate", "R", ("Drag a ring", "quarter turns"), ("Ctrl + drag", "an array of copies"), ("Enter", "confirm the array"), ("Esc", "cancel")),
         [TopBarItem.Paint] = new Tooltip("Paint", "B", ("LMB", "paint, drag to keep painting"), ("Shift + wheel, [ ]", "radius"), ("Alt + click", "take a block's colour"),
             ("Esc", "back to Select")),
-        [TopBarItem.View] = new Tooltip("View", null, ("F", "frame the grid"), ("Numpad 1 / 3 / 7", "front, right, top"), ("Ctrl + numpad", "the opposite side"),
-            ("Numpad 5", "isometric"), ("MMB drag", "orbit"), ("Shift + MMB drag", "pan"), ("Wheel", "zoom")),
         [TopBarItem.Scene] = new Tooltip("Scene", null, ("", "Backdrop, light direction and ambient light")),
         [TopBarItem.Color] = new Tooltip("Colour and skin", "P", ("", "What blocks are built and painted with. Click to choose")),
-        [TopBarItem.Close] = new Tooltip("Close the editor", "Esc", ("", "Back to the character")),
+        [TopBarItem.Settings] = new Tooltip("Settings", null, ("", "Where the bar goes and how the mouse moves the camera")),
     };
 
     private static readonly Tooltip PaletteTooltip = new Tooltip("Block palette", "G", ("", "Shows or hides the panel at the left"));
@@ -110,7 +121,14 @@ public sealed class TopBar
 
     private float Separator => ui.Px(11);
 
+    /// <summary>The bar's thickness: its height at the top, its width at the left.</summary>
     private float Height => ButtonSize + 2 * Padding;
+
+    /// <summary>The bar is a column at the left rather than a row at the top.</summary>
+    public bool IsVertical => Config.Current.TopBarPosition == TopBarPosition.Left;
+
+    /// <summary>The bar's length along its row or column.</summary>
+    private float Length => 2 * Padding + Groups.Sum(group => group.Length) * ButtonSize + (Groups.Length - 1) * Separator;
 
     /// <summary>
     /// The side panel's toggle: a tab on the outside of the panel's top right corner, or at the top left of the
@@ -121,17 +139,62 @@ public sealed class TopBar
             ? new RectangleF(layout.Side.Right - ui.Px(1), layout.Side.Y, Height, Height)
             : new RectangleF(ui.Screen.X + layout.Margin, ui.Screen.Y + layout.Margin, Height, Height);
 
-    /// <summary>The bar: centred at the top of the screen, moved in between the panel tab and the right column when it would overlap them.</summary>
+    /// <summary>
+    /// The bar. At the top: centred, moved in between the panel tab and the right column when it would overlap them.
+    /// At the left: against the side panel's right edge (the screen's edge while it is hidden), centred vertically
+    /// below the panel tab.
+    /// </summary>
     public RectangleF Area
     {
         get
         {
-            var width = 2 * Padding + Groups.Sum(group => group.Length) * ButtonSize + (Groups.Length - 1) * Separator;
+            var length = Length;
+            if (IsVertical)
+            {
+                var x = Config.Current.ShowSidePanel ? layout.Side.Right - ui.Px(1) : ui.Screen.X + layout.Margin;
+                var top = TabArea.Bottom + layout.Gap;
+                var bottom = ui.Screen.Bottom - layout.Margin;
+                var y = bottom - top >= length ? MathHelper.Clamp(ui.Screen.Center.Y - length / 2, top, bottom - length) : top;
+                return new RectangleF(x, y, Height, length);
+            }
+
             var left = TabArea.Right + layout.Gap;
             var right = layout.RightColumn - layout.Gap;
-            var x = right - left >= width ? MathHelper.Clamp(ui.Screen.Center.X - width / 2, left, right - width) : (left + right - width) / 2;
-            return new RectangleF(x, ui.Screen.Y + layout.Margin, width, Height);
+            var barX = right - left >= length ? MathHelper.Clamp(ui.Screen.Center.X - length / 2, left, right - length) : (left + right - length) / 2;
+            return new RectangleF(barX, ui.Screen.Y + layout.Margin, length, Height);
         }
+    }
+
+    /// <summary>The part of the screen where the world shows, clear of the panels and the bar.</summary>
+    public RectangleF Free
+    {
+        get
+        {
+            var bar = Area;
+            if (!IsVertical)
+                return layout.Free(bar.Bottom + layout.Gap);
+
+            var free = layout.Free(ui.Screen.Y + layout.Margin);
+            var left = Math.Max(free.X, bar.Right + layout.Gap);
+            return new RectangleF(left, free.Y, Math.Max(0, free.Right - left), free.Height);
+        }
+    }
+
+    /// <summary>Where the tool's options and the opened subassembly's path go: the top centre of the bar's side of the world.</summary>
+    public Vector2 OptionsTop => IsVertical ? new Vector2(Free.Center.X, ui.Screen.Y + layout.Margin) : new Vector2(Area.Center.X, Area.Bottom + layout.Gap);
+
+    /// <summary>Where a menu of <paramref name="size"/> opens for its button: under it at the top, to its right at the left, kept on the screen.</summary>
+    public Vector2 MenuPosition(RectangleF button, Vector2 size)
+    {
+        var margin = layout.Margin;
+        if (IsVertical)
+        {
+            var y = MathHelper.Clamp(button.Y, ui.Screen.Y + margin, Math.Max(ui.Screen.Y + margin, ui.Screen.Bottom - margin - size.Y));
+            return new Vector2(Area.Right + layout.Gap, y);
+        }
+
+        var x = MathHelper.Clamp(button.X, ui.Screen.X + margin, Math.Max(ui.Screen.X + margin, ui.Screen.Right - margin - size.X));
+        return new Vector2(x, Area.Bottom + layout.Gap);
     }
 
     /// <summary>Shows or hides the side panel (G).</summary>
@@ -148,23 +211,31 @@ public sealed class TopBar
     public void Draw(bool placing, EditTool tool)
     {
         var bar = Area;
+        var vertical = IsVertical;
         ui.Panel(bar);
 
-        var x = bar.X + Padding;
+        // How far along the bar the next button goes
+        var along = Padding;
         for (var g = 0; g < Groups.Length; g++)
         {
             if (g > 0)
             {
-                ui.VerticalDivider(x + Separator / 2, bar.Center.Y, ButtonSize - ui.Px(14));
-                x += Separator;
+                if (vertical)
+                    ui.HorizontalDivider(bar.Center.X, bar.Y + along + Separator / 2, ButtonSize - ui.Px(14));
+                else
+                    ui.VerticalDivider(bar.X + along + Separator / 2, bar.Center.Y, ButtonSize - ui.Px(14));
+                along += Separator;
             }
 
             foreach (var item in Groups[g])
             {
-                var rect = buttons[item] = new RectangleF(x, bar.Y + Padding, ButtonSize, ButtonSize);
-                x += ButtonSize;
+                var rect = buttons[item] = vertical
+                    ? new RectangleF(bar.X + Padding, bar.Y + along, ButtonSize, ButtonSize)
+                    : new RectangleF(bar.X + along, bar.Y + Padding, ButtonSize, ButtonSize);
+                along += ButtonSize;
                 var active = IsActive(item, placing, tool);
-                if (ui.ToolButton(rect, IconOf(item), active, TooltipOf(item, rect, active), new Vector2(rect.X, bar.Bottom + layout.Gap), accent: !IsMenu(item)))
+                var hintAt = vertical ? new Vector2(bar.Right + layout.Gap, rect.Y) : new Vector2(rect.X, bar.Bottom + layout.Gap);
+                if (ui.ToolButton(rect, IconOf(item), active, TooltipOf(item, rect, active), hintAt, accent: !IsMenu(item), accentLeft: vertical))
                     OnClick(item);
                 DrawExtras(item, rect);
             }
@@ -177,7 +248,7 @@ public sealed class TopBar
             ToggleSidePanel();
     }
 
-    private static bool IsMenu(TopBarItem item) => item is TopBarItem.Symmetry or TopBarItem.View or TopBarItem.Scene;
+    private static bool IsMenu(TopBarItem item) => item is TopBarItem.Symmetry or TopBarItem.View or TopBarItem.Scene or TopBarItem.Settings;
 
     /// <summary>The colour button's swatch, and the dot on the Symmetry button while symmetry is on.</summary>
     private void DrawExtras(TopBarItem item, RectangleF button)
@@ -218,6 +289,7 @@ public sealed class TopBar
         TopBarItem.Symmetry => Icon.Symmetry,
         TopBarItem.View => Icon.View,
         TopBarItem.Scene => Icon.Scene,
+        TopBarItem.Settings => Icon.Settings,
         TopBarItem.Close => Icon.Close,
         _ => null,
     };
@@ -235,8 +307,19 @@ public sealed class TopBar
             TopBarItem.Redo => new Tooltip(undo.RedoHint),
             TopBarItem.Symmetry => new Tooltip("Symmetry", MyInput.Static.GetGameControl(MyControlsSpace.USE_SYMMETRY)?.GetControlButtonName(MyGuiInputDeviceEnum.Keyboard),
                 ("", "Mirror mode, the mirror planes and rotational symmetry of the grid")),
+            TopBarItem.View => ViewTooltip(),
+            TopBarItem.Close => new Tooltip("Close the editor", Config.Current.ToggleEditor.ToString(), ("", "Back to the character. Esc opens the pause menu")),
             _ => Tooltips[item],
         };
+    }
+
+    /// <summary>The View tooltip, with the mouse buttons of the chosen camera controls.</summary>
+    private static Tooltip ViewTooltip()
+    {
+        var (orbit, pan) = CameraControls.MouseHints(Config.Current.CameraScheme);
+        return new Tooltip("View", null, ("F", "frame the grid"), ("Numpad 1 / 3 / 7", "front, right, top"), ("Ctrl + numpad", "the opposite side"),
+            ("Numpad 5", "isometric"), (orbit, "orbit"), (pan, "pan"), ("Wheel", "zoom"), ("W A S D", "move the pivot"), ("Space / C", "move it up / down"),
+            ("Shift", "move faster"));
     }
 
     private void OnClick(TopBarItem item)
@@ -267,6 +350,7 @@ public sealed class TopBar
             case TopBarItem.Symmetry:
             case TopBarItem.View:
             case TopBarItem.Scene:
+            case TopBarItem.Settings:
                 OpenMenu = OpenMenu == item ? null : item;
                 break;
             case TopBarItem.Color:

@@ -40,9 +40,10 @@ public sealed class EditorLayout
     {
         get
         {
+            // Above the version card in the bottom right corner
             var explorerArea = Explorer;
             var top = explorerArea.Bottom + Gap;
-            var available = ui.Screen.Bottom - Margin - top;
+            var available = VersionCard.Area(ui, Margin).Y - Gap - top;
             return new RectangleF(explorerArea.X, top, explorerArea.Width, Math.Max(0, Math.Min(available, properties.Height(ui, available))));
         }
     }

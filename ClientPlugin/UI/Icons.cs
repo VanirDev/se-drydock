@@ -22,6 +22,10 @@ public enum Icon
     Scene,
     Close,
     Eyedropper,
+    Settings,
+
+    /// <summary>A filled triangle filling the square, pointing right: drawn stretched and turned by <see cref="Icons.DrawArrowhead"/>.</summary>
+    Arrowhead,
 }
 
 /// <summary>
@@ -61,6 +65,40 @@ public static class Icons
         var topLeft = hotspot - new Vector2(Padding(size)) - Hotspot(icon) * unit;
         DrawSlot(ui, size, SlotCount + (int)icon, topLeft, CursorEdge);
         DrawSlot(ui, size, (int)icon, topLeft, Color.White);
+    }
+
+    /// <summary>
+    /// A marker in the world: the icon in <paramref name="color"/> over its dark halo, so it reads on anything, centred
+    /// on <paramref name="center"/>.
+    /// </summary>
+    public static void DrawMarker(Ui ui, Icon icon, Vector2 center, float size, Color color)
+    {
+        var pixels = Math.Max(4, (int)Math.Round(size));
+        var topLeft = center - new Vector2(Cell(pixels) / 2f);
+        DrawSlot(ui, pixels, SlotCount + (int)icon, topLeft, CursorEdge);
+        DrawSlot(ui, pixels, (int)icon, topLeft, color);
+    }
+
+    /// <summary>
+    /// A filled triangle pointing from <paramref name="baseCenter"/> to <paramref name="tip"/>, with smooth edges: the
+    /// <see cref="Icon.Arrowhead"/> texture stretched to the length and turned along it. False when there is no texture
+    /// to draw it from.
+    /// </summary>
+    public static bool DrawArrowhead(Ui ui, Vector2 baseCenter, Vector2 tip, float halfWidth, Color color)
+    {
+        var size = Math.Max(4, (int)Math.Round(2 * halfWidth));
+        if (!TryGetAtlas(size, out var atlas))
+            return false;
+
+        // The triangle fills the icon's square; the cell's clear padding around it keeps the sprite's own hard
+        // edges off the triangle's, and is stretched with it
+        var axis = tip - baseCenter;
+        var cell = Cell(size);
+        var slot = (int)Icon.Arrowhead;
+        var source = new Rectangle(slot % atlas.Columns * cell, slot / atlas.Columns * cell, cell, cell);
+        var stretch = new Vector2(axis.Length() / size, 2 * halfWidth / size);
+        ui.Sprite(atlas.Texture.MaterialId, baseCenter + axis / 2, cell * stretch, source, color, (float)Math.Atan2(axis.Y, axis.X));
+        return true;
     }
 
     /// <summary>Releases the textures. The next icon drawn makes its texture again.</summary>
@@ -238,8 +276,9 @@ public static class Icons
             case Icon.Symmetry:
                 for (var y = 4f; y < 21f; y += 4.5f)
                     shapes.Add(new Segment(P(12, y), P(12, y + 2.5f), Stroke, round: false));
-                shapes.Add(Arrowhead(P(9.5f, 12), P(3, 12), 6));
-                shapes.AddRange(Polyline(true, P(14.5f, 6), P(21, 12), P(14.5f, 18)));
+                // About two units clear of the dashed mirror line on each side
+                shapes.Add(Arrowhead(P(9, 12), P(2.5f, 12), 5.8f));
+                shapes.AddRange(Polyline(true, P(15.9f, 6.6f), P(21.4f, 12), P(15.9f, 17.4f)));
                 break;
 
             case Icon.View:
@@ -267,9 +306,29 @@ public static class Icons
                 break;
             }
 
+            case Icon.Settings:
+            {
+                // A cog: a ring with six square teeth and a hole
+                var center = P(12, 12);
+                shapes.Add(new Arc(center, 6.2f, 0, MathHelper.TwoPi, Stroke));
+                shapes.Add(new Arc(center, 2.4f, 0, MathHelper.TwoPi, Stroke));
+                for (var i = 0; i < 6; i++)
+                {
+                    var angle = i * MathHelper.Pi / 3 + MathHelper.Pi / 6;
+                    var direction = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
+                    shapes.Add(new Segment(center + direction * 6.2f, center + direction * 9.4f, 3.4f, round: false));
+                }
+
+                break;
+            }
+
             case Icon.Close:
                 shapes.Add(new Segment(P(6.5f, 6.5f), P(17.5f, 17.5f), Stroke, round: false));
                 shapes.Add(new Segment(P(6.5f, 17.5f), P(17.5f, 6.5f), Stroke, round: false));
+                break;
+
+            case Icon.Arrowhead:
+                shapes.Add(new Polygon(1f, P(0, 0), P(24, 12), P(0, 24)));
                 break;
 
             case Icon.Eyedropper:

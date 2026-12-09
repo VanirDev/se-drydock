@@ -208,6 +208,11 @@ public sealed class Ui
         Fill(new RectangleF((float)Math.Round(x), centerY - height / 2, Hairline, height), Theme.Border);
     }
 
+    public void HorizontalDivider(float centerX, float y, float width)
+    {
+        Fill(new RectangleF(centerX - width / 2, (float)Math.Round(y), width, Hairline), Theme.Border);
+    }
+
     public void Fill(RectangleF rect, Color color)
     {
         MyScreenSpaceSprite.DrawPixels(GetSolid(), PixelSnap.ToRectangle(rect), null, color);
@@ -257,12 +262,29 @@ public sealed class Ui
         MyScreenSpaceSprite.DrawPixels(GetSolid(), destination, null, color, rotation);
     }
 
-    /// <summary>A filled triangle pointing from <paramref name="baseCenter"/> to <paramref name="tip"/>, made of strips.</summary>
+    /// <summary>
+    /// A region of a texture stretched to <paramref name="size"/> pixels, centred on <paramref name="center"/> and
+    /// turned by <paramref name="rotation"/> radians about it.
+    /// </summary>
+    public void Sprite(MyStringId material, Vector2 center, Vector2 size, Rectangle source, Color color, float rotation)
+    {
+        var destination = new Rectangle((int)Math.Round(center.X - size.X / 2), (int)Math.Round(center.Y - size.Y / 2),
+            Math.Max(1, (int)Math.Round(size.X)), Math.Max(1, (int)Math.Round(size.Y)));
+        MyScreenSpaceSprite.DrawPixels(material, destination, source, color, rotation);
+    }
+
+    /// <summary>
+    /// A filled triangle pointing from <paramref name="baseCenter"/> to <paramref name="tip"/>, with smooth edges
+    /// (see <see cref="Icons.DrawArrowhead"/>), or made of strips when there is no texture for it.
+    /// </summary>
     public void Arrowhead(Vector2 baseCenter, Vector2 tip, float halfWidth, Color color)
     {
         var axis = tip - baseCenter;
         var length = axis.Length();
         if (length < 1f)
+            return;
+
+        if (Icons.DrawArrowhead(this, baseCenter, tip, halfWidth, color))
             return;
 
         var side = new Vector2(-axis.Y, axis.X) / length;
@@ -288,18 +310,19 @@ public sealed class Ui
     }
 
     public void Label(Vector2 position, string text, Color? color = null,
-        MyGuiDrawAlignEnum align = MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_TOP, float maxWidth = float.PositiveInfinity)
+        MyGuiDrawAlignEnum align = MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_TOP, float maxWidth = float.PositiveInfinity,
+        float scale = Theme.TextScale)
     {
         if (string.IsNullOrEmpty(text))
             return;
 
-        MyScreenSpaceText.DrawPixels(Theme.Font, text, position, Theme.TextScale, color ?? Theme.Text, align, maxWidth);
+        MyScreenSpaceText.DrawPixels(Theme.Font, text, position, scale, color ?? Theme.Text, align, maxWidth);
     }
 
-    public Vector2 MeasureText(string text)
+    public Vector2 MeasureText(string text, float scale = Theme.TextScale)
     {
         measureBuffer.Clear().Append(text);
-        return MyScreenSpaceText.MeasurePixels(Theme.Font, measureBuffer, Theme.TextScale);
+        return MyScreenSpaceText.MeasurePixels(Theme.Font, measureBuffer, scale);
     }
 
     /// <summary>
@@ -458,23 +481,26 @@ public sealed class Ui
     /// bottom while active. Returns true on the frame it is clicked.
     /// </summary>
     public bool ToolButton(RectangleF rect, string label, bool active = false, string hint = null) =>
-        ToolButton(rect, label, null, active, hint, null, null, accent: true);
+        ToolButton(rect, label, null, active, hint, null, null, accent: true, accentLeft: false);
 
     /// <summary>
     /// A <see cref="ToolButton(RectangleF, string, bool, string)"/> with an icon, or nothing to draw something else
     /// in. No accent line while active unless <paramref name="accent"/> (a menu's button while its menu is open).
     /// The tooltip's top left corner is <paramref name="hintAt"/>, so it can open clear of the bar it sits in.
+    /// The accent line runs along the bottom, or along the left edge with <paramref name="accentLeft"/> (a vertical bar).
     /// </summary>
-    public bool ToolButton(RectangleF rect, Icon? icon, bool active, Tooltip hint, Vector2 hintAt, bool accent = true) =>
-        ToolButton(rect, null, icon, active, null, hint, hintAt, accent);
+    public bool ToolButton(RectangleF rect, Icon? icon, bool active, Tooltip hint, Vector2 hintAt, bool accent = true, bool accentLeft = false) =>
+        ToolButton(rect, null, icon, active, null, hint, hintAt, accent, accentLeft);
 
-    private bool ToolButton(RectangleF rect, string label, Icon? icon, bool active, string hint, Tooltip tooltip, Vector2? hintAt, bool accent)
+    private bool ToolButton(RectangleF rect, string label, Icon? icon, bool active, string hint, Tooltip tooltip, Vector2? hintAt, bool accent, bool accentLeft)
     {
         var hovered = Interact(rect, hint, tooltip, hintAt);
         if (active || hovered)
             Fill(rect, hovered && MyInput.Static.IsLeftMousePressed() ? Theme.ButtonPressed : active ? Theme.ButtonActive : Theme.ButtonHover);
         if (active && accent)
-            Fill(new RectangleF(rect.X, rect.Bottom - Px(2), rect.Width, Px(2)), Theme.Accent);
+            Fill(accentLeft
+                ? new RectangleF(rect.X, rect.Y, Px(2), rect.Height)
+                : new RectangleF(rect.X, rect.Bottom - Px(2), rect.Width, Px(2)), Theme.Accent);
 
         var color = active || hovered ? Theme.TextBright : Theme.Text;
         if (label != null)
@@ -681,9 +707,10 @@ public sealed class Ui
     /// <summary>
     /// Single line text input with the game's textbox editing: caret, selection (Shift, mouse drag, double click,
     /// Ctrl + A), key repeat, word jumps and deletes with Ctrl, clipboard, and an X button to clear it.
-    /// Click to focus, click elsewhere or Esc to leave. Returns true if the text changed this frame.
+    /// Click to focus, click elsewhere or Esc to leave. Returns true if the text changed this frame. Without
+    /// <paramref name="clearButton"/> there is no X button, for short values.
     /// </summary>
-    public bool TextBox(string id, RectangleF rect, StringBuilder text, string placeholder)
+    public bool TextBox(string id, RectangleF rect, StringBuilder text, string placeholder, bool clearButton = true)
     {
         if (!textFields.TryGetValue(id, out var state))
             textFields[id] = state = new TextFieldState();
@@ -691,7 +718,7 @@ public sealed class Ui
         var input = MyInput.Static;
         var hovered = Interact(rect, null);
         var clearRect = new RectangleF(rect.Right - rect.Height, rect.Y, rect.Height, rect.Height);
-        var showClear = text.Length > 0;
+        var showClear = clearButton && text.Length > 0;
         var textX = rect.X + Px(8);
         var textWidth = rect.Width - Px(16) - (showClear ? clearRect.Width : 0);
         var changed = false;

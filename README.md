@@ -31,11 +31,14 @@ Still planned: measuring, ship statistics and a view cube.
 | Input | Action |
 |---|---|
 | Ctrl+Shift+Y | Open or close the Drydock editor (configurable) |
-| Middle mouse drag | Orbit around the pivot |
-| Shift + middle mouse drag | Pan |
+| Middle mouse drag | Orbit around the pivot (pan with the Fusion 360 camera controls) |
+| Shift + middle mouse drag | Pan (orbit with the Fusion 360 camera controls) |
 | Mouse wheel | Zoom |
+| W / A / S / D | Move the pivot forward, left, back and right, in the plane square to the orbit's up axis. Meanwhile a grid on the cell edges of the grid you are editing shows in that plane around the pivot, fading out towards its edge, so you can see how far you went. Shift moves faster |
+| Space / C | Move the pivot (and that plane) up and down |
+| Settings menu (cog in the top bar) | The top bar at the top of the screen or down the left (against the side panel, centred vertically; the panel tab stays at the top), the camera controls (Blender, the default, or Fusion 360) and how fast W, A, S, D, Space and C move. Also in the plugin's settings |
 | F, or Frame the grid in the View menu | Frame the grid you are editing |
-| Top bar | A row of icons at the top of the screen: Build, Select, Move, Rotate, Paint, Undo, Redo, the Symmetry, View and Scene menus (they open under it), the colour swatch and Close. Hover one for its keys. Build takes the last block used again. A tool's options open under the bar |
+| Top bar | A row of icons at the top of the screen (or a column at the left, see Settings): Build, Select, Move, Rotate, Paint, Undo, Redo, the Symmetry, View and Scene menus (they open next to it), the colour swatch, Settings and Close. Hover one for its keys. Build takes the last block used again. A tool's options open under the bar (at the top of the view with the bar at the left) |
 | G, or the panel tab (at the left panel's top right corner, or the screen's top left while the panel is hidden) | Show or hide the panel at the left (the block palette, or the paint panel while painting). Kept between sessions |
 | Grids panel (top right) | Every grid, the one you are editing (the focus) and its subgrids first. Click a grid to select it as a whole (Shift adds, Ctrl toggles), Focus (or a double click) edits it and centres the camera on it |
 | Click a block of another grid | Selects that whole grid (Move, Delete, Copy, Paint and Focus work on it). Click one of its blocks again to select just that block, while you keep editing your grid |
@@ -46,6 +49,8 @@ Still planned: measuring, ship statistics and a view cube.
 | Scene menu (top bar) | Sky or a plain grey / white backdrop, a custom light direction (optionally following the camera) and the ambient light strength |
 | Click a block in the palette | Start placing that block in the current grid size; click it again to switch size |
 | Drag a block from the palette onto the toolbar | Put it into that toolbar slot |
+| Alt + click, with a block in hand | Take the block under the cursor in hand instead (eyedropper). While Alt is held the cursor is an eyedropper and the block it takes is highlighted |
+| Alt + drag, with a block in hand | Pick up the block under the cursor like a palette tile, to drop it onto a toolbar slot |
 | Click a toolbar slot, or 1-9 | Use the block in that slot (0 puts it away) |
 | Ctrl + 1-9 | Switch toolbar page |
 | Ctrl + mouse wheel | Next / previous variant of the block in hand |
@@ -57,10 +62,11 @@ Still planned: measuring, ship statistics and a view cube.
 | PgUp / PgDn / Home / End / Ins / Del | Rotate the block (vanilla rotation keys) |
 | Left click, nothing in hand | Select a block (Shift adds, Ctrl toggles, empty space clears) |
 | Left drag, nothing in hand | Box select: left to right selects blocks inside, right to left also blocks it touches (Shift adds, Ctrl removes) |
-| Q / W / E / B, or Select / Move / Rotate / Paint in the top bar | Switch tool |
+| Q / E / R / B, or Select / Move / Rotate / Paint in the top bar | Switch tool |
 | Drag a face handle of the selection box (Select) | Grow or shrink the box one cell at a time: blocks it grows over are selected, blocks it leaves are deselected |
 | Drag an arrow or a plane square (Move) | Move the selection in whole cells along the grid's axes |
 | Drag a ring (Rotate) | Turn the selection in quarter turns around its centre |
+| Ctrl + drag an arrow, a plane square or a ring | Array mode: move or turn a see-through copy of the selection, leaving the selection where it is. Nothing is added until you confirm, so you can keep dragging it and switch between Move and Rotate (E / R). A box above the toolbar sets the array's count (typed, - / +, the wheel over it, or the - and + keys): each further copy is moved and turned from the one before the way the first is from the selection. Confirm (or Enter) adds them all in one undo step and selects them; Cancel (or Esc) drops them. Letting go of the first drag where it started drops the copy |
 | Releasing a move or turn | Applied right away when the blocks end up free. Otherwise the move waits as a see-through preview: keep dragging, Esc cancels. Taking a block or pasting cancels it too |
 | Ctrl + Z / Ctrl + Y (or Ctrl + Shift + Z), Undo / Redo in the top bar | Undo and redo: placing, removing, painting, moving, turning, pasting and deleting blocks, also grids that appeared or went away. What an undo brings back or moves is selected. The history is kept until the world unloads; a step that no longer fits the grid (something was built or removed in the meantime) clears it |
 | Ctrl + G, or Make subassembly (properties panel) | Group the selected blocks of one grid into a subassembly: clicking or boxing any of its blocks selects all of them, so it moves, turns, copies and is removed as one. Selected subassemblies go into the new one whole, so subassemblies can hold other subassemblies. Its name can be changed in the properties panel. The grids panel lists each grid's subassemblies as a tree; click one to select it, double click to open it |
@@ -75,12 +81,12 @@ Still planned: measuring, ship statistics and a view cube.
 | Paint panel (left, while the Paint tool is chosen) | The game colour picker's contents: the 14 colour slots, hue, saturation and value, hex code, skins, Apply colour and Apply skin. Below them, every colour and skin in use on the grid you are editing and its subgrids, most used first; hovering one outlines its blocks. Click one to edit it with the picker: every block with that colour changes as you drag, one undo step per drag, and a skin clicked meanwhile changes their skin. Select, Paint slot (paint them with the selected slot) and Take (paint and build with it) act on it; Done goes back to editing the slot. Paint all paints every block with the selected slot's colour and skin |
 | Paint (properties panel) | Paint the selection with the colour and skin from the colour picker |
 | P, or the colour swatch in the top bar | Open the game's colour picker |
-| Ctrl + C | Copy the selection: a see-through copy appears on top of it with the Move gizmo. Drag it somewhere free and let go to add it; the copy is then selected. Esc cancels. A selection on several grids is only copied, for Ctrl + V |
+| Ctrl + C | Copy the selection, for Ctrl + V. To drag copies into place, Ctrl + drag the Move or Rotate gizmo (array mode) |
 | Ctrl + X | Copy the selection, then remove it and show the paste preview at the mouse |
 | Ctrl + V | Paste what was copied last with the mouse. What a paste places is selected |
 | While pasting | Left click pastes (snapping to and merging into a grid like the game's paste), rotation keys rotate, Ctrl + wheel moves the preview closer or further, Esc stops |
 | Leaving the editor | Grids don't split while the editor is open. If removing or moving blocks left a grid in pieces, leaving asks first: Leave splits it (pieces with nothing that can stand alone are removed), Stay selects the loose pieces |
-| Esc | Cancel a box or handle drag, cancel a waiting move, leave the search box, stop placing, clear the selection, close the opened subassembly one level at a time, then close the editor |
+| Esc | Cancel a box or handle drag, cancel a waiting move, leave the search box, stop placing, clear the selection, close the opened subassembly one level at a time, then open the game's pause menu (over the editor, which stays open; close the editor with its hotkey or Close in the top bar) |
 
 Subassemblies are kept in the grid itself, so they are saved with the world and come along when the grid is
 copied, pasted or saved as a blueprint.

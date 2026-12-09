@@ -22,7 +22,7 @@ public static class GridConnectivity
     /// <summary>The pieces the grid is in now, largest first.</summary>
     public static List<GridPiece> Pieces(MyCubeGrid grid)
     {
-        var pieces = new UnionFind(grid.GetBlocks().ToList());
+        var pieces = new BlockUnionFind(grid.GetBlocks().ToList());
         pieces.JoinNeighbours();
         return pieces.Groups().OrderByDescending(piece => piece.Blocks.Count).ToList();
     }
@@ -40,7 +40,7 @@ public static class GridConnectivity
     public static int CountPieces(MyCubeGrid grid, HashSet<MySlimBlock> moving, Func<MySlimBlock, MatrixI> transformOf, out int lost)
     {
         // Moving blocks stay together only if they move alike
-        var pieces = new UnionFind(grid.GetBlocks().ToList());
+        var pieces = new BlockUnionFind(grid.GetBlocks().ToList());
         pieces.JoinNeighbours((block, neighbour) => moving.Contains(block)
             ? moving.Contains(neighbour) && CellTransform.Equals(transformOf(block), transformOf(neighbour))
             : !moving.Contains(neighbour));
@@ -70,7 +70,7 @@ public static class GridConnectivity
 
             // Blocks already in the same piece need no check
             var connected = Connections(block, transformOf(block), At, other => pieces.Find(pieces.Index[other]) == pieces.Find(self));
-            foreach (var other in connected)
+            foreach (var (other, _) in connected)
                 pieces.Union(self, pieces.Index[other]);
         }
 
@@ -80,19 +80,69 @@ public static class GridConnectivity
     }
 
     /// <summary>
-    /// How many pieces a copy of the <paramref name="blocks"/> at the transform would be in that don't hold on to the
-    /// grid (the blocks themselves stay where they are). <paramref name="lost"/> counts the copied blocks in such
-    /// pieces without any block that can stand alone.
+    /// How many pieces copies of the <paramref name="blocks"/> at the <paramref name="transforms"/> (one copy each,
+    /// an array) would be in that don't hold on to the grid (the blocks themselves stay where they are). A copy can
+    /// hold on to the grid, or to another copy that does. <paramref name="lost"/> counts the copied blocks in such
+    /// pieces without any block that can stand alone. The copies must be free: not on each other or on the grid's
+    /// blocks, so none of them is at the identity.
     /// </summary>
-    public static int LooseCopyPieces(MyCubeGrid grid, List<MySlimBlock> blocks, MatrixI transform, out int lost)
+    public static int LooseCopyPieces(MyCubeGrid grid, List<MySlimBlock> blocks, IReadOnlyList<MatrixI> transforms, out int lost)
     {
-        // The copy holds together like the blocks it copies
-        var copy = new UnionFind(blocks);
+        // Each copy holds together like the blocks it copies
+        var copy = new BlockUnionFind(blocks);
         copy.JoinNeighbours();
+        var pieces = copy.Groups();
+        var pieceOf = new Dictionary<MySlimBlock, int>();
+        for (var p = 0; p < pieces.Count; p++)
+        {
+            foreach (var block in pieces[p].Blocks)
+                pieceOf[block] = p;
+        }
 
-        var attached = new HashSet<MySlimBlock>(blocks.Where(block => Connections(block, transform, cell => InPlace(grid, cell), skip: null).Any()));
-        var loose = copy.Groups().Where(piece => !piece.Blocks.Any(attached.Contains)).ToList();
-        lost = loose.Where(piece => !piece.StandsAlone).Sum(piece => piece.Blocks.Count);
+        // Where each copy's blocks are
+        var copied = new Dictionary<Vector3I, (MySlimBlock Block, int Copy)>();
+        for (var c = 0; c < transforms.Count; c++)
+        {
+            foreach (var block in blocks)
+            {
+                foreach (var cell in CellBox.Cells(CellTransform.Apply(transforms[c], CellBox.Of(block))))
+                    copied[cell] = (block, c);
+            }
+        }
+
+        (MySlimBlock, MatrixI)? At(Vector3I cell) =>
+            copied.TryGetValue(cell, out var found) ? (found.Block, transforms[found.Copy]) : InPlace(grid, cell);
+
+        // The pieces of every copy, joined where they meet each other; the last node stands for the grid
+        var gridNode = transforms.Count * pieces.Count;
+        var nodes = new UnionFind(gridNode + 1);
+        for (var c = 0; c < transforms.Count; c++)
+        {
+            foreach (var block in blocks)
+            {
+                var self = c * pieces.Count + pieceOf[block];
+                foreach (var (other, cell) in Connections(block, transforms[c], At, skip: null))
+                {
+                    // A block of a copy joins that copy's piece, a block where it is joins the grid
+                    nodes.Union(self, copied.TryGetValue(cell, out var found) ? found.Copy * pieces.Count + pieceOf[other] : gridNode);
+                }
+            }
+        }
+
+        var grounded = nodes.Find(gridNode);
+        var loose = new Dictionary<int, (int Blocks, bool StandsAlone)>();
+        for (var node = 0; node < gridNode; node++)
+        {
+            var root = nodes.Find(node);
+            if (root == grounded)
+                continue;
+
+            var piece = pieces[node % pieces.Count];
+            loose.TryGetValue(root, out var group);
+            loose[root] = (group.Blocks + piece.Blocks.Count, group.StandsAlone || piece.StandsAlone);
+        }
+
+        lost = loose.Values.Where(group => !group.StandsAlone).Sum(group => group.Blocks);
         return loose.Count;
     }
 
@@ -102,10 +152,10 @@ public static class GridConnectivity
 
     /// <summary>
     /// The blocks the block, at the transform, would be connected to through mount points on the faces they share,
-    /// apart from those <paramref name="skip"/> leaves out. <paramref name="at"/> gives the block at a cell with the
-    /// transform it is at. Found lazily, one at a time.
+    /// apart from those <paramref name="skip"/> leaves out, each with the cell it was found at. <paramref name="at"/>
+    /// gives the block at a cell with the transform it is at. Found lazily, one at a time.
     /// </summary>
-    private static IEnumerable<MySlimBlock> Connections(MySlimBlock block, MatrixI transform, Func<Vector3I, (MySlimBlock Block, MatrixI Transform)?> at,
+    private static IEnumerable<(MySlimBlock Block, Vector3I Cell)> Connections(MySlimBlock block, MatrixI transform, Func<Vector3I, (MySlimBlock Block, MatrixI Transform)?> at,
         Func<MySlimBlock, bool> skip)
     {
         var definition = block.BlockDefinition;
@@ -119,7 +169,8 @@ public static class GridConnectivity
             var normal = direction;
             foreach (var cell in CellBox.FaceCells(box, direction))
             {
-                var found = at(cell + direction);
+                var neighbourCell = cell + direction;
+                var found = at(neighbourCell);
                 if (found == null)
                     continue;
 
@@ -133,28 +184,21 @@ public static class GridConnectivity
                 var otherMountPoints = other.BlockDefinition.GetBuildProgressModelMountPoints(other.BuildLevelRatio);
                 if (MyCubeGrid.CheckMountPointsForSide(definition, mountPoints, ref orientation, ref position, ref normal,
                         other.BlockDefinition, otherMountPoints, ref otherOrientation, ref otherPosition))
-                    yield return other;
+                    yield return (other, neighbourCell);
             }
         }
     }
 
-    /// <summary>Blocks, joined into pieces as connections are found.</summary>
+    /// <summary>Nodes, joined into groups.</summary>
     private sealed class UnionFind
     {
-        public readonly List<MySlimBlock> Blocks;
-        public readonly Dictionary<MySlimBlock, int> Index;
         private readonly int[] parent;
 
-        public UnionFind(List<MySlimBlock> blocks)
+        public UnionFind(int count)
         {
-            Blocks = blocks;
-            Index = new Dictionary<MySlimBlock, int>(Blocks.Count);
-            parent = new int[Blocks.Count];
-            for (var i = 0; i < Blocks.Count; i++)
-            {
-                Index[Blocks[i]] = i;
+            parent = new int[count];
+            for (var i = 0; i < count; i++)
                 parent[i] = i;
-            }
         }
 
         public int Find(int i)
@@ -165,6 +209,27 @@ public static class GridConnectivity
         }
 
         public void Union(int a, int b) => parent[Find(a)] = Find(b);
+    }
+
+    /// <summary>Blocks, joined into pieces as connections are found.</summary>
+    private sealed class BlockUnionFind
+    {
+        public readonly List<MySlimBlock> Blocks;
+        public readonly Dictionary<MySlimBlock, int> Index;
+        private readonly UnionFind nodes;
+
+        public BlockUnionFind(List<MySlimBlock> blocks)
+        {
+            Blocks = blocks;
+            Index = new Dictionary<MySlimBlock, int>(Blocks.Count);
+            nodes = new UnionFind(Blocks.Count);
+            for (var i = 0; i < Blocks.Count; i++)
+                Index[Blocks[i]] = i;
+        }
+
+        public int Find(int i) => nodes.Find(i);
+
+        public void Union(int a, int b) => nodes.Union(a, b);
 
         /// <summary>Joins the blocks the game already found connected (their neighbours), where <paramref name="joins"/> allows.</summary>
         public void JoinNeighbours(Func<MySlimBlock, MySlimBlock, bool> joins = null)

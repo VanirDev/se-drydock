@@ -21,6 +21,11 @@ public enum EditTool
 /// The Select, Move and Rotate tools: the selection box whose faces grow and shrink the selection, the gizmo that
 /// moves and turns it, and the move the gizmo makes. A move that ends somewhere free is applied on release; one that
 /// ends blocked waits to be moved on or cancelled (Esc).
+/// <para>
+/// A Ctrl + drag of the gizmo starts array mode instead: a see-through copy that the gizmo moves and turns, in either
+/// tool, and further copies each moved and turned the same way from the one before (<see cref="ArrayBox"/>). Nothing
+/// is applied until it is confirmed (Enter, or Confirm).
+/// </para>
 /// </summary>
 public sealed class TransformTool
 {
@@ -31,11 +36,15 @@ public sealed class TransformTool
     private readonly Action<string, Color, int> showMessage;
     private readonly SelectionVolume volume;
     private readonly TransformGizmo gizmo = new TransformGizmo();
+    private readonly ArrayBox arrayBox;
 
     // The move or copy waiting to be applied, and where the current gizmo drag started
     private PendingTransform move;
     private MatrixI dragBaseTransform;
     private BoundingBoxI dragBaseBounds;
+
+    // The gizmo drag going on started the move or array, so letting go where it started drops it
+    private bool startedByDrag;
 
     public TransformTool(Selection selection, Ui ui, Action<string, Color, int> showMessage)
     {
@@ -43,7 +52,11 @@ public sealed class TransformTool
         this.ui = ui;
         this.showMessage = showMessage;
         volume = new SelectionVolume(selection);
+        arrayBox = new ArrayBox(ui);
     }
+
+    /// <summary>The array of copies in array mode, if one is being placed.</summary>
+    private PendingCopy Array => move as PendingCopy;
 
     public EditTool Tool { get; private set; } = EditTool.Select;
 
@@ -80,27 +93,6 @@ public sealed class TransformTool
 
     private string SymmetricText => move != null && move.SymmetricCount > 0 ? $" (+{move.SymmetricCount} symmetric)" : "";
 
-    /// <summary>
-    /// Starts placing a copy of the selection: a see-through copy on top of it, with the Move tool's gizmo to drag
-    /// it somewhere free. It is added where it is let go once nothing is in the way. False if the selection isn't
-    /// on one grid.
-    /// </summary>
-    public bool StartCopy()
-    {
-        gizmo.EndDrag();
-        volume.CancelDrag();
-        CancelMove();
-
-        var copy = PendingCopy.Start(selection.Symmetric());
-        if (copy == null)
-            return false;
-
-        move = copy;
-        if (Tool is not (EditTool.Move or EditTool.Rotate))
-            SetTool(EditTool.Move);
-        return true;
-    }
-
     public void SetTool(EditTool value)
     {
         if (IsBuilderActive)
@@ -112,6 +104,8 @@ public sealed class TransformTool
         if (Tool is EditTool.Move or EditTool.Rotate && value is not (EditTool.Move or EditTool.Rotate))
         {
             gizmo.EndDrag();
+            if (move != null)
+                ShowMessage(move.CancelledMessage, Theme.Accent);
             CancelMove();
         }
 
@@ -236,29 +230,60 @@ public sealed class TransformTool
 
         if (move != null)
         {
-            ShowMessage("Move it somewhere free first, or cancel it (Esc)", Color.OrangeRed);
+            ShowMessage(Array != null ? "Confirm the array (Enter) or cancel it (Esc) first" : "Move it somewhere free first, or cancel it (Esc)", Color.OrangeRed);
             return true;
         }
 
         return false;
     }
 
-    /// <summary>Q, W and E pick the tool. True while a move waits: the other selection keys wait too.</summary>
+    /// <summary>The tool keys: Q, E, R and B.</summary>
+    public static bool IsToolKey(IMyInput input) =>
+        !input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && ToolOfKey(input) != null;
+
+    private static EditTool? ToolOfKey(IMyInput input)
+    {
+        if (input.IsNewKeyPressed(MyKeys.Q))
+            return EditTool.Select;
+        if (input.IsNewKeyPressed(MyKeys.E))
+            return EditTool.Move;
+        if (input.IsNewKeyPressed(MyKeys.R))
+            return EditTool.Rotate;
+        if (input.IsNewKeyPressed(MyKeys.B))
+            return EditTool.Paint;
+        return null;
+    }
+
+    /// <summary>
+    /// Q, E, R and B pick the tool; in array mode Enter confirms and - and + change the count. True while a move
+    /// waits: the other selection keys wait too.
+    /// </summary>
     public bool HandleKeys(IMyInput input)
     {
-        if (!input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed())
+        if (!input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && ToolOfKey(input) is { } tool)
+            SetTool(tool);
+
+        if (Array is { } array && !gizmo.IsDragging)
         {
-            if (input.IsNewKeyPressed(MyKeys.Q))
-                SetTool(EditTool.Select);
-            else if (input.IsNewKeyPressed(MyKeys.W))
-                SetTool(EditTool.Move);
-            else if (input.IsNewKeyPressed(MyKeys.E))
-                SetTool(EditTool.Rotate);
-            else if (input.IsNewKeyPressed(MyKeys.B))
-                SetTool(EditTool.Paint);
+            if (input.IsNewKeyPressed(MyKeys.Enter))
+                ConfirmArray();
+            else
+                ArrayBox.HandleKeys(input, array);
         }
 
         return move != null;
+    }
+
+    /// <summary>Adds the array's copies, when they are free.</summary>
+    private void ConfirmArray()
+    {
+        if (Array == null)
+            return;
+
+        if (Array.CanApply)
+            ApplyMove();
+        else
+            ShowMessage($"Can't add the copies: {Array.Status}", Color.OrangeRed);
     }
 
     /// <summary>A move waits to be moved on or cancelled.</summary>
@@ -287,13 +312,16 @@ public sealed class TransformTool
         if (!gizmo.BeginDrag(ray))
             return;
 
+        // With Ctrl the gizmo starts an array of copies, leaving the blocks where they are
+        startedByDrag = move == null;
         if (move == null)
         {
-            move = PendingMove.Start(selection.Symmetric());
+            var copy = MyInput.Static.IsAnyCtrlKeyPressed();
+            move = copy ? PendingCopy.Start(selection.Symmetric()) : PendingMove.Start(selection.Symmetric());
             if (move == null)
             {
                 gizmo.EndDrag();
-                ShowMessage("Select blocks on one grid to move them", Color.OrangeRed);
+                ShowMessage($"Select blocks on one grid to {(copy ? "copy" : "move")} them", Color.OrangeRed);
                 return;
             }
         }
@@ -324,16 +352,27 @@ public sealed class TransformTool
     /// <summary>
     /// A move that ends somewhere free is applied right away, also when it leaves the grid in pieces (they split off
     /// when the editor closes, which asks first). A blocked move waits, so it can be moved on from there or cancelled.
+    /// An array always waits to be confirmed. Letting go where the drag that started it started drops it.
     /// </summary>
     private void FinishGizmoDrag()
     {
+        // Let go where it started: a drag that made the move or a plain move is dropped, an array waits for more
+        if (move?.Outcome == MoveOutcome.Unchanged && (startedByDrag || Array == null))
+        {
+            CancelMove();
+            return;
+        }
+
+        if (Array != null)
+        {
+            ShowMessage("Array: set the count above the toolbar, drag it on, Enter confirms, Esc cancels", Theme.Accent, 4000);
+            return;
+        }
+
         switch (move?.Outcome)
         {
             case null:
                 return;
-            case MoveOutcome.Unchanged when move.DropWhenUnchanged:
-                CancelMove();
-                break;
             case MoveOutcome.Free:
             case MoveOutcome.Splits:
             case MoveOutcome.LosesBlocks:
@@ -352,7 +391,7 @@ public sealed class TransformTool
             return;
 
         move.SetTransform(dragBaseTransform);
-        if (move.Outcome == MoveOutcome.Unchanged && move.DropWhenUnchanged)
+        if (move.Outcome == MoveOutcome.Unchanged && startedByDrag)
             CancelMove();
     }
 
@@ -371,7 +410,7 @@ public sealed class TransformTool
         var blocks = move.Apply(out var message);
         move = null;
 
-        // The selection box and the gizmo follow the blocks (or go to the copy, which a following drag moves)
+        // The selection box and the gizmo follow the blocks, or go to the copy
         if (blocks == null)
         {
             selection.Touch();
@@ -420,6 +459,8 @@ public sealed class TransformTool
 
         var grid = move.Grid;
         Overlay.DrawBox(lines, grid, grid.WorldMatrix, CellBox.ToLocal(move.TargetBounds, grid.GridSize), move.Color);
+        foreach (var repeat in move.RepeatTargets())
+            Overlay.DrawBox(lines, grid, grid.WorldMatrix, CellBox.ToLocal(repeat, grid.GridSize), move.Color * 0.8f);
         foreach (var symmetric in move.SymmetricTargets())
             Overlay.DrawBox(lines, grid, grid.WorldMatrix, CellBox.ToLocal(symmetric, grid.GridSize), move.Color * 0.6f);
 
@@ -429,7 +470,7 @@ public sealed class TransformTool
     /// <summary>While a (blocked) move waits: what is in the way, with Cancel, centred under <paramref name="topCenter"/>.</summary>
     public void DrawMoveBar(Vector2 topCenter)
     {
-        if (move == null || gizmo.IsDragging)
+        if (move == null || gizmo.IsDragging || Array != null)
             return;
 
         var text = $"{move.Verb} {Counts.Blocks(move.Blocks.Count)}{SymmetricText}: {move.Status}";
@@ -447,6 +488,13 @@ public sealed class TransformTool
         if (ui.ToolButton(new RectangleF(x, rect.Y + padding, cancelWidth, rowHeight), "Cancel", hint: "Leave everything as it is (Esc)"))
             TryCancel();
     }
+
+    /// <summary>
+    /// In array mode: the count and Confirm, with the bottom centre at <paramref name="bottomCenter"/>. Returns where
+    /// what goes above it ends: <paramref name="gap"/> above the box, or <paramref name="bottomCenter"/> without one.
+    /// </summary>
+    public float DrawArrayBox(Vector2 bottomCenter, float gap) =>
+        Array is { } array ? arrayBox.Draw(array, bottomCenter, ConfirmArray, () => TryCancel()) - gap : bottomCenter.Y;
 
     #endregion
 }

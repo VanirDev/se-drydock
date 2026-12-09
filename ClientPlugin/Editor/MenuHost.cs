@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using ClientPlugin.UI;
 using VRage.Input;
@@ -23,23 +22,21 @@ public interface IBarMenu
 }
 
 /// <summary>
-/// Draws the top bar's open menu in a popup under its button, sized to its rows. A click outside the menu and its
-/// button closes it.
+/// Draws the top bar's open menu in a popup next to its button (<see cref="TopBar.MenuPosition"/>), sized to its rows.
+/// A click outside the menu and its button closes it.
 /// </summary>
 public sealed class MenuHost
 {
     private readonly Ui ui;
-    private readonly EditorLayout layout;
     private readonly TopBar bar;
     private readonly Dictionary<TopBarItem, IBarMenu> menus;
     private readonly RowList rows = new RowList();
     private TopBarItem? built;
     private float builtScale;
 
-    public MenuHost(Ui ui, EditorLayout layout, TopBar bar, Dictionary<TopBarItem, IBarMenu> menus)
+    public MenuHost(Ui ui, TopBar bar, Dictionary<TopBarItem, IBarMenu> menus)
     {
         this.ui = ui;
-        this.layout = layout;
         this.bar = bar;
         this.menus = menus;
     }
@@ -63,8 +60,8 @@ public sealed class MenuHost
         var padding = ui.Px(8);
         var height = 2 * padding + rows.Height;
         var width = ui.Px(menu.Width);
-        var left = MathHelper.Clamp(anchor.X, ui.Screen.X + layout.Margin, Math.Max(ui.Screen.X + layout.Margin, ui.Screen.Right - layout.Margin - width));
-        var rect = new RectangleF(left, bar.Area.Bottom + layout.Gap, width, height);
+        var position = bar.MenuPosition(anchor, new Vector2(width, height));
+        var rect = new RectangleF(position.X, position.Y, width, height);
 
         var clickedOutside = MyInput.Static.IsNewLeftMousePressed() && ui.HasMouse && !rect.Contains(ui.Mouse) && !anchor.Contains(ui.Mouse);
 

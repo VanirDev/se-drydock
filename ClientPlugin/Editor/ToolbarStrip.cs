@@ -215,11 +215,12 @@ public sealed class ToolbarStrip
 
     private void HandleMouse(Ui ui, MyToolbar toolbar, int hovered, List<RectangleF> pageRects)
     {
-        // Dropping a block from the palette puts it into the slot
+        // Dropping a block from the palette, or one picked up with the eyedropper, puts it into the slot
         for (var i = 0; i < toolbar.SlotCount && i < slotRects.Count; i++)
         {
             // Blocks, and like in the G menu, tools, consumables and emotes too
-            if (ui.TakeDrop(slotRects[i]) is MyDefinitionBase dropped)
+            var drop = ui.TakeDrop(slotRects[i]);
+            if (((drop as BlockEyedropper.Pick)?.Definition ?? drop as MyDefinitionBase) is { } dropped)
             {
                 var builder = MyToolbarItemFactory.ObjectBuilderFromDefinition(dropped);
                 var newItem = builder != null ? MyToolbarItemFactory.CreateToolbarItem(builder) : null;
