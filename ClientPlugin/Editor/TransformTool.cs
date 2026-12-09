@@ -127,9 +127,10 @@ public sealed class TransformTool
         {
             if (!move.IsAlive)
             {
+                var cancelled = move.CancelledMessage;
                 gizmo.EndDrag();
                 CancelMove();
-                ShowMessage($"The blocks changed under it. {move.CancelledMessage}", Color.OrangeRed);
+                ShowMessage($"The blocks changed under it. {cancelled}", Color.OrangeRed);
             }
             else if (IsMouseTaken)
             {
