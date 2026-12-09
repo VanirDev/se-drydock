@@ -234,8 +234,8 @@ public static class CopyPaste
         }
     }
 
-    /// <summary>Stops following the last paste, when the world unloads.</summary>
-    public static void Forget()
+    /// <summary>Stops following the last paste, when the editor closes.</summary>
+    public static void Close()
     {
         framesSincePaste = -1;
         PastedInto.Clear();

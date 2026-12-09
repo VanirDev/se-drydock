@@ -29,12 +29,11 @@ public class Plugin : IPlugin
         Instance = this;
         Instance.settingsGenerator = new SettingsGenerator();
 
-        // History, held back splits, the last paste and the listed skins belong to the world they were made in
+        // History, held back splits and the listed skins belong to the world they were made in
         Sandbox.Game.World.MySession.OnUnloading += () =>
         {
             UndoHistory.Clear();
             Patches.DeferSplitsPatch.Forget();
-            CopyPaste.Forget();
             ColorPalette.Forget();
         };
 
