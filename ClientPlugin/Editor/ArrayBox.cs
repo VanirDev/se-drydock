@@ -65,14 +65,14 @@ public sealed class ArrayBox
         ui.Label(new Vector2(x, rect.Center.Y), label, Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         x += labelWidth + ui.Px(10);
 
-        if (ui.ToolButton(new RectangleF(x, y, stepWidth, rowHeight), "-", hint: "One copy less (-)"))
+        if (ui.ToolButton(new RectangleF(x, y, stepWidth, rowHeight), "-", hint: "Remove a copy (-)"))
             copy.SetCopies(copy.Copies - 1);
         x += stepWidth + gap;
 
         DrawCount(copy, new RectangleF(x, y, fieldWidth, rowHeight));
         x += fieldWidth + gap;
 
-        if (ui.ToolButton(new RectangleF(x, y, stepWidth, rowHeight), "+", hint: $"One copy more (+), up to {copy.CopyLimit}"))
+        if (ui.ToolButton(new RectangleF(x, y, stepWidth, rowHeight), "+", hint: $"Add a copy (+), up to {copy.CopyLimit}"))
             copy.SetCopies(copy.Copies + 1);
 
         x = rect.Right - padding - cancelWidth - gap - confirmWidth;
@@ -80,7 +80,7 @@ public sealed class ArrayBox
             confirm();
         x += confirmWidth + gap;
 
-        if (ui.ToolButton(new RectangleF(x, y, cancelWidth, rowHeight), "Cancel", hint: "Leave everything as it is (Esc)"))
+        if (ui.ToolButton(new RectangleF(x, y, cancelWidth, rowHeight), "Cancel", hint: "Discard the copies (Esc)"))
             cancel();
 
         return rect.Y;
@@ -108,6 +108,6 @@ public sealed class ArrayBox
             copy.SetCopies(copy.Copies + Math.Sign(wheel));
 
         if (ui.IsHovered(field))
-            ui.Hint($"How many copies, each moved and turned like the first from the one before (up to {copy.CopyLimit}). The wheel steps it");
+            ui.Hint($"Number of copies, up to {copy.CopyLimit}. Each repeats the first copy's move from the one before. Scroll to change");
     }
 }

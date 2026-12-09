@@ -44,10 +44,10 @@ public sealed record SplitReport(List<GridSplit> Splits)
             if (split.Grids > 1)
                 text.Append($"splits into {split.Grids} grids");
             if (split.Lost > 0)
-                text.Append($"{(split.Grids > 1 ? ", " : "")}{Counts.Blocks(split.Lost)} hanging on nothing will be removed");
+                text.Append($"{(split.Grids > 1 ? ", " : "")}{Counts.Blocks(split.Lost)} will be removed");
         }
 
-        text.Append("\n\nLeave anyway, or stay and see the loose pieces selected?");
+        text.Append("\n\nClose anyway, or stay and select the loose pieces?");
         return text.ToString();
     }
 }

@@ -78,7 +78,7 @@ public sealed class ClipboardTool
     public void CopyOnly()
     {
         if (Copy(showPreview: false))
-            showMessage($"Copied {Counts.Blocks(selection.Count)}: Ctrl + V pastes it", Theme.Accent, 2500);
+            showMessage($"Copied {Counts.Blocks(selection.Count)}. Ctrl + V to paste", Theme.Accent, 2500);
     }
 
     /// <summary>Copies the selection, hanging from the selected block under the cursor if there is one.</summary>
@@ -97,7 +97,7 @@ public sealed class ClipboardTool
             return false;
 
         if (showPreview)
-            showMessage($"Copied {Counts.Blocks(selection.Count)}: click to paste, Esc to stop", Theme.Accent, 2500);
+            showMessage($"Copied {Counts.Blocks(selection.Count)}. Click to paste, Esc to stop", Theme.Accent, 2500);
         return true;
     }
 
@@ -121,7 +121,7 @@ public sealed class ClipboardTool
             return;
 
         selection.Set(result.Blocks);
-        var text = $"Pasted {Counts.Blocks(result.Blocks.Count - result.Symmetric)}, selected";
+        var text = $"Pasted and selected {Counts.Blocks(result.Blocks.Count - result.Symmetric)}";
         if (result.Symmetric > 0)
             text += $", and {result.Symmetric} symmetric";
         if (result.Skipped > 0)

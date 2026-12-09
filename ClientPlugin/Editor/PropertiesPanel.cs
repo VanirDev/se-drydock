@@ -156,7 +156,7 @@ public sealed class PropertiesPanel
         else
         {
             var w = ui.ButtonWidth("Open");
-            if (ui.Button(new RectangleF(x, row.Y, w, row.Height), "Open", hint: "Work inside the subassembly: its blocks are picked one by one, new blocks join it (double click it, Esc closes it)"))
+            if (ui.Button(new RectangleF(x, row.Y, w, row.Height), "Open", hint: "Edit inside the subassembly: clicks pick single blocks, and new blocks join it. Double click also opens it, Esc closes it"))
                 OpenSubassemblyRequested?.Invoke(blocksGrid, wholeSubassemblies[0]);
             x += w + gap;
         }
@@ -164,7 +164,7 @@ public sealed class PropertiesPanel
         if (wholeSubassemblies.Count > 0)
         {
             var label = wholeSubassemblies.Count == 1 ? "Break up" : $"Break up {wholeSubassemblies.Count}";
-            if (ui.Button(new RectangleF(x, row.Y, ui.ButtonWidth(label), row.Height), label, hint: "Undo the subassembly one level: its blocks and the subassemblies in it stay, in the one it was in (Ctrl + Shift + G)"))
+            if (ui.Button(new RectangleF(x, row.Y, ui.ButtonWidth(label), row.Height), label, hint: "Ungroup one level. Its blocks and inner subassemblies stay in place (Ctrl + Shift + G)"))
                 BreakUpRequested?.Invoke();
         }
     }

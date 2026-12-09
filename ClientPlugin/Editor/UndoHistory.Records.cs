@@ -103,7 +103,7 @@ public static partial class UndoHistory
 
             // What comes back needs its cells free, apart from what goes
             if (BlockMover.InTheWay(grid, add.Select(saved => CellsOf(saved.Builder)), removing).Count > 0)
-                return $"something was built where blocks of {grid.DisplayName} come back";
+                return $"something is in the way of {grid.DisplayName}'s blocks";
 
             return null;
         }
@@ -233,7 +233,7 @@ public static partial class UndoHistory
 
             var moves = Moves(blocks, undo);
             if (BlockMover.InTheWay(grid, moves.Select(move => CellTransform.Apply(move.Transform, CellBox.Of(move.Block))), new HashSet<MySlimBlock>(blocks)).Count > 0)
-                return $"something was built where blocks of {grid.DisplayName} go";
+                return $"something is in the way of {grid.DisplayName}'s blocks";
 
             return null;
         }

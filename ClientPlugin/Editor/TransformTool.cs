@@ -126,9 +126,10 @@ public sealed class TransformTool
             if (!move.IsAlive)
             {
                 var cancelled = move.CancelledMessage;
+                var verb = Array != null ? "copied" : "moved";
                 gizmo.EndDrag();
                 CancelMove();
-                ShowMessage($"The blocks changed under it. {cancelled}", Color.OrangeRed);
+                ShowMessage($"The blocks being {verb} were changed. {cancelled}", Color.OrangeRed);
             }
             else if (IsMouseTaken)
             {
@@ -504,7 +505,7 @@ public sealed class TransformTool
         ui.Label(new Vector2(rect.X + padding + ui.Px(10), rect.Center.Y), label, Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
         var x = rect.Right - padding - cancelWidth;
-        if (ui.ToolButton(new RectangleF(x, rect.Y + padding, cancelWidth, rowHeight), "Cancel", hint: "Leave everything as it is (Esc)"))
+        if (ui.ToolButton(new RectangleF(x, rect.Y + padding, cancelWidth, rowHeight), "Cancel", hint: "Put the blocks back (Esc)"))
             TryCancel();
 
         return rect.Y;

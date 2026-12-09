@@ -59,7 +59,7 @@ public sealed class PendingCopy : PendingTransform
     /// <summary>Sets how many copies the array makes, up to <see cref="CopyLimit"/>.</summary>
     public void SetCopies(int copies) => SetRepeats(MathHelper.Clamp(copies, 1, CopyLimit));
 
-    public override string CancelledMessage => "Copy cancelled";
+    public override string CancelledMessage => "Array cancelled";
 
     protected override string UnchangedStatus => "Move or Rotate to create an array";
 
@@ -107,8 +107,8 @@ public sealed class PendingCopy : PendingTransform
             return null;
         }
 
-        var times = Repeats > 1 ? $" in {Repeats} copies" : "";
-        var done = $"Copied {Counts.Blocks(copied.Count)}{times}{(symmetric > 0 ? $" (+{symmetric} symmetric)" : "")}";
+        var copies = Repeats == 1 ? "1 copy" : $"{Repeats} copies";
+        var done = $"Added {copies} ({Counts.Blocks(copied.Count)}{(symmetric > 0 ? $", +{symmetric} symmetric" : "")})";
         message = note != null ? $"{done}. {note}" : done;
         return copied;
     }

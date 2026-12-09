@@ -182,9 +182,9 @@ public abstract class PendingTransform : IDisposable
     /// <summary>What applying it now would do, in a few words.</summary>
     public string Status => Outcome switch
     {
-        MoveOutcome.Blocked when Obstructions.Count == 0 => Repeats > 1 ? "The copies overlap" : "It runs into its symmetric copy",
+        MoveOutcome.Blocked when Obstructions.Count == 0 => Repeats > 1 ? "The copies overlap" : "Overlaps its symmetric copy",
         MoveOutcome.Blocked => $"{Counts.Blocks(Obstructions.Count)} in the way",
-        MoveOutcome.LosesBlocks => $"{Counts.Blocks(LostBlocks)} would hang on nothing",
+        MoveOutcome.LosesBlocks => $"{Counts.Blocks(LostBlocks)} would be lost",
         MoveOutcome.Splits => Disconnected == 1 ? "1 disconnected section" : $"{Disconnected} disconnected sections",
         MoveOutcome.Free => "Free",
         _ => UnchangedStatus,
@@ -196,7 +196,7 @@ public abstract class PendingTransform : IDisposable
     protected string ClosingNote => Outcome switch
     {
         MoveOutcome.Splits => $"{Status} split{(Disconnected == 1 ? "s" : "")} off when the editor closes",
-        MoveOutcome.LosesBlocks => $"{Counts.Blocks(LostBlocks)} left hanging on nothing {(LostBlocks == 1 ? "is" : "are")} removed when the editor closes",
+        MoveOutcome.LosesBlocks => $"{Counts.Blocks(LostBlocks)} {(LostBlocks == 1 ? "is" : "are")} removed when the editor closes",
         _ => null,
     };
 
