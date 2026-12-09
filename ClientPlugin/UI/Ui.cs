@@ -686,9 +686,10 @@ public sealed class Ui
     /// <summary>
     /// Single line text input with the game's textbox editing: caret, selection (Shift, mouse drag, double click,
     /// Ctrl + A), key repeat, word jumps and deletes with Ctrl, clipboard, and an X button to clear it.
-    /// Click to focus, click elsewhere or Esc to leave. Returns true if the text changed this frame.
+    /// Click to focus, click elsewhere or Esc to leave. Returns true if the text changed this frame. Without
+    /// <paramref name="clearButton"/> there is no X button, for short values.
     /// </summary>
-    public bool TextBox(string id, RectangleF rect, StringBuilder text, string placeholder)
+    public bool TextBox(string id, RectangleF rect, StringBuilder text, string placeholder, bool clearButton = true)
     {
         if (!textFields.TryGetValue(id, out var state))
             textFields[id] = state = new TextFieldState();
@@ -696,7 +697,7 @@ public sealed class Ui
         var input = MyInput.Static;
         var hovered = Interact(rect, null);
         var clearRect = new RectangleF(rect.Right - rect.Height, rect.Y, rect.Height, rect.Height);
-        var showClear = text.Length > 0;
+        var showClear = clearButton && text.Length > 0;
         var textX = rect.X + Px(8);
         var textWidth = rect.Width - Px(16) - (showClear ? clearRect.Width : 0);
         var changed = false;

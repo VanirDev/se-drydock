@@ -591,7 +591,9 @@ public sealed class DrydockScreen : MyModScreen
 
         toolbar.Draw(ui, BuilderBlocks.IsActiveBlock);
         eyedropper.Update();
-        messages.Draw(ui, (toolbar.Area.Width > 0 ? toolbar.Area.Y : ui.Screen.Bottom - layout.Margin) - layout.Gap);
+        var aboveToolbar = (toolbar.Area.Width > 0 ? toolbar.Area.Y : ui.Screen.Bottom - layout.Margin) - layout.Gap;
+        var toolbarCenter = toolbar.Area.Width > 0 ? toolbar.Area.Center.X : ui.Screen.Center.X;
+        messages.Draw(ui, transform.DrawArrayBox(new Vector2(toolbarCenter, aboveToolbar), layout.Gap));
         variants.Draw(current, messages.Top - layout.Gap);
         selectTool.Draw(ui);
 #if DEBUG

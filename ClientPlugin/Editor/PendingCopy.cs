@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Sandbox.Game.Entities;
@@ -7,9 +8,10 @@ using VRageMath;
 namespace ClientPlugin.Editor;
 
 /// <summary>
-/// A copy of selected blocks of one grid being placed, by a Ctrl + drag of the Move or Rotate gizmo: the blocks stay
-/// where they are, and applying adds a copy where the see-through preview is, as one undo step. In symmetry mode the
-/// copy gets its symmetric copies.
+/// An array of copies of selected blocks of one grid being placed, by a Ctrl + drag of the Move or Rotate gizmo: the
+/// blocks stay where they are, and applying adds the copies where the see-through previews are, as one undo step. The
+/// gizmo moves and turns the first copy; each further copy (<see cref="Count"/>) is the one before it moved and
+/// turned the same way again. In symmetry mode every copy gets its symmetric copies.
 /// </summary>
 public sealed class PendingCopy : PendingTransform
 {
@@ -47,6 +49,21 @@ public sealed class PendingCopy : PendingTransform
         return copy;
     }
 
+    /// <summary>The most copies an array makes.</summary>
+    public const int MaxCopies = 100;
+
+    // The most blocks all copies together may have, see-through copies included
+    private const int MaxArrayBlocks = 20000;
+
+    /// <summary>How many copies the array makes.</summary>
+    public int Copies => Repeats;
+
+    /// <summary>The most copies these blocks can have.</summary>
+    public int CopyLimit => Math.Max(1, Math.Min(MaxCopies, MaxArrayBlocks / Math.Max(1, Count)));
+
+    /// <summary>Sets how many copies the array makes, up to <see cref="CopyLimit"/>.</summary>
+    public void SetCopies(int copies) => SetRepeats(MathHelper.Clamp(copies, 1, CopyLimit));
+
     public override string Verb => "Copying";
 
     public override string CancelledMessage => "Copy cancelled";
@@ -58,7 +75,7 @@ public sealed class PendingCopy : PendingTransform
     /// <summary>A copy only adds blocks; it splits off if it doesn't hold on to the grid.</summary>
     protected override MoveOutcome CheckPieces()
     {
-        var loose = GridConnectivity.LooseCopyPieces(Grid, Blocks, Transform, out var lost);
+        var loose = GridConnectivity.LooseCopyPieces(Grid, Blocks, RepeatTransforms(), out var lost);
         if (loose == 0)
             return MoveOutcome.Free;
 
@@ -67,7 +84,7 @@ public sealed class PendingCopy : PendingTransform
         return lost > 0 ? MoveOutcome.LosesBlocks : MoveOutcome.Splits;
     }
 
-    /// <summary>Adds the copy and its symmetric copies, with their subassemblies, as one step.</summary>
+    /// <summary>Adds every copy and their symmetric copies, with their subassemblies, as one step.</summary>
     protected override List<MySlimBlock> ApplyTo(MyCubeGrid grid, out string message)
     {
         var outcome = Outcome;
@@ -76,17 +93,19 @@ public sealed class PendingCopy : PendingTransform
         var copied = new List<MySlimBlock>();
         var symmetric = 0;
         var skipped = 0;
-        var newMins = new Dictionary<Vector3I, Vector3I>();
-        foreach (var part in Parts)
+        foreach (var transform in RepeatTransforms())
         {
-            var set = new SymmetricCopies.Set { Copy = part.Copy, Builders = part.Builders, Sources = part.Sources };
-            var partMins = new Dictionary<Vector3I, Vector3I>();
-            var added = SymmetricCopies.Add(grid, set, part.TransformFor(Transform), partMins, ref skipped);
-            SymmetricCopies.CopySubassemblies(grid, partMins);
-            if (part.Copy == null)
-                copied.AddRange(added);
-            else
-                symmetric += added.Count;
+            foreach (var part in Parts)
+            {
+                var set = new SymmetricCopies.Set { Copy = part.Copy, Builders = part.Builders, Sources = part.Sources };
+                var partMins = new Dictionary<Vector3I, Vector3I>();
+                var added = SymmetricCopies.Add(grid, set, part.TransformFor(transform), partMins, ref skipped);
+                SymmetricCopies.CopySubassemblies(grid, partMins);
+                if (part.Copy == null)
+                    copied.AddRange(added);
+                else
+                    symmetric += added.Count;
+            }
         }
 
         UndoHistory.Commit();
@@ -96,7 +115,8 @@ public sealed class PendingCopy : PendingTransform
             return null;
         }
 
-        var done = $"Copied {Counts.Blocks(copied.Count)}{(symmetric > 0 ? $" (+{symmetric} symmetric)" : "")}";
+        var times = Repeats > 1 ? $" in {Repeats} copies" : "";
+        var done = $"Copied {Counts.Blocks(copied.Count)}{times}{(symmetric > 0 ? $" (+{symmetric} symmetric)" : "")}";
         message = outcome is MoveOutcome.Splits or MoveOutcome.LosesBlocks ? $"{done}. {status}: it splits off when the editor closes" : done;
         return copied;
     }
