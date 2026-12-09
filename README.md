@@ -1,7 +1,7 @@
 # Drydock
 
-A CAD-style ship editor for Space Engineers. Orbit around your ship with the mouse and build from
-panels, like in Fusion 360 or SOLIDWORKS, instead of jetpacking around it in first person.
+A CAD-style ship editor suite for Space Engineers. Orbit around your ship with the mouse and build from
+panels like in Blender or Fusion360, instead of jetpacking or spectating around it in first person.
 
 ![The Drydock editor with a subassembly of a ship selected](https://github.com/VanirDev/se-drydock/raw/media/readme/editor.png)
 
@@ -9,7 +9,7 @@ Drydock is a [Pulsar](https://github.com/SpaceGT/Pulsar) plugin for offline sing
 worlds. Design the ship there, save it as a blueprint with Ctrl+B, then build it in survival with a
 projector.
 
-## Orbit, don't fly
+## Orbit controls
 
 Middle-drag orbits, Shift + middle-drag pans and the wheel zooms. W, A, S, D, Space and C slide the
 pivot around, and the numpad snaps to front, right, top and isometric views. Prefer Fusion 360's
