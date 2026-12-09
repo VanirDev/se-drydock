@@ -17,12 +17,16 @@
     <Tooltip>CAD-style, mouse driven ship editor for offline creative worlds</Tooltip>
 
     <!-- Optional plugin description. If omitted, this will be the same as the Tooltip. 1000 characters max. -->
-    <Description>Drydock adds a CAD-style ship editor to Space Engineers.
+    <!-- Pulsar shows the text as written and wraps long lines, so the text is not indented and each paragraph is one line. -->
+    <Description>Drydock adds a CAD-style ship editor to Space Engineers. Orbit, pan and zoom around the ship with the mouse and build from on-screen panels instead of flying around in first person.
 
-        Orbit, pan and zoom around your ship with the mouse, pick blocks under the cursor and work from panels
-        instead of flying around in first person. Works in offline single player creative worlds.
-        Requires Space Engineers 1.211 or newer.
-    </Description>
+To open it, load an offline single player creative world, look at a grid and press Ctrl+Shift+Y.
+
+Place blocks from a palette, in lines and rectangles. Select, copy, paste, move and rotate them with a gizmo, paint them, make array copies, and use mirror planes and rotational symmetry. Every change can be undone.
+
+When the design is done, save it as a blueprint (Ctrl+B) and build it in survival with a projector.
+
+Requires Space Engineers 1.211 or newer. Controls and bug reports: https://github.com/VanirDev/se-drydock</Description>
 
     <!-- Only source code in the Directory entries listed in SourceDirectories is compiled. Exclude any test projects or similar. -->
     <SourceDirectories>
