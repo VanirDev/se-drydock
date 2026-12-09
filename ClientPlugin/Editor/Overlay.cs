@@ -282,16 +282,25 @@ public static partial class Overlay
         }
     }
 
-    /// <summary>Axis triad at the orbit pivot: red = right (X), green = up (Y), blue = backward (Z).</summary>
-    public static void DrawPivot(OrbitCamera camera)
+    /// <summary>
+    /// Axis triad at the orbit pivot: red = right (X), green = up (Y), blue = backward (Z). Drawn in screen space, so
+    /// it stays on top of the ship and whatever else is in front of the pivot; the nearest axis last.
+    /// </summary>
+    public static void DrawPivot(Ui ui, OrbitCamera camera)
     {
-        var length = (float)(camera.Distance * 0.04);
-        var thickness = (float)(camera.Distance * 0.0015);
+        var length = camera.Distance * 0.04;
+        var thickness = Math.Max(1.5f, ui.Px(1.5f));
         var frame = camera.Frame;
+        var pivot = camera.Pivot;
 
-        DrawAxis(camera.Pivot, frame.Right, length, thickness, new Color(230, 70, 70));
-        DrawAxis(camera.Pivot, frame.Up, length, thickness, new Color(90, 210, 90));
-        DrawAxis(camera.Pivot, frame.Backward, length, thickness, new Color(80, 130, 240));
+        var axes = new[]
+        {
+            (frame.Right, new Color(230, 70, 70)),
+            (frame.Up, new Color(90, 210, 90)),
+            (frame.Backward, new Color(80, 130, 240)),
+        };
+        foreach (var (axis, color) in axes.OrderByDescending(a => Screen3D.Depth(pivot + a.Item1 * length)))
+            Screen3D.Line(ui, pivot, pivot + axis * length, color, thickness);
     }
 
     /// <summary>The colour of the light direction's line and sun.</summary>

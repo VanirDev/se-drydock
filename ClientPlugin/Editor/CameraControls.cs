@@ -1,5 +1,5 @@
 using System;
-using System.Diagnostics;
+using System.Diagnostics; using ClientPlugin.UI;
 using Sandbox.Game.Entities;
 using VRage.Input;
 using VRageMath;
@@ -209,10 +209,10 @@ public sealed class CameraControls
     }
 
     /// <summary>The pivot's axes while the camera is dragged or moved.</summary>
-    public void DrawPivot()
+    public void DrawPivot(Ui ui)
     {
         if (IsDragging || GridOpacity > 0)
-            Overlay.DrawPivot(camera);
+            Overlay.DrawPivot(ui, camera);
     }
 
     #endregion

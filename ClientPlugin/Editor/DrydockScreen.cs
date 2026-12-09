@@ -574,11 +574,12 @@ public sealed class DrydockScreen : MyModScreen
                 Overlay.DrawTarget(lines, Targets.Of(picker.Block));
         }
 
-        cameraControls.DrawPivot();
-
         symmetryMenu.DrawPlanes(lines, topBar.OpenMenu == TopBarItem.Symmetry);
         sceneMenu.DrawWorld(topBar.OpenMenu == TopBarItem.Scene);
         lines.Draw();
+
+        // On top of everything in the world, under the editor's panels
+        cameraControls.DrawPivot(ui);
 
         // The handles over the outlines
         transform.Draw();
