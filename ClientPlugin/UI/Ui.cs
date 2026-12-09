@@ -262,12 +262,26 @@ public sealed class Ui
         MyScreenSpaceSprite.DrawPixels(GetSolid(), destination, null, color, rotation);
     }
 
-    /// <summary>A filled triangle pointing from <paramref name="baseCenter"/> to <paramref name="tip"/>, made of strips.</summary>
+    /// <summary>
+    /// A region of a texture stretched to <paramref name="size"/> pixels, centred on <paramref name="center"/> and
+    /// turned by <paramref name="rotation"/> radians about it.
+    /// </summary>
+    public void Sprite(MyStringId material, Vector2 center, Vector2 size, Rectangle source, Color color, float rotation)
+    {
+        var destination = new Rectangle((int)Math.Round(center.X - size.X / 2), (int)Math.Round(center.Y - size.Y / 2),
+            Math.Max(1, (int)Math.Round(size.X)), Math.Max(1, (int)Math.Round(size.Y)));
+        MyScreenSpaceSprite.DrawPixels(material, destination, source, color, rotation);
+    }
+
+    /// <summary>
+    /// A filled triangle pointing from <paramref name="baseCenter"/> to <paramref name="tip"/>, with smooth edges
+    /// (see <see cref="Icons.DrawArrowhead"/>), or made of strips when there is no texture for it.
+    /// </summary>
     public void Arrowhead(Vector2 baseCenter, Vector2 tip, float halfWidth, Color color)
     {
         var axis = tip - baseCenter;
         var length = axis.Length();
-        if (length < 1f)
+        if (length < 1f || Icons.DrawArrowhead(this, baseCenter, tip, halfWidth, color))
             return;
 
         var side = new Vector2(-axis.Y, axis.X) / length;
