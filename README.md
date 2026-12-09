@@ -27,12 +27,21 @@ under the cursor.
 
 ## Select, move, group
 
-Click or box select, then drag the gizmo. Arrows and plane squares move in whole cells, rings turn in
-quarter turns, and Ctrl-drag lays out an array of copies instead. Ctrl+G makes the selection a
-subassembly that selects, moves, copies and deletes as one block. Subassemblies nest, and they live
-in the grid, so they survive saves, copy and paste, and blueprints.
+Click or box select, then drag the gizmo. Arrows and plane squares move in whole cells, and rings
+turn in quarter turns. Ctrl+G makes the selection a subassembly that selects, moves, copies and
+deletes as one block. Subassemblies nest, and they live in the grid, so they survive saves, copy and
+paste, and blueprints.
 
 ![Moving, turning and grouping blocks into a subassembly](https://github.com/VanirDev/se-drydock/raw/media/readme/selection-subassemblies.gif)
+
+## Arrays
+
+Ctrl-drag the gizmo to pull out a see-through copy of the selection instead of moving it. Set how
+many copies you want, and each one steps on from the last by the same move and turn, so a shift and
+a quarter turn make a twisted row. Enter adds them all in one undo step, mirrored too if mirror mode
+is on.
+
+![Dragging out an array of copies and twisting it](https://github.com/VanirDev/se-drydock/raw/media/readme/arrays.gif)
 
 ## Symmetry for every tool
 
