@@ -139,9 +139,6 @@ public abstract class PendingTransform : IDisposable
     /// <summary>The message when it is dropped.</summary>
     public abstract string CancelledMessage { get; }
 
-    /// <summary>Letting go where it started drops it (a move), or keeps it waiting (a copy, which starts there).</summary>
-    public abstract bool DropWhenUnchanged { get; }
-
     /// <summary>What applying it now would do, in a few words.</summary>
     public string Status => Outcome switch
     {

@@ -10,8 +10,8 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// Copy, cut and paste:
 /// <list type="bullet">
-/// <item>Ctrl + C copies the selection into the game's clipboard and puts a copy on top of it, to drag somewhere free
-/// with the Move gizmo (<see cref="TransformTool.StartCopy"/>).</item>
+/// <item>Ctrl + C copies the selection into the game's clipboard. (A Ctrl + drag of the Move or Rotate gizmo drags a
+/// copy instead, see <see cref="TransformTool"/>.)</item>
 /// <item>Ctrl + X copies the selection, removes it, and shows the paste preview at the mouse.</item>
 /// <item>Ctrl + V shows the paste preview of what was copied last; what a paste places is selected.</item>
 /// </list>
@@ -52,7 +52,7 @@ public sealed class ClipboardTool
 
         if (input.IsNewKeyPressed(MyKeys.C))
         {
-            CopyInPlace();
+            CopyOnly();
             return true;
         }
 
@@ -74,26 +74,11 @@ public sealed class ClipboardTool
         return false;
     }
 
-    /// <summary>
-    /// Copies the selection (Ctrl + V pastes it with the mouse) and puts a copy on top of it, to be dragged somewhere
-    /// free with the Move tool's gizmo. A selection on several grids is only copied.
-    /// </summary>
-    public void CopyInPlace()
+    /// <summary>Copies the selection, for Ctrl + V to paste it with the mouse.</summary>
+    public void CopyOnly()
     {
-        // Whole grids are copied with the paste preview at the mouse: a copy on top of a whole grid fits nowhere in it
-        if (selection.IsWholeGrids)
-        {
-            Copy(showPreview: true);
-            return;
-        }
-
-        if (!Copy(showPreview: false))
-            return;
-
-        if (transform.StartCopy())
-            showMessage($"Copy of {Counts.Blocks(selection.Count)}: drag it somewhere free (Esc cancels, Ctrl + V pastes with the mouse)", Theme.Accent, 4000);
-        else
-            showMessage($"Copied {Counts.Blocks(selection.Count)}, Ctrl + V to paste", Theme.Accent, 2500);
+        if (Copy(showPreview: false))
+            showMessage($"Copied {Counts.Blocks(selection.Count)}: Ctrl + V pastes it", Theme.Accent, 2500);
     }
 
     /// <summary>Copies the selection, hanging from the selected block under the cursor if there is one.</summary>

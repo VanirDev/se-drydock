@@ -7,9 +7,9 @@ using VRageMath;
 namespace ClientPlugin.Editor;
 
 /// <summary>
-/// A copy of selected blocks of one grid being placed: the blocks stay where they are, and applying adds a copy where
-/// the see-through preview is, as one undo step. It starts on top of the blocks, so it has to be moved somewhere
-/// free first. In symmetry mode the copy gets its symmetric copies.
+/// A copy of selected blocks of one grid being placed, by a Ctrl + drag of the Move or Rotate gizmo: the blocks stay
+/// where they are, and applying adds a copy where the see-through preview is, as one undo step. In symmetry mode the
+/// copy gets its symmetric copies.
 /// </summary>
 public sealed class PendingCopy : PendingTransform
 {
@@ -51,9 +51,7 @@ public sealed class PendingCopy : PendingTransform
 
     public override string CancelledMessage => "Copy cancelled";
 
-    public override bool DropWhenUnchanged => false;
-
-    protected override string UnchangedStatus => "On top of the original, move it somewhere free";
+    protected override string UnchangedStatus => "On top of the original";
 
     protected override ICollection<MySlimBlock> Leaving => NothingLeaves;
 

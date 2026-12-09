@@ -1,0 +1,219 @@
+using System;
+using System.Diagnostics;
+using Sandbox.Game.Entities;
+using VRage.Input;
+using VRageMath;
+
+namespace ClientPlugin.Editor;
+
+/// <summary>How the mouse drives the camera.</summary>
+public enum CameraScheme
+{
+    /// <summary>Middle mouse drag orbits, Shift + middle mouse drag pans.</summary>
+    Blender,
+
+    /// <summary>Middle mouse drag pans, Shift + middle mouse drag orbits.</summary>
+    Fusion360,
+}
+
+/// <summary>
+/// The keyboard and mouse controls of the <see cref="OrbitCamera"/>: orbiting and panning with the middle mouse button
+/// (the way the chosen <see cref="CameraScheme"/> has it), zooming with the wheel, the standard views on the numpad,
+/// and W, A, S, D, Space and C moving the pivot. The pivot moves in the plane square to the orbit's up axis, and up
+/// and down along that axis; meanwhile a grid fixed to the grid being edited shows in that plane, so how far it moved
+/// can be seen.
+/// </summary>
+public sealed class CameraControls
+{
+    // Seconds the grid takes to fade out after the pivot stops
+    private const double GridFadeSeconds = 0.6;
+
+    // A frame longer than this moves as if it were this long, so a stall doesn't throw the pivot far
+    private const double MaxStepSeconds = 0.1;
+
+    private const float ShiftSpeedFactor = 3f;
+
+    private readonly OrbitCamera camera;
+    private readonly Action frameTarget;
+    private readonly Func<MyCubeGrid> focusGrid;
+    private readonly Stopwatch clock = Stopwatch.StartNew();
+
+    private DragMode drag;
+    private Vector2 dragAnchor;
+
+    // When the keys last moved the pivot, and the clock at the last key update
+    private double lastMoved = double.NegativeInfinity;
+    private double lastUpdate;
+
+    private enum DragMode
+    {
+        None,
+        Orbit,
+        Pan,
+    }
+
+    /// <param name="frameTarget">Frames the grid being edited (F).</param>
+    /// <param name="focusGrid">The grid being edited, whose cells the motion grid follows.</param>
+    public CameraControls(OrbitCamera camera, Action frameTarget, Func<MyCubeGrid> focusGrid)
+    {
+        this.camera = camera;
+        this.frameTarget = frameTarget;
+        this.focusGrid = focusGrid;
+    }
+
+    /// <summary>A middle mouse drag orbits or pans: the mouse belongs to the camera.</summary>
+    public bool IsDragging => drag != DragMode.None;
+
+    private double Now => clock.Elapsed.TotalSeconds;
+
+    /// <summary>How visible the motion grid is: 1 while the pivot moves, fading to 0 after it stops.</summary>
+    private float GridOpacity => (float)MathHelper.Clamp(1 - (Now - lastMoved) / GridFadeSeconds, 0, 1);
+
+    /// <summary>The mouse buttons of each camera move, for tooltips.</summary>
+    public static (string Orbit, string Pan) MouseHints => Config.Current.CameraScheme == CameraScheme.Fusion360
+        ? ("Shift + MMB drag", "MMB drag")
+        : ("MMB drag", "Shift + MMB drag");
+
+    #region Mouse
+
+    /// <summary>A middle press in the world starts orbiting or panning. True if it did.</summary>
+    public bool TryBeginDrag(IMyInput input)
+    {
+        if (!input.IsNewMiddleMousePressed())
+            return false;
+
+        var shift = input.IsAnyShiftKeyPressed();
+        var orbit = Config.Current.CameraScheme == CameraScheme.Fusion360 ? shift : !shift;
+        drag = orbit ? DragMode.Orbit : DragMode.Pan;
+        dragAnchor = input.GetMousePosition();
+        DrydockController.HideBuilderGhost = true;
+        return true;
+    }
+
+    /// <summary>Follows the drag while the middle button is held, and ends it when it is let go.</summary>
+    public void ContinueDrag(IMyInput input, float viewportHeight, float verticalFov)
+    {
+        if (!input.IsMiddleMousePressed())
+        {
+            EndDrag();
+            return;
+        }
+
+        var delta = input.GetMousePosition() - dragAnchor;
+        if (delta == Vector2.Zero)
+            return;
+
+        var config = Config.Current;
+        if (drag == DragMode.Orbit)
+            camera.Orbit(delta, config.OrbitSensitivity, config.InvertOrbitY);
+        else
+            camera.Pan(delta, viewportHeight, verticalFov, config.PanSensitivity);
+
+        // Keep the hidden cursor where the drag started, so the drag never runs into the screen edge
+        input.SetMousePosition((int)dragAnchor.X, (int)dragAnchor.Y);
+    }
+
+    public void EndDrag()
+    {
+        if (drag == DragMode.None)
+            return;
+
+        drag = DragMode.None;
+        DrydockController.HideBuilderGhost = false;
+    }
+
+    /// <summary>The plain wheel zooms.</summary>
+    public void Zoom(float notches)
+    {
+        if (notches != 0)
+            camera.Zoom(notches, Config.Current.ZoomStep);
+    }
+
+    #endregion
+
+    #region Keys
+
+    /// <summary>F frames the grid, the numpad picks a standard view, W, A, S, D, Space and C move the pivot.</summary>
+    public void HandleKeys(IMyInput input)
+    {
+        var now = Now;
+        var step = Math.Min(now - lastUpdate, MaxStepSeconds);
+        lastUpdate = now;
+
+        if (input.IsAnyCtrlKeyPressed() || input.IsAnyAltKeyPressed())
+        {
+            if (input.IsAnyCtrlKeyPressed())
+                HandleViewKeys(input, opposite: true);
+            return;
+        }
+
+        if (input.IsNewKeyPressed(MyKeys.F))
+        {
+            frameTarget();
+            return;
+        }
+
+        HandleViewKeys(input, opposite: false);
+        Move(input, step);
+    }
+
+    private void HandleViewKeys(IMyInput input, bool opposite)
+    {
+        if (input.IsNewKeyPressed(MyKeys.NumPad1))
+            camera.SetView(opposite ? ViewPreset.Back : ViewPreset.Front);
+        else if (input.IsNewKeyPressed(MyKeys.NumPad3))
+            camera.SetView(opposite ? ViewPreset.Left : ViewPreset.Right);
+        else if (input.IsNewKeyPressed(MyKeys.NumPad7))
+            camera.SetView(opposite ? ViewPreset.Bottom : ViewPreset.Top);
+        else if (input.IsNewKeyPressed(MyKeys.NumPad5))
+            camera.SetView(ViewPreset.Isometric);
+    }
+
+    /// <summary>
+    /// W and S move the pivot towards and away from where the camera looks, A and D to the sides, all in the plane
+    /// square to the orbit's up axis; Space and C move it up and down. Shift moves faster.
+    /// </summary>
+    private void Move(IMyInput input, double seconds)
+    {
+        var forward = Axis(input, MyKeys.W, MyKeys.S);
+        var right = Axis(input, MyKeys.D, MyKeys.A);
+        var up = Axis(input, MyKeys.Space, MyKeys.C);
+        if (forward == 0 && right == 0 && up == 0)
+            return;
+
+        // The camera's right stays level in the orbit frame at any pitch, so ahead in the plane is square to it
+        var upAxis = camera.Frame.Up;
+        var ahead = Vector3D.Normalize(Vector3D.Cross(upAxis, camera.Right));
+        var direction = ahead * forward + camera.Right * right + upAxis * up;
+        if (direction.LengthSquared() < 1e-6)
+            return;
+
+        var speed = Config.Current.MoveSpeed * Math.Max(camera.Distance, 2.0) * (input.IsAnyShiftKeyPressed() ? ShiftSpeedFactor : 1f);
+        camera.Pivot += Vector3D.Normalize(direction) * speed * seconds;
+        lastMoved = Now;
+    }
+
+    private static int Axis(IMyInput input, MyKeys positive, MyKeys negative) =>
+        (input.IsKeyPress(positive) ? 1 : 0) - (input.IsKeyPress(negative) ? 1 : 0);
+
+    #endregion
+
+    #region Drawing
+
+    /// <summary>The motion grid, under everything else the editor draws in the world.</summary>
+    public void DrawWorld(ScreenLines lines)
+    {
+        var opacity = GridOpacity;
+        if (opacity > 0)
+            MotionGrid.Draw(lines, camera, focusGrid(), opacity);
+    }
+
+    /// <summary>The pivot's axes while the camera is dragged or moved.</summary>
+    public void DrawPivot()
+    {
+        if (IsDragging || GridOpacity > 0)
+            Overlay.DrawPivot(camera);
+    }
+
+    #endregion
+}

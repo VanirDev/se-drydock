@@ -19,8 +19,8 @@ public enum EditTool
 
 /// <summary>
 /// The Select, Move and Rotate tools: the selection box whose faces grow and shrink the selection, the gizmo that
-/// moves and turns it, and the move the gizmo makes. A move that ends somewhere free is applied on release; one that
-/// ends blocked waits to be moved on or cancelled (Esc).
+/// moves and turns it (a copy of it with Ctrl), and the move the gizmo makes. A move that ends somewhere free is
+/// applied on release; one that ends blocked waits to be moved on or cancelled (Esc).
 /// </summary>
 public sealed class TransformTool
 {
@@ -79,27 +79,6 @@ public sealed class TransformTool
     private void ShowMessage(string text, Color color, int milliseconds = 2500) => showMessage(text, color, milliseconds);
 
     private string SymmetricText => move != null && move.SymmetricCount > 0 ? $" (+{move.SymmetricCount} symmetric)" : "";
-
-    /// <summary>
-    /// Starts placing a copy of the selection: a see-through copy on top of it, with the Move tool's gizmo to drag
-    /// it somewhere free. It is added where it is let go once nothing is in the way. False if the selection isn't
-    /// on one grid.
-    /// </summary>
-    public bool StartCopy()
-    {
-        gizmo.EndDrag();
-        volume.CancelDrag();
-        CancelMove();
-
-        var copy = PendingCopy.Start(selection.Symmetric());
-        if (copy == null)
-            return false;
-
-        move = copy;
-        if (Tool is not (EditTool.Move or EditTool.Rotate))
-            SetTool(EditTool.Move);
-        return true;
-    }
 
     public void SetTool(EditTool value)
     {
@@ -243,20 +222,28 @@ public sealed class TransformTool
         return false;
     }
 
-    /// <summary>Q, W and E pick the tool. True while a move waits: the other selection keys wait too.</summary>
+    /// <summary>The tool keys: Q, E, R and B.</summary>
+    public static bool IsToolKey(IMyInput input) =>
+        !input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && ToolOfKey(input) != null;
+
+    private static EditTool? ToolOfKey(IMyInput input)
+    {
+        if (input.IsNewKeyPressed(MyKeys.Q))
+            return EditTool.Select;
+        if (input.IsNewKeyPressed(MyKeys.E))
+            return EditTool.Move;
+        if (input.IsNewKeyPressed(MyKeys.R))
+            return EditTool.Rotate;
+        if (input.IsNewKeyPressed(MyKeys.B))
+            return EditTool.Paint;
+        return null;
+    }
+
+    /// <summary>Q, E, R and B pick the tool. True while a move waits: the other selection keys wait too.</summary>
     public bool HandleKeys(IMyInput input)
     {
-        if (!input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed())
-        {
-            if (input.IsNewKeyPressed(MyKeys.Q))
-                SetTool(EditTool.Select);
-            else if (input.IsNewKeyPressed(MyKeys.W))
-                SetTool(EditTool.Move);
-            else if (input.IsNewKeyPressed(MyKeys.E))
-                SetTool(EditTool.Rotate);
-            else if (input.IsNewKeyPressed(MyKeys.B))
-                SetTool(EditTool.Paint);
-        }
+        if (!input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && ToolOfKey(input) is { } tool)
+            SetTool(tool);
 
         return move != null;
     }
@@ -287,13 +274,15 @@ public sealed class TransformTool
         if (!gizmo.BeginDrag(ray))
             return;
 
+        // With Ctrl the gizmo drags a copy, leaving the blocks where they are
         if (move == null)
         {
-            move = PendingMove.Start(selection.Symmetric());
+            var copy = MyInput.Static.IsAnyCtrlKeyPressed();
+            move = copy ? PendingCopy.Start(selection.Symmetric()) : PendingMove.Start(selection.Symmetric());
             if (move == null)
             {
                 gizmo.EndDrag();
-                ShowMessage("Select blocks on one grid to move them", Color.OrangeRed);
+                ShowMessage($"Select blocks on one grid to {(copy ? "copy" : "move")} them", Color.OrangeRed);
                 return;
             }
         }
@@ -331,7 +320,7 @@ public sealed class TransformTool
         {
             case null:
                 return;
-            case MoveOutcome.Unchanged when move.DropWhenUnchanged:
+            case MoveOutcome.Unchanged:
                 CancelMove();
                 break;
             case MoveOutcome.Free:
@@ -352,7 +341,7 @@ public sealed class TransformTool
             return;
 
         move.SetTransform(dragBaseTransform);
-        if (move.Outcome == MoveOutcome.Unchanged && move.DropWhenUnchanged)
+        if (move.Outcome == MoveOutcome.Unchanged)
             CancelMove();
     }
 
@@ -371,7 +360,7 @@ public sealed class TransformTool
         var blocks = move.Apply(out var message);
         move = null;
 
-        // The selection box and the gizmo follow the blocks (or go to the copy, which a following drag moves)
+        // The selection box and the gizmo follow the blocks, or go to the copy
         if (blocks == null)
         {
             selection.Touch();

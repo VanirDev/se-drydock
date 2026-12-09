@@ -22,6 +22,7 @@ public enum Icon
     Scene,
     Close,
     Eyedropper,
+    Settings,
 }
 
 /// <summary>
@@ -262,6 +263,22 @@ public static class Icons
                     var angle = i * MathHelper.PiOver4;
                     var direction = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
                     shapes.Add(new Segment(center + direction * 6.6f, center + direction * 9.2f, Stroke, round: false));
+                }
+
+                break;
+            }
+
+            case Icon.Settings:
+            {
+                // A cog: a ring with six square teeth and a hole
+                var center = P(12, 12);
+                shapes.Add(new Arc(center, 6.2f, 0, MathHelper.TwoPi, Stroke));
+                shapes.Add(new Arc(center, 2.4f, 0, MathHelper.TwoPi, Stroke));
+                for (var i = 0; i < 6; i++)
+                {
+                    var angle = i * MathHelper.Pi / 3 + MathHelper.Pi / 6;
+                    var direction = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
+                    shapes.Add(new Segment(center + direction * 6.2f, center + direction * 9.4f, 3.4f, round: false));
                 }
 
                 break;

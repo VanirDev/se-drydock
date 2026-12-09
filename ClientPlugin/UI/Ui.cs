@@ -208,6 +208,11 @@ public sealed class Ui
         Fill(new RectangleF((float)Math.Round(x), centerY - height / 2, Hairline, height), Theme.Border);
     }
 
+    public void HorizontalDivider(float centerX, float y, float width)
+    {
+        Fill(new RectangleF(centerX - width / 2, (float)Math.Round(y), width, Hairline), Theme.Border);
+    }
+
     public void Fill(RectangleF rect, Color color)
     {
         MyScreenSpaceSprite.DrawPixels(GetSolid(), PixelSnap.ToRectangle(rect), null, color);

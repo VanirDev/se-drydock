@@ -194,7 +194,7 @@ public sealed class PropertiesPanel
         // The grid being edited already is the focus (Ctrl + A selects all of it)
         if (wholeGrid != null && wholeGrid != focus.Grid && ActionButton("Focus", "Edit this grid: the camera centres on it (or double click it in the grids panel)"))
             FocusRequested?.Invoke(wholeGrid);
-        if (ActionButton("Copy", "Copy the selection on top of itself, to drag it somewhere free (Ctrl + C, Ctrl + V pastes it with the mouse)"))
+        if (ActionButton("Copy", "Copy the selection, Ctrl + V pastes it with the mouse (Ctrl + C). Ctrl + drag the Move or Rotate gizmo to drag a copy"))
             CopyRequested?.Invoke();
         if (ActionButton("Delete", "Remove the selected blocks (Del)"))
             DeleteRequested?.Invoke();

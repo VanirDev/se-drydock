@@ -58,8 +58,6 @@ public sealed class PendingMove : PendingTransform
 
     public override string CancelledMessage => "Move cancelled";
 
-    public override bool DropWhenUnchanged => true;
-
     protected override string UnchangedStatus => "Not moved yet";
 
     protected override ICollection<MySlimBlock> Leaving => moving;

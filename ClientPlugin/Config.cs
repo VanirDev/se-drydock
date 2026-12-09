@@ -29,6 +29,9 @@ public class Config : INotifyPropertyChanged
     private bool paintSurfaceOnly = true;
     private bool selectionTint = true;
     private bool showSidePanel = true;
+    private TopBarPosition topBarPosition = TopBarPosition.Top;
+    private CameraScheme cameraScheme = CameraScheme.Blender;
+    private float moveSpeed = 1f;
 
     #endregion
 
@@ -51,15 +54,29 @@ public class Config : INotifyPropertyChanged
         set => SetField(ref showSidePanel, value);
     }
 
+    [Dropdown(description: "Where the editor's tool bar goes: centred at the top of the screen, or down the left, next to the side panel")]
+    public TopBarPosition TopBarPosition
+    {
+        get => topBarPosition;
+        set => SetField(ref topBarPosition, value);
+    }
+
     [Separator("Camera")]
-    [Slider(0.1f, 3f, 0.1f, SliderAttribute.SliderType.Float, description: "Orbit speed when dragging with the middle mouse button")]
+    [Dropdown(description: "Mouse controls of the camera. Blender: middle mouse orbits, Shift + middle mouse pans. Fusion 360: middle mouse pans, Shift + middle mouse orbits. The wheel zooms in both")]
+    public CameraScheme CameraScheme
+    {
+        get => cameraScheme;
+        set => SetField(ref cameraScheme, value);
+    }
+
+    [Slider(0.1f, 3f, 0.1f, SliderAttribute.SliderType.Float, description: "Orbit speed when dragging the mouse")]
     public float OrbitSensitivity
     {
         get => orbitSensitivity;
         set => SetField(ref orbitSensitivity, value);
     }
 
-    [Slider(0.1f, 3f, 0.1f, SliderAttribute.SliderType.Float, description: "Pan speed when dragging with Shift + middle mouse button")]
+    [Slider(0.1f, 3f, 0.1f, SliderAttribute.SliderType.Float, description: "Pan speed when dragging the mouse")]
     public float PanSensitivity
     {
         get => panSensitivity;
@@ -71,6 +88,13 @@ public class Config : INotifyPropertyChanged
     {
         get => zoomStep;
         set => SetField(ref zoomStep, value);
+    }
+
+    [Slider(0.2f, 3f, 0.1f, SliderAttribute.SliderType.Float, description: "How fast W, A, S, D, Space and C move the orbit pivot, relative to how far away it is (Shift moves faster)")]
+    public float MoveSpeed
+    {
+        get => moveSpeed;
+        set => SetField(ref moveSpeed, value);
     }
 
     [Checkbox(description: "Invert vertical orbit direction")]
