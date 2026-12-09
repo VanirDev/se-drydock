@@ -229,6 +229,7 @@ public sealed class DrydockScreen : MyModScreen
         // Back to crosshair aiming
         MyBlockBuilderBase.PlacementProvider = null;
         MyBlockBuilderBase.IntersectionDistance = previousIntersectionDistance;
+        ProjectionView.Reset(camera, MySector.MainCamera);
 
         if (isUnloading)
             return;
@@ -285,7 +286,7 @@ public sealed class DrydockScreen : MyModScreen
         // or just behind the surface under the cursor so the builder's cell raycasts reach it
         var distance = picker.Grid != null
             ? Vector3D.Distance(placement.RayStart, picker.HitPosition) + 3 * picker.Grid.GridSize
-            : camera.Distance;
+            : camera.Distance + camera.ExtraDistance;
         MyBlockBuilderBase.IntersectionDistance = (float)Math.Max(distance, 2.0);
     }
 
@@ -693,7 +694,8 @@ public sealed class DrydockScreen : MyModScreen
     private static readonly HarmonyLib.AccessTools.FieldRef<MyThirdPersonSpectator, bool> ThirdPersonSaveSettingsPending =
         HarmonyLib.AccessTools.FieldRefAccess<MyThirdPersonSpectator, bool>("m_saveSettings");
 
-    private static float VerticalFov => MySector.MainCamera?.FieldOfView ?? MathHelper.ToRadians(70);
+    // The field of view the orbit distance is measured in, which the orthographic projection matches at the pivot
+    private static float VerticalFov => ProjectionView.BaseFov;
 
     private static float ViewportHeight => MySector.MainCamera?.Viewport.Height ?? 1080f;
 }

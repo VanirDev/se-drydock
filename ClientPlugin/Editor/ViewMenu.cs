@@ -6,8 +6,8 @@ using VRageMath;
 namespace ClientPlugin.Editor;
 
 /// <summary>
-/// The top bar's View menu: framing the grid, the preset views, which side of the grid is up for the orbit camera,
-/// and whether selected blocks are tinted.
+/// The top bar's View menu: framing the grid, the preset views, perspective or orthographic, which side of the grid
+/// is up for the orbit camera, and whether selected blocks are tinted.
 /// </summary>
 public sealed class ViewMenu : IBarMenu
 {
@@ -50,6 +50,10 @@ public sealed class ViewMenu : IBarMenu
         foreach (var (label, shortcut, view) in Views)
             rows.Add(rowHeight, row => Item(row, label, shortcut, () => camera.SetView(view)));
 
+        rows.Add(ui.Px(8))
+            .Add(rowHeight, row => ui.Caption(new Vector2(row.X, row.Center.Y), "Projection"))
+            .Add(rowHeight, DrawProjectionChoices);
+
         // Which side of the grid is up for the orbit camera
         rows.Add(ui.Px(8))
             .Add(rowHeight, row => ui.Caption(new Vector2(row.X, row.Center.Y), "Up direction (grid)"))
@@ -68,6 +72,24 @@ public sealed class ViewMenu : IBarMenu
         }
 
         ui.Label(new Vector2(row.Right - ui.Px(8), row.Center.Y), shortcut, Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+    }
+
+    private void DrawProjectionChoices(RectangleF row)
+    {
+        var gap = ui.Px(4);
+        var width = (row.Width - gap) / 2;
+        var choices = new[]
+        {
+            ("Perspective", CameraProjection.Perspective, "Nearer things look larger, as the eye sees them"),
+            ("Orthographic", CameraProjection.Orthographic, "No perspective: sizes don't change with distance and parallel lines stay parallel, as in a technical drawing"),
+        };
+        for (var i = 0; i < choices.Length; i++)
+        {
+            var (label, projection, hint) = choices[i];
+            var button = new RectangleF(row.X + i * (width + gap), row.Y, width, row.Height);
+            if (ui.Button(button, label, Config.Current.Projection == projection, hint))
+                Config.Current.Projection = projection;
+        }
     }
 
     private void DrawUpChoices(RectangleF area, float rowHeight, float gap)

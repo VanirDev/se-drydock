@@ -31,6 +31,7 @@ public class Config : INotifyPropertyChanged
     private bool showSidePanel = true;
     private TopBarPosition topBarPosition = TopBarPosition.Top;
     private CameraScheme cameraScheme = CameraScheme.Blender;
+    private CameraProjection projection = CameraProjection.Perspective;
     private float moveSpeed = 1f;
 
     #endregion
@@ -67,6 +68,13 @@ public class Config : INotifyPropertyChanged
     {
         get => cameraScheme;
         set => SetField(ref cameraScheme, value);
+    }
+
+    [Dropdown(description: "Perspective, or orthographic: no perspective, lines that run away from the camera stay parallel, as in a technical drawing")]
+    public CameraProjection Projection
+    {
+        get => projection;
+        set => SetField(ref projection, value);
     }
 
     [Slider(0.1f, 3f, 0.1f, SliderAttribute.SliderType.Float, description: "Orbit speed when dragging the mouse")]

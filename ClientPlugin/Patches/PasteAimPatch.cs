@@ -51,7 +51,7 @@ public static class PasteSnapReachPatch
             return;
 
         __state = DragDistance(__instance);
-        DragDistance(__instance) = Reach;
+        DragDistance(__instance) = Reach + ProjectionView.ExtraDistance;
     }
 
     // ReSharper disable once UnusedMember.Local

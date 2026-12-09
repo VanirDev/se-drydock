@@ -62,6 +62,12 @@ public sealed class OrbitCamera
 
     public Vector3D Position => Pivot + Offset * Distance;
 
+    /// <summary>How much farther back than <see cref="Distance"/> the game's camera sits, for the orthographic projection.</summary>
+    public double ExtraDistance;
+
+    /// <summary>Where the game's camera is: <see cref="Position"/>, or farther back along the view for orthographic.</summary>
+    public Vector3D ViewPosition => Pivot + Offset * (Distance + ExtraDistance);
+
     public Vector3D Forward => -Offset;
 
     /// <summary>Camera right vector, stays horizontal in the reference frame, valid at any pitch.</summary>
@@ -182,7 +188,8 @@ public sealed class OrbitCamera
         if (spectator == null)
             return;
 
-        spectator.Position = Position;
+        ProjectionView.Update(this, Sandbox.Game.World.MySector.MainCamera);
+        spectator.Position = ViewPosition;
         spectator.SetTarget(Pivot, Up);
     }
 

@@ -78,7 +78,7 @@ public sealed class MouseRayPlacementProvider : IMyPlacementProvider
         closestGrid = null;
         closestVoxelMap = null;
 
-        var range = MathHelper.Max(IntersectionDistance, RaycastRange);
+        var range = MathHelper.Max(IntersectionDistance, RaycastRange + ProjectionView.ExtraDistance);
         hits.Clear();
         MyPhysics.CastRay(RayStart, RayStart + RayDirection * range, hits, MyPhysics.CollisionLayers.CollisionLayerWithoutCharacter);
         if (hits.Count == 0)
