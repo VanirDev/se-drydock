@@ -18,6 +18,10 @@ namespace ClientPlugin.Editor;
 /// (<see cref="Capture"/>), which keeps the before and after of the blocks it touched (the records in
 /// UndoHistory.Records.cs). Moves are recorded as moves, so undoing them keeps the very same blocks.
 /// <para>
+/// Every step also keeps the selection from before and after it, and selection changes are steps too
+/// (UndoHistory.Selection.cs).
+/// </para>
+/// <para>
 /// The history outlives the editor: it is kept until the world unloads. A step is only applied when the grids are
 /// still as it left them, including the cells it fills being free; otherwise the history is cleared.
 /// </para>
@@ -27,7 +31,10 @@ public static partial class UndoHistory
     /// <summary>Changes this many frames apart still belong to the same step.</summary>
     private const int QuietFrames = 12;
 
+    // Steps that change blocks, kept back to this many; selection steps don't count against it, but all steps
+    // together stay within the hard limit
     private const int MaxSteps = 200;
+    private const int MaxStepsWithSelections = 1000;
 
     private static readonly List<Step> UndoSteps = new List<Step>();
     private static readonly List<Step> RedoSteps = new List<Step>();
@@ -155,8 +162,13 @@ public static partial class UndoHistory
         if (step.Records.Count == 0)
             return;
 
+        step.SelectionBefore = current.SelectionBefore;
+        step.SelectionAfter = current.SelectionAfter ?? CurrentSelection();
         Push(step);
-        current.Committed?.Invoke(Live(added));
+
+        // What the callback selects (a paste selects what it placed) ends the step
+        using (OperationSelection())
+            current.Committed?.Invoke(Live(added));
     }
 
     private static List<MySlimBlock> Live(IEnumerable<(long Grid, Vector3I Min, string Subtype)> blocks) =>
@@ -164,20 +176,26 @@ public static partial class UndoHistory
 
     private static void Push(Step step)
     {
+        // A step pushed as it happens has the selection from before it; what its operation selects next can join it
+        // (OperationSelection)
+        step.SelectionBefore ??= CurrentSelection();
+        step.SelectionAfter ??= CurrentSelection();
+
         UndoSteps.Add(step);
-        if (UndoSteps.Count > MaxSteps)
+        while (UndoSteps.Count > MaxStepsWithSelections || UndoSteps.Count(kept => kept.Records.Count > 0) > MaxSteps)
             UndoSteps.RemoveAt(0);
         RedoSteps.Clear();
     }
 
-    /// <summary>Undoes the last step. The blocks it brings back or moves are added to <paramref name="affected"/>.</summary>
-    public static bool Undo(List<MySlimBlock> affected, out string message) => Apply(UndoSteps, RedoSteps, true, affected, out message);
+    /// <summary>Undoes the last step, and puts back the selection from before it.</summary>
+    public static bool Undo(out string message) => Apply(UndoSteps, RedoSteps, true, out message);
 
-    /// <summary>Redoes the last undone step.</summary>
-    public static bool Redo(List<MySlimBlock> affected, out string message) => Apply(RedoSteps, UndoSteps, false, affected, out message);
+    /// <summary>Redoes the last undone step, and puts back the selection from after it.</summary>
+    public static bool Redo(out string message) => Apply(RedoSteps, UndoSteps, false, out message);
 
-    private static bool Apply(List<Step> from, List<Step> to, bool undo, List<MySlimBlock> affected, out string message)
+    private static bool Apply(List<Step> from, List<Step> to, bool undo, out string message)
     {
+        var affected = new List<MySlimBlock>();
         Commit();
         if (from.Count == 0)
         {
@@ -214,6 +232,10 @@ public static partial class UndoHistory
                 }
             }
 
+            // The selection as it was, or else what the step brought back or moved
+            if (!RestoreSelection(step, undo) && affected.Count > 0)
+                RestoreSelection(affected);
+
             to.Add(step);
             message = (undo ? "Undo: " : "Redo: ") + step.Name + (failed > 0 ? $" ({Counts.Blocks(failed)} could not be restored)" : "");
             return true;
@@ -235,6 +257,7 @@ public static partial class UndoHistory
     {
         Commit();
         var before = moves.Select(move => move.Block.Min).ToList();
+        var selectionBefore = CurrentSelection();
         using (Suppress())
             BlockMover.Move(grid, moves);
 
@@ -244,7 +267,7 @@ public static partial class UndoHistory
         var after = moves.Select(move => move.Block.Min).ToList();
         var transforms = moves.Select(move => move.Transform).ToList();
         var subtypes = moves.Select(move => move.Block.BlockDefinition.Id.SubtypeName).ToList();
-        Push(new Step(name, new List<Record> { new MoveRecord(grid.EntityId, before, after, transforms, subtypes) }));
+        Push(new Step(name, new List<Record> { new MoveRecord(grid.EntityId, before, after, transforms, subtypes) }) { SelectionBefore = selectionBefore });
     }
 
     #region Recording, called by the grid hooks

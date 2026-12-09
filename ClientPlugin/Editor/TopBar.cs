@@ -65,7 +65,7 @@ public sealed class TopBar
             ("Ctrl + drag", "a line"), ("Ctrl + Shift + drag", "a plane"), ("Ctrl + wheel", "variant"), ("PgUp-Del", "turn the block"),
             ("Alt + click", "take the block under the cursor"), ("Alt + drag", "put it on a toolbar slot"), ("Esc", "put it away")),
         [TopBarItem.Select] = new Tooltip("Select", "Q", ("LMB", "select"), ("Shift / Ctrl", "add / toggle"), ("Drag", "box select"), ("Face handles", "grow / shrink"),
-            ("Double click", "open a subassembly"), ("Ctrl + A", "select all"), ("Del", "remove")),
+            ("Double click", "open a subassembly"), ("Ctrl + A", "select all"), ("Ctrl + Z", "the selection before"), ("Del", "remove")),
         [TopBarItem.Move] = new Tooltip("Move", "E", ("Drag an arrow", "along an axis"), ("Drag a square", "in a plane"), ("Ctrl + drag", "an array of copies"), ("Enter", "confirm the array"), ("Esc", "cancel")),
         [TopBarItem.Rotate] = new Tooltip("Rotate", "R", ("Drag a ring", "quarter turns"), ("Ctrl + drag", "an array of copies"), ("Enter", "confirm the array"), ("Esc", "cancel")),
         [TopBarItem.Paint] = new Tooltip("Paint", "B", ("LMB", "paint, drag to keep painting"), ("Shift + wheel, [ ]", "radius"), ("Alt + click", "take a block's colour"),

@@ -138,6 +138,9 @@ public sealed class SelectionVolume
         dragAxis = normal;
         dragStartBox = Box;
         dragBase = new HashSet<MySlimBlock>(selection.Blocks);
+
+        // However often the drag changes the selection, it is one undo step
+        UndoHistory.BeginSelectionGesture();
         return true;
     }
 
@@ -167,6 +170,7 @@ public sealed class SelectionVolume
     {
         dragFace = -1;
         dragBase = null;
+        UndoHistory.EndSelectionGesture();
     }
 
     public void CancelDrag()

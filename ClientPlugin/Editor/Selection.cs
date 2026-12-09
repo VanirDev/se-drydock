@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Sandbox.Game.Entities;
@@ -42,49 +43,53 @@ public sealed class Selection
     /// <summary>Changes whenever the set of selected blocks may have changed.</summary>
     public int Version { get; private set; }
 
+    /// <summary>
+    /// The selection was changed by Clear, Set, Add, Remove, Toggle or Apply: the blocks before and after. Not raised
+    /// when nothing changed, nor for blocks that drop out by themselves (<see cref="Prune"/>).
+    /// </summary>
+    public event Action<IReadOnlyCollection<MySlimBlock>, IReadOnlyCollection<MySlimBlock>> Changed;
+
     public bool Contains(MySlimBlock block) => block != null && blocks.Contains(block);
 
-    public void Clear()
-    {
-        if (blocks.Count == 0)
-            return;
+    public void Clear() => Change(() => blocks.Clear());
 
-        blocks.Clear();
-        Version++;
-    }
-
-    public void Set(IEnumerable<MySlimBlock> selected)
+    public void Set(IEnumerable<MySlimBlock> selected) => Change(() =>
     {
         blocks.Clear();
-        Add(selected);
-        Version++;
-    }
+        AddAlive(selected);
+    });
 
-    public void Add(IEnumerable<MySlimBlock> selected)
+    public void Add(IEnumerable<MySlimBlock> selected) => Change(() => AddAlive(selected));
+
+    public void Remove(IEnumerable<MySlimBlock> deselected) => Change(() =>
+    {
+        foreach (var block in deselected)
+            blocks.Remove(block);
+    });
+
+    public void Toggle(MySlimBlock block) => Change(() =>
+    {
+        if (!blocks.Remove(block) && IsAlive(block))
+            blocks.Add(block);
+    });
+
+    private void AddAlive(IEnumerable<MySlimBlock> selected)
     {
         foreach (var block in selected)
         {
             if (IsAlive(block))
                 blocks.Add(block);
         }
-
-        Version++;
     }
 
-    public void Remove(IEnumerable<MySlimBlock> deselected)
+    /// <summary>Makes a change, and tells <see cref="Changed"/> what it changed.</summary>
+    private void Change(Action change)
     {
-        foreach (var block in deselected)
-            blocks.Remove(block);
-
+        var before = Changed != null ? new HashSet<MySlimBlock>(blocks) : null;
+        change();
         Version++;
-    }
-
-    public void Toggle(MySlimBlock block)
-    {
-        if (!blocks.Remove(block) && IsAlive(block))
-            blocks.Add(block);
-
-        Version++;
+        if (before != null && !before.SetEquals(blocks))
+            Changed?.Invoke(before, blocks.ToList());
     }
 
     /// <summary>The mode Shift and Ctrl pick: Shift adds, Ctrl toggles a click or takes a box out (<paramref name="ctrl"/>).</summary>
