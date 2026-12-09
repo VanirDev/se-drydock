@@ -6,8 +6,8 @@ using VRageMath;
 namespace ClientPlugin.Editor;
 
 /// <summary>
-/// The top bar's View menu: framing the grid, the preset views, which side of the grid is up for the orbit camera,
-/// and whether selected blocks are tinted.
+/// The top bar's View menu: framing the grid, the preset views, and which side of the grid is up for the orbit
+/// camera.
 /// </summary>
 public sealed class ViewMenu : IBarMenu
 {
@@ -53,10 +53,7 @@ public sealed class ViewMenu : IBarMenu
         // Which side of the grid is up for the orbit camera
         rows.Add(ui.Px(8))
             .Add(rowHeight, row => ui.Caption(new Vector2(row.X, row.Center.Y), "Up direction (grid)"))
-            .Add(2 * rowHeight + gap, area => DrawUpChoices(area, rowHeight, gap))
-            .Add(gap)
-            .Add(rowHeight, row => Config.Current.SelectionTint = ui.Checkbox(row, "Tint selected blocks", Config.Current.SelectionTint,
-                "Tint the faces of selected blocks as well as outlining them. Never while painting, so colours show true"));
+            .Add(2 * rowHeight + gap, area => DrawUpChoices(area, rowHeight, gap));
     }
 
     private void Item(RectangleF row, string label, string shortcut, Action pick)

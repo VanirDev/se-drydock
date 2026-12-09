@@ -358,7 +358,8 @@ public sealed class TransformTool
 
         if (Array != null)
         {
-            ShowMessage("Array: set the count above the toolbar, drag it on, Enter confirms, Esc cancels", Theme.Accent, 4000);
+            if (startedByDrag)
+                ShowMessage("Array mode: set the number of copies below. Enter adds them, Esc cancels", Theme.Accent, 4000);
             return;
         }
 

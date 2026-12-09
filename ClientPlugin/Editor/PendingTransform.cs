@@ -25,7 +25,7 @@ public enum MoveOutcome
     /// <summary>Some blocks would end up hanging on nothing, and the game removes them when the editor closes.</summary>
     LosesBlocks,
 
-    /// <summary>The grid would be in more pieces than it is now, which split off when the editor closes.</summary>
+    /// <summary>Parts of the grid would be disconnected from the rest, and split off when the editor closes.</summary>
     Splits,
 
     /// <summary>Nothing in the way, the grid stays together.</summary>
@@ -185,12 +185,20 @@ public abstract class PendingTransform : IDisposable
         MoveOutcome.Blocked when Obstructions.Count == 0 => Repeats > 1 ? "The copies overlap" : "It runs into its symmetric copy",
         MoveOutcome.Blocked => $"{Counts.Blocks(Obstructions.Count)} in the way",
         MoveOutcome.LosesBlocks => $"{Counts.Blocks(LostBlocks)} would hang on nothing",
-        MoveOutcome.Splits => $"The grid would be in {PiecesAfter} pieces",
+        MoveOutcome.Splits => Disconnected == 1 ? "1 disconnected section" : $"{Disconnected} disconnected sections",
         MoveOutcome.Free => "Free",
         _ => UnchangedStatus,
     };
 
     protected abstract string UnchangedStatus { get; }
+
+    /// <summary>For the message after applying it now: what happens when the editor closes, or null if nothing does.</summary>
+    protected string ClosingNote => Outcome switch
+    {
+        MoveOutcome.Splits => $"{Status} split{(Disconnected == 1 ? "s" : "")} off when the editor closes",
+        MoveOutcome.LosesBlocks => $"{Status}: it splits when the editor closes",
+        _ => null,
+    };
 
     /// <summary>The colour that stands for the outcome: fine, to be confirmed, or not possible.</summary>
     public Color Color => Outcome switch
@@ -204,8 +212,8 @@ public abstract class PendingTransform : IDisposable
     /// <summary>Cells two parts (the blocks and a symmetric copy) would both take.</summary>
     protected int Overlaps { get; private set; }
 
-    /// <summary>The grid's pieces if it were applied now (for <see cref="MoveOutcome.Splits"/>).</summary>
-    protected int PiecesAfter { get; set; }
+    /// <summary>The sections that would be disconnected from the rest of the grid if it were applied now (for <see cref="MoveOutcome.Splits"/>).</summary>
+    protected int Disconnected { get; set; }
 
     /// <summary>The blocks that would hang on nothing if it were applied now (for <see cref="MoveOutcome.LosesBlocks"/>).</summary>
     protected int LostBlocks { get; set; }
@@ -227,7 +235,7 @@ public abstract class PendingTransform : IDisposable
     protected void Check()
     {
         Obstructions.Clear();
-        PiecesAfter = 0;
+        Disconnected = 0;
         LostBlocks = 0;
         if (CellTransform.IsIdentity(Transform))
         {

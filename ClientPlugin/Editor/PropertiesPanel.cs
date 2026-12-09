@@ -240,7 +240,7 @@ public sealed class PropertiesPanel
         AddRow(ui, "Mass", () => FormatMass(mass));
         AddRow(ui, "PCU", () => pcu.ToString("N0"));
         rows.Add(line / 2)
-            .Add(line, row => ui.Label(row.Position, "Block types (click to keep only those)", Theme.TextDim))
+            .Add(line, row => ui.Label(row.Position, "Block types (click to select)", Theme.TextDim))
             .Stretch(groups.Count * ui.Px(24), viewport => DrawGroups(ui, viewport));
     }
 

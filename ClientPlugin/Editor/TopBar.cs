@@ -61,7 +61,7 @@ public sealed class TopBar
 
     private static readonly Dictionary<TopBarItem, Tooltip> Tooltips = new Dictionary<TopBarItem, Tooltip>
     {
-        [TopBarItem.Build] = new Tooltip("Build", null, ("Click", "the last block in hand again"), ("1-9", "a toolbar slot"), ("LMB", "place"), ("RMB", "remove"),
+        [TopBarItem.Build] = new Tooltip("Build", null, ("Click", "re-equips the last block used"), ("1-9", "a toolbar slot"), ("LMB", "place"), ("RMB", "remove"),
             ("Ctrl + drag", "a line"), ("Ctrl + Shift + drag", "a plane"), ("Ctrl + wheel", "variant"), ("PgUp-Del", "turn the block"),
             ("Alt + click", "take the block under the cursor"), ("Alt + drag", "put it on a toolbar slot"), ("Esc", "put it away")),
         [TopBarItem.Select] = new Tooltip("Select", "Q", ("LMB", "select"), ("Shift / Ctrl", "add / toggle"), ("Drag", "box select"), ("Face handles", "grow / shrink"),
@@ -72,7 +72,7 @@ public sealed class TopBar
             ("Esc", "back to Select")),
         [TopBarItem.Scene] = new Tooltip("Scene", null, ("", "Backdrop, light direction and ambient light")),
         [TopBarItem.Color] = new Tooltip("Colour and skin", "P", ("", "What blocks are built and painted with. Click to choose")),
-        [TopBarItem.Settings] = new Tooltip("Settings", null, ("", "Where the bar goes and how the mouse moves the camera")),
+        [TopBarItem.Settings] = new Tooltip("Settings", null, ("", "Where the bar goes, how the camera moves, and whether selected blocks are tinted")),
     };
 
     private static readonly Tooltip PaletteTooltip = new Tooltip("Block palette", "G", ("", "Shows or hides the panel at the left"));
@@ -93,7 +93,7 @@ public sealed class TopBar
         this.symmetryOn = symmetryOn;
     }
 
-    /// <summary>The Build button: take the last block again.</summary>
+    /// <summary>The Build button: re-equip the last block used.</summary>
     public event Action BuildClicked;
 
     /// <summary>One of the tool buttons.</summary>
