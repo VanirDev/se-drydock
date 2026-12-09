@@ -418,7 +418,8 @@ public sealed class TransformTool
             return;
         }
 
-        selection.Set(blocks);
+        using (UndoHistory.OperationSelection())
+            selection.Set(blocks);
         ShowMessage(message, warn ? Theme.Warning : Theme.Accent, warn ? 4000 : 2500);
     }
 

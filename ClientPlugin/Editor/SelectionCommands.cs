@@ -81,8 +81,10 @@ public sealed class SelectionCommands
             }
         }
 
+        // The removed blocks leave the selection in the same step
+        using (UndoHistory.OperationSelection())
+            selection.Clear();
         UndoHistory.Commit();
-        selection.Clear();
         showMessage($"Removed {Counts.Blocks(removed)}", Theme.Accent, 2500);
     }
 

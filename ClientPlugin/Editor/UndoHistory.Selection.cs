@@ -1,7 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Sandbox.Game.Entities.Cube;
-using VRage.Input;
 using VRageMath;
 
 namespace ClientPlugin.Editor;
@@ -9,28 +9,71 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// The selection in the history. Every step keeps the selection from before it and after it, by grid, cell and block
 /// type, so undo and redo bring it back with the grids. A selection change on its own (a click, a box, Ctrl + A, a
-/// grid picked in the panel) is a step of its own; a selection an operation makes (what a paste, move or copy
-/// selects) belongs to that operation's step. A drag that keeps changing the selection (a face of the selection box)
-/// is one step.
+/// grid picked in the panel) is a step of its own. Callers say when it is otherwise: a selection an operation makes
+/// (what a paste, move or copy selects, the selection a delete clears) goes with that operation's step
+/// (<see cref="OperationSelection"/>), and the changes of one gesture (a drag of a face of the selection box) are one
+/// step (<see cref="BeginSelectionGesture"/>).
 /// </summary>
 public static partial class UndoHistory
 {
     // The editor's selection while the editor is open
     private static Selection trackedSelection;
 
-    // Counted in Update, to tell a selection made right after a step was pushed (by the same operation)
-    private static int frame;
-    private static int pushedFrame = int.MinValue;
+    private static int operationSelections;
+    private static bool gestureOpen;
 
-    /// <summary>The selection whose changes the history records, null when the editor closes.</summary>
+    // The step the open gesture's changes go to, once it made one
+    private static Step gestureStep;
+
+    /// <summary>
+    /// The selection whose changes the history records, null when the editor closes. When the editor opens, the
+    /// selection after the last step comes back, so the history goes on from where it was left.
+    /// </summary>
     public static void Track(Selection selection)
     {
         if (trackedSelection != null)
             trackedSelection.Changed -= OnSelectionChanged;
 
         trackedSelection = selection;
-        if (selection != null)
-            selection.Changed += OnSelectionChanged;
+        EndSelectionGesture();
+        if (selection == null)
+            return;
+
+        selection.Changed += OnSelectionChanged;
+        if (UndoSteps.Count > 0 && UndoSteps[UndoSteps.Count - 1].SelectionAfter is { } after)
+        {
+            using (Suppress())
+                RestoreSelection(Live(after));
+        }
+    }
+
+    /// <summary>
+    /// Selection changes made inside the scope are what the operation that just happened selects: the end of the step
+    /// being recorded, or with none open, of the step pushed last. For callers that select what they made or moved, or
+    /// clear what they removed.
+    /// </summary>
+    public static OperationSelectionScope OperationSelection()
+    {
+        operationSelections++;
+        return new OperationSelectionScope();
+    }
+
+    public readonly struct OperationSelectionScope : IDisposable
+    {
+        public void Dispose() => operationSelections--;
+    }
+
+    /// <summary>Selection changes from here to <see cref="EndSelectionGesture"/> are one step, however many there are.</summary>
+    public static void BeginSelectionGesture()
+    {
+        gestureOpen = true;
+        gestureStep = null;
+    }
+
+    public static void EndSelectionGesture()
+    {
+        gestureOpen = false;
+        gestureStep = null;
     }
 
     /// <summary>The blocks, as the history finds them again: grid, min cell and block type.</summary>
@@ -47,38 +90,32 @@ public static partial class UndoHistory
         if (!IsRecording)
             return;
 
-        // The step being recorded (blocks removed and the selection cleared): it ends with this selection
-        if (capture != null)
-        {
-            capture.SelectionAfter = Snapshot(after);
-            return;
-        }
-
-        // A step just pushed: the selection its operation made goes with it
         var last = UndoSteps.Count > 0 ? UndoSteps[UndoSteps.Count - 1] : null;
-        if (last != null && !last.SelectsOnly && frame - pushedFrame <= 1)
+        if (operationSelections > 0)
         {
-            last.SelectionAfter = Snapshot(after);
+            if (capture != null)
+                capture.SelectionAfter = Snapshot(after);
+            else if (last != null)
+                last.SelectionAfter = Snapshot(after);
             return;
         }
 
-        // A drag that keeps changing the selection stays one step
-        var input = MyInput.Static;
-        var dragging = input.IsLeftMousePressed() && !input.IsNewLeftMousePressed();
-        if (last != null && last.SelectsOnly && last.Dragged && dragging && RedoSteps.Count == 0)
+        // More of the same gesture, while its step is still the last one
+        if (gestureStep != null && gestureStep == last && RedoSteps.Count == 0)
         {
             last.SelectionAfter = Snapshot(after);
             last.Name = SelectionName(after.Count);
             return;
         }
 
-        Push(new Step(SelectionName(after.Count), new List<Record>())
+        var step = new Step(SelectionName(after.Count), new List<Record>())
         {
             SelectionBefore = Snapshot(before),
             SelectionAfter = Snapshot(after),
-            SelectsOnly = true,
-            Dragged = input.IsLeftMousePressed(),
-        });
+        };
+        Push(step);
+        if (gestureOpen)
+            gestureStep = step;
     }
 
     private static string SelectionName(int count) => count == 0 ? "Deselect all" : $"Select {Counts.Blocks(count)}";

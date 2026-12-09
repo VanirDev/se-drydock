@@ -31,7 +31,10 @@ public static partial class UndoHistory
     /// <summary>Changes this many frames apart still belong to the same step.</summary>
     private const int QuietFrames = 12;
 
+    // Steps that change blocks, kept back to this many; selection steps don't count against it, but all steps
+    // together stay within the hard limit
     private const int MaxSteps = 200;
+    private const int MaxStepsWithSelections = 1000;
 
     private static readonly List<Step> UndoSteps = new List<Step>();
     private static readonly List<Step> RedoSteps = new List<Step>();
@@ -131,7 +134,6 @@ public static partial class UndoHistory
         // What the block builder placed gets its symmetric copies, and what it removed takes along the rest of its
         // subassembly and the copies, in the same step
         BuilderEdits.Update();
-        frame++;
 
         if (capture != null && held == 0 && capture.Tick())
             Commit();
@@ -163,7 +165,10 @@ public static partial class UndoHistory
         step.SelectionBefore = current.SelectionBefore;
         step.SelectionAfter = current.SelectionAfter ?? CurrentSelection();
         Push(step);
-        current.Committed?.Invoke(Live(added));
+
+        // What the callback selects (a paste selects what it placed) ends the step
+        using (OperationSelection())
+            current.Committed?.Invoke(Live(added));
     }
 
     private static List<MySlimBlock> Live(IEnumerable<(long Grid, Vector3I Min, string Subtype)> blocks) =>
@@ -171,13 +176,13 @@ public static partial class UndoHistory
 
     private static void Push(Step step)
     {
-        // A step pushed as it happens has the selection from before it; what its operation selects next joins it
+        // A step pushed as it happens has the selection from before it; what its operation selects next can join it
+        // (OperationSelection)
         step.SelectionBefore ??= CurrentSelection();
         step.SelectionAfter ??= CurrentSelection();
-        pushedFrame = frame;
 
         UndoSteps.Add(step);
-        if (UndoSteps.Count > MaxSteps)
+        while (UndoSteps.Count > MaxStepsWithSelections || UndoSteps.Count(kept => kept.Records.Count > 0) > MaxSteps)
             UndoSteps.RemoveAt(0);
         RedoSteps.Clear();
     }

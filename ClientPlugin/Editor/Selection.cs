@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Sandbox.Game.Entities;
@@ -46,7 +47,7 @@ public sealed class Selection
     /// The selection was changed by Clear, Set, Add, Remove, Toggle or Apply: the blocks before and after. Not raised
     /// when nothing changed, nor for blocks that drop out by themselves (<see cref="Prune"/>).
     /// </summary>
-    public event System.Action<IReadOnlyCollection<MySlimBlock>, IReadOnlyCollection<MySlimBlock>> Changed;
+    public event Action<IReadOnlyCollection<MySlimBlock>, IReadOnlyCollection<MySlimBlock>> Changed;
 
     public bool Contains(MySlimBlock block) => block != null && blocks.Contains(block);
 
@@ -82,7 +83,7 @@ public sealed class Selection
     }
 
     /// <summary>Makes a change, and tells <see cref="Changed"/> what it changed.</summary>
-    private void Change(System.Action change)
+    private void Change(Action change)
     {
         var before = Changed != null ? new HashSet<MySlimBlock>(blocks) : null;
         change();
