@@ -78,7 +78,14 @@ its keys. [Docs/Controls.md](Docs/Controls.md) lists every control.
 
 ## Status
 
-Early development. Still to come: measuring, ship statistics and a view cube.
+Early development.
+Still to come:
+- Conveyor overlays
+- Cutaway views for working inside a ship
+- Shadowbox building
+- Ship statistics
+- View cube gizmos
+- Orthogonal camera mode (hopefully)
 
 ## Contributing
 
