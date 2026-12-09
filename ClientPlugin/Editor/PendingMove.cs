@@ -49,7 +49,7 @@ public sealed class PendingMove : PendingTransform
             return null;
 
         var move = new PendingMove(grid, split);
-        move.CreateGhosts();
+        move.SyncGhosts();
         move.SetOriginalsFaded(true);
         return move;
     }

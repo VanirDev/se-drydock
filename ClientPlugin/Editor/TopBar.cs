@@ -316,7 +316,7 @@ public sealed class TopBar
     /// <summary>The View tooltip, with the mouse buttons of the chosen camera controls.</summary>
     private static Tooltip ViewTooltip()
     {
-        var (orbit, pan) = CameraControls.MouseHints;
+        var (orbit, pan) = CameraControls.MouseHints(Config.Current.CameraScheme);
         return new Tooltip("View", null, ("F", "frame the grid"), ("Numpad 1 / 3 / 7", "front, right, top"), ("Ctrl + numpad", "the opposite side"),
             ("Numpad 5", "isometric"), (orbit, "orbit"), (pan, "pan"), ("Wheel", "zoom"), ("W A S D", "move the pivot"), ("Space / C", "move it up / down"),
             ("Shift", "move faster"));

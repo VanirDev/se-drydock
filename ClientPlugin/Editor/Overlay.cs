@@ -293,13 +293,13 @@ public static partial class Overlay
         var frame = camera.Frame;
         var pivot = camera.Pivot;
 
-        var axes = new[]
+        var axes = new (Vector3D Axis, Color Color)[]
         {
             (frame.Right, new Color(230, 70, 70)),
             (frame.Up, new Color(90, 210, 90)),
             (frame.Backward, new Color(80, 130, 240)),
         };
-        foreach (var (axis, color) in axes.OrderByDescending(a => Screen3D.Depth(pivot + a.Item1 * length)))
+        foreach (var (axis, color) in axes.OrderByDescending(a => Screen3D.Depth(pivot + a.Axis * length)))
             Screen3D.Line(ui, pivot, pivot + axis * length, color, thickness);
     }
 

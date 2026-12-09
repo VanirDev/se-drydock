@@ -121,11 +121,10 @@ public static class GridConnectivity
             foreach (var block in blocks)
             {
                 var self = c * pieces.Count + pieceOf[block];
-                foreach (var (other, otherTransform) in Connections(block, transforms[c], At, skip: null))
+                foreach (var (other, cell) in Connections(block, transforms[c], At, skip: null))
                 {
-                    // A block where it is has no transform of the copies
-                    var otherCopy = IndexOf(transforms, otherTransform);
-                    nodes.Union(self, otherCopy >= 0 ? otherCopy * pieces.Count + pieceOf[other] : gridNode);
+                    // A block of a copy joins that copy's piece, a block where it is joins the grid
+                    nodes.Union(self, copied.TryGetValue(cell, out var found) ? found.Copy * pieces.Count + pieceOf[other] : gridNode);
                 }
             }
         }
@@ -147,27 +146,16 @@ public static class GridConnectivity
         return loose.Count;
     }
 
-    private static int IndexOf(IReadOnlyList<MatrixI> transforms, MatrixI transform)
-    {
-        for (var i = 0; i < transforms.Count; i++)
-        {
-            if (CellTransform.Equals(transforms[i], transform))
-                return i;
-        }
-
-        return -1;
-    }
-
     /// <summary>The grid's block at the cell, where it is.</summary>
     private static (MySlimBlock, MatrixI)? InPlace(MyCubeGrid grid, Vector3I cell) =>
         grid.GetCubeBlock(cell) is { } block ? (block, CellTransform.Identity) : null;
 
     /// <summary>
     /// The blocks the block, at the transform, would be connected to through mount points on the faces they share,
-    /// apart from those <paramref name="skip"/> leaves out. <paramref name="at"/> gives the block at a cell with the
-    /// transform it is at. Found lazily, one at a time.
+    /// apart from those <paramref name="skip"/> leaves out, each with the cell it was found at. <paramref name="at"/>
+    /// gives the block at a cell with the transform it is at. Found lazily, one at a time.
     /// </summary>
-    private static IEnumerable<(MySlimBlock Block, MatrixI Transform)> Connections(MySlimBlock block, MatrixI transform, Func<Vector3I, (MySlimBlock Block, MatrixI Transform)?> at,
+    private static IEnumerable<(MySlimBlock Block, Vector3I Cell)> Connections(MySlimBlock block, MatrixI transform, Func<Vector3I, (MySlimBlock Block, MatrixI Transform)?> at,
         Func<MySlimBlock, bool> skip)
     {
         var definition = block.BlockDefinition;
@@ -181,7 +169,8 @@ public static class GridConnectivity
             var normal = direction;
             foreach (var cell in CellBox.FaceCells(box, direction))
             {
-                var found = at(cell + direction);
+                var neighbourCell = cell + direction;
+                var found = at(neighbourCell);
                 if (found == null)
                     continue;
 
@@ -195,7 +184,7 @@ public static class GridConnectivity
                 var otherMountPoints = other.BlockDefinition.GetBuildProgressModelMountPoints(other.BuildLevelRatio);
                 if (MyCubeGrid.CheckMountPointsForSide(definition, mountPoints, ref orientation, ref position, ref normal,
                         other.BlockDefinition, otherMountPoints, ref otherOrientation, ref otherPosition))
-                    yield return (other, otherTransform);
+                    yield return (other, neighbourCell);
             }
         }
     }

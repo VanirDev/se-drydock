@@ -56,7 +56,7 @@ public sealed class ArrayBox
         var status = $"{Counts.Blocks(copy.Blocks.Count)}{symmetric} each: {copy.Status}";
         var statusWidth = ui.MeasureText(status).X;
 
-        var width = 2 * padding + ui.Px(14) + labelWidth + ui.Px(10) + 2 * stepWidth + fieldWidth + 2 * gap + ui.Px(14) + statusWidth + ui.Px(16)
+        var width = 2 * padding + ui.Px(10) + labelWidth + ui.Px(10) + 2 * stepWidth + fieldWidth + 2 * gap + ui.Px(14) + statusWidth + ui.Px(16)
                     + confirmWidth + gap + cancelWidth;
         var height = rowHeight + 2 * padding;
         var rect = new RectangleF(bottomCenter.X - width / 2, bottomCenter.Y - height, width, height);

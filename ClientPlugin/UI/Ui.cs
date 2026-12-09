@@ -281,7 +281,10 @@ public sealed class Ui
     {
         var axis = tip - baseCenter;
         var length = axis.Length();
-        if (length < 1f || Icons.DrawArrowhead(this, baseCenter, tip, halfWidth, color))
+        if (length < 1f)
+            return;
+
+        if (Icons.DrawArrowhead(this, baseCenter, tip, halfWidth, color))
             return;
 
         var side = new Vector2(-axis.Y, axis.X) / length;

@@ -356,7 +356,8 @@ public sealed class TransformTool
     /// </summary>
     private void FinishGizmoDrag()
     {
-        if (move?.Outcome == MoveOutcome.Unchanged && startedByDrag)
+        // Let go where it started: a drag that made the move or a plain move is dropped, an array waits for more
+        if (move?.Outcome == MoveOutcome.Unchanged && (startedByDrag || Array == null))
         {
             CancelMove();
             return;
@@ -372,9 +373,6 @@ public sealed class TransformTool
         {
             case null:
                 return;
-            case MoveOutcome.Unchanged:
-                CancelMove();
-                break;
             case MoveOutcome.Free:
             case MoveOutcome.Splits:
             case MoveOutcome.LosesBlocks:

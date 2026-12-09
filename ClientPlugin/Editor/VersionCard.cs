@@ -1,3 +1,4 @@
+using System;
 using System.Reflection;
 using ClientPlugin.UI;
 using VRage.Utils;
@@ -14,7 +15,7 @@ public static class VersionCard
     private static string VersionText()
     {
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        return version == null ? "?" : $"{version.Major}.{version.Minor}.{System.Math.Max(0, version.Build)}";
+        return version == null ? "?" : $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
     }
 
     /// <summary>Where the card goes: the bottom right corner, inside the margin.</summary>

@@ -1,18 +1,16 @@
 using System;
-using System.Diagnostics; using ClientPlugin.UI;
+using System.Diagnostics;
+using ClientPlugin.UI;
 using Sandbox.Game.Entities;
 using VRage.Input;
 using VRageMath;
 
 namespace ClientPlugin.Editor;
 
-/// <summary>How the mouse drives the camera.</summary>
+/// <summary>How the mouse drives the camera, as in these programs: see <see cref="CameraControls.MouseHints"/>.</summary>
 public enum CameraScheme
 {
-    /// <summary>Middle mouse drag orbits, Shift + middle mouse drag pans.</summary>
     Blender,
-
-    /// <summary>Middle mouse drag pans, Shift + middle mouse drag orbits.</summary>
     Fusion360,
 }
 
@@ -69,10 +67,20 @@ public sealed class CameraControls
     /// <summary>How visible the motion grid is: 1 while the pivot moves, fading to 0 after it stops.</summary>
     private float GridOpacity => (float)MathHelper.Clamp(1 - (Now - lastMoved) / GridFadeSeconds, 0, 1);
 
-    /// <summary>The mouse buttons of each camera move, for tooltips.</summary>
-    public static (string Orbit, string Pan) MouseHints => Config.Current.CameraScheme == CameraScheme.Fusion360
+    /// <summary>The mouse buttons of each camera move in the scheme, for tooltips.</summary>
+    public static (string Orbit, string Pan) MouseHints(CameraScheme scheme) => scheme == CameraScheme.Fusion360
         ? ("Shift + MMB drag", "MMB drag")
         : ("MMB drag", "Shift + MMB drag");
+
+    /// <summary>The scheme's camera moves in a sentence.</summary>
+    public static string Describe(CameraScheme scheme)
+    {
+        var (orbit, pan) = MouseHints(scheme);
+        return $"{orbit} orbits, {pan} pans, the wheel zooms";
+    }
+
+    // Shift swaps orbiting and panning, the scheme says which is which
+    private static bool Orbits(CameraScheme scheme, bool shift) => scheme == CameraScheme.Fusion360 ? shift : !shift;
 
     #region Mouse
 
@@ -82,11 +90,8 @@ public sealed class CameraControls
         if (!input.IsNewMiddleMousePressed())
             return false;
 
-        var shift = input.IsAnyShiftKeyPressed();
-        var orbit = Config.Current.CameraScheme == CameraScheme.Fusion360 ? shift : !shift;
-        drag = orbit ? DragMode.Orbit : DragMode.Pan;
+        drag = Orbits(Config.Current.CameraScheme, input.IsAnyShiftKeyPressed()) ? DragMode.Orbit : DragMode.Pan;
         dragAnchor = input.GetMousePosition();
-        DrydockController.HideBuilderGhost = true;
         return true;
     }
 
@@ -119,7 +124,6 @@ public sealed class CameraControls
             return;
 
         drag = DragMode.None;
-        DrydockController.HideBuilderGhost = false;
     }
 
     /// <summary>The plain wheel zooms.</summary>

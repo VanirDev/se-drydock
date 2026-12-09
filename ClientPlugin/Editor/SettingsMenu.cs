@@ -26,13 +26,10 @@ public sealed class SettingsMenu : IBarMenu
                 value => value == TopBarPosition.Top ? "A row at the top of the screen" : "A column at the left, next to the side panel"))
             .Add(ui.Px(8))
             .Add(rowHeight, row => Choices(row, "Camera", new[] { ("Blender", CameraScheme.Blender), ("Fusion 360", CameraScheme.Fusion360) },
-                Config.Current.CameraScheme, value => Config.Current.CameraScheme = value,
-                value => value == CameraScheme.Blender
-                    ? "Middle mouse drag orbits, Shift + middle mouse drag pans, the wheel zooms"
-                    : "Middle mouse drag pans, Shift + middle mouse drag orbits, the wheel zooms"))
+                Config.Current.CameraScheme, value => Config.Current.CameraScheme = value, CameraControls.Describe))
             .Add(ui.Px(8))
-            .Add(rowHeight, row => Config.Current.MoveSpeed = (float)Math.Round(ui.Slider("settings.movespeed", row, "Speed", Config.Current.MoveSpeed, 0.2f, 3f,
-                "0.0", "How fast W, A, S, D, Space and C move the orbit pivot, relative to how far away it is (Shift moves faster)"), 1));
+            .Add(rowHeight, row => Config.Current.MoveSpeed = (float)Math.Round(ui.Slider("settings.movespeed", row, "Speed", Config.Current.MoveSpeed,
+                Config.MoveSpeedMin, Config.MoveSpeedMax, "0.0", Config.MoveSpeedDescription), 1));
     }
 
     /// <summary>A label and a button for each choice, the chosen one marked.</summary>

@@ -62,7 +62,7 @@ public class Config : INotifyPropertyChanged
     }
 
     [Separator("Camera")]
-    [Dropdown(description: "Mouse controls of the camera. Blender: middle mouse orbits, Shift + middle mouse pans. Fusion 360: middle mouse pans, Shift + middle mouse orbits. The wheel zooms in both")]
+    [Dropdown(description: "Mouse controls of the camera, as in Blender or Fusion 360. The editor's Settings menu and View tooltip show the buttons")]
     public CameraScheme CameraScheme
     {
         get => cameraScheme;
@@ -90,7 +90,11 @@ public class Config : INotifyPropertyChanged
         set => SetField(ref zoomStep, value);
     }
 
-    [Slider(0.2f, 3f, 0.1f, SliderAttribute.SliderType.Float, description: "How fast W, A, S, D, Space and C move the orbit pivot, relative to how far away it is (Shift moves faster)")]
+    public const float MoveSpeedMin = 0.2f;
+    public const float MoveSpeedMax = 3f;
+    public const string MoveSpeedDescription = "How fast W, A, S, D, Space and C move the orbit pivot, relative to how far away it is (Shift moves faster)";
+
+    [Slider(MoveSpeedMin, MoveSpeedMax, 0.1f, SliderAttribute.SliderType.Float, description: MoveSpeedDescription)]
     public float MoveSpeed
     {
         get => moveSpeed;

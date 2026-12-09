@@ -45,7 +45,7 @@ public sealed class PendingCopy : PendingTransform
             return null;
 
         var copy = new PendingCopy(grid, blocks);
-        copy.CreateGhosts();
+        copy.SyncGhosts();
         return copy;
     }
 
@@ -75,7 +75,7 @@ public sealed class PendingCopy : PendingTransform
     /// <summary>A copy only adds blocks; it splits off if it doesn't hold on to the grid.</summary>
     protected override MoveOutcome CheckPieces()
     {
-        var loose = GridConnectivity.LooseCopyPieces(Grid, Blocks, RepeatTransforms(), out var lost);
+        var loose = GridConnectivity.LooseCopyPieces(Grid, Blocks, RepeatTransforms, out var lost);
         if (loose == 0)
             return MoveOutcome.Free;
 
@@ -93,7 +93,7 @@ public sealed class PendingCopy : PendingTransform
         var copied = new List<MySlimBlock>();
         var symmetric = 0;
         var skipped = 0;
-        foreach (var transform in RepeatTransforms())
+        foreach (var transform in RepeatTransforms)
         {
             foreach (var part in Parts)
             {

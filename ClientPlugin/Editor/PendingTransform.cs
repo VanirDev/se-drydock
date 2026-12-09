@@ -83,6 +83,7 @@ public abstract class PendingTransform : IDisposable
         Blocks = blocks;
         Bounds = CellBox.Of(blocks);
         Transform = CellTransform.Identity;
+        repeatTransforms.Add(Transform);
         Parts.Add(new Part { Blocks = blocks });
     }
 
@@ -111,32 +112,33 @@ public abstract class PendingTransform : IDisposable
             var box = boxes[0];
             foreach (var other in boxes.Skip(1))
                 box.Include(other);
-            for (var repeat = 1; repeat <= Repeats; repeat++)
-                yield return CellTransform.Apply(part.TransformFor(RepeatTransform(repeat)), box);
+            foreach (var transform in repeatTransforms)
+                yield return CellTransform.Apply(part.TransformFor(transform), box);
         }
     }
 
     /// <summary>Where the leading blocks go in the repeats after the first, for drawing.</summary>
     public IEnumerable<BoundingBoxI> RepeatTargets()
     {
-        for (var repeat = 2; repeat <= Repeats; repeat++)
-            yield return CellTransform.Apply(RepeatTransform(repeat), Bounds);
+        return repeatTransforms.Skip(1).Select(transform => CellTransform.Apply(transform, Bounds));
     }
+
+    // Repeat k's transform is Transform applied k times, each from the one before
+    private readonly List<MatrixI> repeatTransforms = new List<MatrixI>();
 
     /// <summary>How many copies the transform makes, each from the one before (1 for a move).</summary>
-    public int Repeats { get; private set; } = 1;
+    public int Repeats => repeatTransforms.Count;
 
-    /// <summary>The transform of a repeat, counting from 1: <see cref="Transform"/> applied that many times.</summary>
-    public MatrixI RepeatTransform(int repeat)
+    /// <summary>The transforms of all repeats, the first first: <see cref="Transform"/> applied once, twice, ...</summary>
+    protected IReadOnlyList<MatrixI> RepeatTransforms => repeatTransforms;
+
+    private void BuildRepeatTransforms(int repeats)
     {
-        var result = Transform;
-        for (var i = 1; i < repeat; i++)
-            result = CellTransform.Then(result, Transform);
-        return result;
+        repeatTransforms.Clear();
+        repeatTransforms.Add(Transform);
+        while (repeatTransforms.Count < repeats)
+            repeatTransforms.Add(CellTransform.Then(repeatTransforms[repeatTransforms.Count - 1], Transform));
     }
-
-    /// <summary>The transforms of all repeats, the first first.</summary>
-    protected List<MatrixI> RepeatTransforms() => Enumerable.Range(1, Repeats).Select(RepeatTransform).ToList();
 
     /// <summary>Makes <paramref name="repeats"/> copies, with their see-through copies.</summary>
     protected void SetRepeats(int repeats)
@@ -145,7 +147,7 @@ public abstract class PendingTransform : IDisposable
         if (repeats == Repeats)
             return;
 
-        Repeats = repeats;
+        BuildRepeatTransforms(repeats);
         SyncGhosts();
         Check();
     }
@@ -220,6 +222,7 @@ public abstract class PendingTransform : IDisposable
             return;
 
         Transform = transform;
+        BuildRepeatTransforms(Repeats);
         Check();
     }
 
@@ -236,11 +239,10 @@ public abstract class PendingTransform : IDisposable
         }
 
         // Every part's cells must be free in every repeat, and no two may take the same cell
-        var repeats = RepeatTransforms();
         var targets = Parts.SelectMany(part =>
         {
             var boxes = part.Boxes();
-            return repeats.SelectMany(transform => boxes.Select(box => CellTransform.Apply(part.TransformFor(transform), box)));
+            return repeatTransforms.SelectMany(transform => boxes.Select(box => CellTransform.Apply(part.TransformFor(transform), box)));
         }).ToList();
         Obstructions.AddRange(BlockMover.InTheWay(Grid, targets, Leaving));
         var claimed = new HashSet<Vector3I>();
@@ -291,26 +293,22 @@ public abstract class PendingTransform : IDisposable
     /// <summary>Call once per frame: keeps the see-through copies where the parts go.</summary>
     public void Update()
     {
-        var repeats = RepeatTransforms();
         foreach (var part in Parts)
         {
-            for (var i = 0; i < part.Ghosts.Count && i < repeats.Count; i++)
+            for (var i = 0; i < part.Ghosts.Count && i < repeatTransforms.Count; i++)
             {
                 var ghost = part.Ghosts[i];
                 if (ghost == null || ghost.MarkedForClose)
                     continue;
 
-                var world = (MatrixD)CellTransform.ToLocalMatrix(part.TransformFor(repeats[i]), Grid.GridSize) * Grid.WorldMatrix;
+                var world = (MatrixD)CellTransform.ToLocalMatrix(part.TransformFor(repeatTransforms[i]), Grid.GridSize) * Grid.WorldMatrix;
                 ghost.PositionComp.SetWorldMatrix(ref world, null, forceUpdate: true);
             }
         }
     }
 
-    /// <summary>A see-through copy of each part, for each repeat.</summary>
-    protected void CreateGhosts() => SyncGhosts();
-
     /// <summary>Adds and removes see-through copies until each part has one for each repeat.</summary>
-    private void SyncGhosts()
+    protected void SyncGhosts()
     {
         foreach (var part in Parts)
         {
