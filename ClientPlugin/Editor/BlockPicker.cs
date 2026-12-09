@@ -119,7 +119,7 @@ public sealed class BlockPicker
         }
 
         var line = camera.WorldLineFromScreen(cursorPixels);
-        from = line.From;
+        from = ProjectionView.RayStart(camera, line.From, line.Direction);
         to = from + line.Direction * MaxDistance;
         return line.Direction.IsValid() && line.Length > 0;
     }

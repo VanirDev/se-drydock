@@ -286,7 +286,7 @@ public sealed class DrydockScreen : MyModScreen
         // or just behind the surface under the cursor so the builder's cell raycasts reach it
         var distance = picker.Grid != null
             ? Vector3D.Distance(placement.RayStart, picker.HitPosition) + 3 * picker.Grid.GridSize
-            : camera.Distance + camera.ExtraDistance;
+            : camera.Distance;
         MyBlockBuilderBase.IntersectionDistance = (float)Math.Max(distance, 2.0);
     }
 
