@@ -196,7 +196,7 @@ public abstract class PendingTransform : IDisposable
     protected string ClosingNote => Outcome switch
     {
         MoveOutcome.Splits => $"{Status} split{(Disconnected == 1 ? "s" : "")} off when the editor closes",
-        MoveOutcome.LosesBlocks => $"{Status}: it splits when the editor closes",
+        MoveOutcome.LosesBlocks => $"{Counts.Blocks(LostBlocks)} left hanging on nothing {(LostBlocks == 1 ? "is" : "are")} removed when the editor closes",
         _ => null,
     };
 

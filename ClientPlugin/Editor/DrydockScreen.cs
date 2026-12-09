@@ -610,9 +610,7 @@ public sealed class DrydockScreen : MyModScreen
         eyedropper.Update();
         var aboveToolbar = (toolbar.Area.Width > 0 ? toolbar.Area.Y : ui.Screen.Bottom - layout.Margin) - layout.Gap;
         var toolbarCenter = toolbar.Area.Width > 0 ? toolbar.Area.Center.X : ui.Screen.Center.X;
-        // Above the toolbar: a waiting move or array, what stops it, then the messages
-        var aboveWaiting = transform.DrawWaitingBox(new Vector2(toolbarCenter, aboveToolbar), layout.Gap);
-        messages.Draw(ui, new Vector2(toolbarCenter, aboveWaiting));
+        messages.Draw(ui, new Vector2(toolbarCenter, transform.DrawWaitingBox(new Vector2(toolbarCenter, aboveToolbar), layout.Gap)));
         variants.Draw(current, messages.Top - layout.Gap);
         selectTool.Draw(ui);
 #if DEBUG

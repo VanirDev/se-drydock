@@ -373,7 +373,8 @@ public sealed class TransformTool
                 ApplyMove();
                 break;
             default:
-                ShowMessage("Move: drag it somewhere free, Esc cancels", Theme.Accent, 4000);
+                if (startedByDrag)
+                    ShowMessage("Drag it somewhere free to finish the move. Esc cancels", Theme.Accent, 4000);
                 break;
         }
     }
