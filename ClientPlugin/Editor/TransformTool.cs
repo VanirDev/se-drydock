@@ -104,6 +104,8 @@ public sealed class TransformTool
         if (Tool is EditTool.Move or EditTool.Rotate && value is not (EditTool.Move or EditTool.Rotate))
         {
             gizmo.EndDrag();
+            if (move != null)
+                ShowMessage(move.CancelledMessage, Theme.Accent);
             CancelMove();
         }
 
