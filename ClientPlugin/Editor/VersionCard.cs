@@ -31,8 +31,9 @@ public static class VersionCard
     {
         var rect = Area(ui, margin);
         ui.Panel(rect);
-        // The font's line box has more room above the letters than below, so centring it leaves them low
-        ui.Label(new Vector2(rect.Center.X, rect.Center.Y - ui.Px(1)), Text, Theme.TextDim,
+        // The font's line box has more room above the letters than below, so centring it leaves them low; the
+        // measured width ends with the last letter's spacing, so centring it leaves them a pixel right
+        ui.Label(new Vector2(rect.Center.X - ui.Px(0.75f), rect.Center.Y - ui.Px(1)), Text, Theme.TextDim,
             MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER, scale: Theme.SmallTextScale);
     }
 }
