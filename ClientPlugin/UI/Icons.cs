@@ -64,6 +64,18 @@ public static class Icons
         DrawSlot(ui, size, (int)icon, topLeft, Color.White);
     }
 
+    /// <summary>
+    /// A marker in the world: the icon in <paramref name="color"/> over its dark halo, so it reads on anything, centred
+    /// on <paramref name="center"/>.
+    /// </summary>
+    public static void DrawMarker(Ui ui, Icon icon, Vector2 center, float size, Color color)
+    {
+        var pixels = Math.Max(4, (int)Math.Round(size));
+        var topLeft = center - new Vector2(Cell(pixels) / 2f);
+        DrawSlot(ui, pixels, SlotCount + (int)icon, topLeft, CursorEdge);
+        DrawSlot(ui, pixels, (int)icon, topLeft, color);
+    }
+
     /// <summary>Releases the textures. The next icon drawn makes its texture again.</summary>
     public static void Release()
     {
@@ -239,8 +251,9 @@ public static class Icons
             case Icon.Symmetry:
                 for (var y = 4f; y < 21f; y += 4.5f)
                     shapes.Add(new Segment(P(12, y), P(12, y + 2.5f), Stroke, round: false));
-                shapes.Add(Arrowhead(P(9.5f, 12), P(3, 12), 6));
-                shapes.AddRange(Polyline(true, P(14.5f, 6), P(21, 12), P(14.5f, 18)));
+                // About two units clear of the dashed mirror line on each side
+                shapes.Add(Arrowhead(P(9, 12), P(2.5f, 12), 5.8f));
+                shapes.AddRange(Polyline(true, P(15.9f, 6.6f), P(21.4f, 12), P(15.9f, 17.4f)));
                 break;
 
             case Icon.View:

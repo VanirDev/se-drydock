@@ -294,15 +294,16 @@ public static partial class Overlay
         DrawAxis(camera.Pivot, frame.Backward, length, thickness, new Color(80, 130, 240));
     }
 
-    /// <summary>A line from the pivot towards the light, with a dot at its end.</summary>
-    public static void DrawLightDirection(OrbitCamera camera, Vector3D towardsLight)
+    /// <summary>The colour of the light direction's line and sun.</summary>
+    public static readonly Color LightColor = new Color(255, 210, 90);
+
+    /// <summary>A line from the pivot towards the light. Returns where it ends.</summary>
+    public static Vector3D DrawLightDirection(OrbitCamera camera, Vector3D towardsLight)
     {
         var length = (float)(camera.Distance * 0.25);
         var thickness = (float)(camera.Distance * 0.002);
-        var color = new Color(255, 210, 90);
-        DrawAxis(camera.Pivot, towardsLight, length, thickness, color);
-        MyTransparentGeometry.AddPointBillboard(LineMaterial, color.ToVector4(), camera.Pivot + towardsLight * length, thickness * 4, 0,
-            blendType: MyBillboard.BlendTypeEnum.PostPP);
+        DrawAxis(camera.Pivot, towardsLight, length, thickness, LightColor);
+        return camera.Pivot + towardsLight * length;
     }
 
     private static void DrawAxis(Vector3D origin, Vector3D direction, float length, float thickness, Color color)

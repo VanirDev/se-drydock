@@ -22,11 +22,15 @@ public sealed class SceneMenu : IBarMenu
 
     public float Width => 340;
 
-    /// <summary>While the menu is open, where the light comes from.</summary>
+    /// <summary>While the menu is open, where the light comes from: a line from the pivot to a sun.</summary>
     public void DrawWorld(bool menuOpen)
     {
-        if (menuOpen && Scene.LightDirection.HasValue)
-            Overlay.DrawLightDirection(camera, Scene.LightDirection.Value);
+        if (!menuOpen || !Scene.LightDirection.HasValue)
+            return;
+
+        var end = Overlay.DrawLightDirection(camera, Scene.LightDirection.Value);
+        if (Screen3D.TryProject(end, out var sun) && Screen3D.Depth(end) > 0)
+            Icons.DrawMarker(ui, Icon.Scene, sun, ui.Px(26), Overlay.LightColor);
     }
 
     /// <summary>The custom light direction was turned on or off.</summary>
