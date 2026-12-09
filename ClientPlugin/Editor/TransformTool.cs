@@ -469,24 +469,25 @@ public sealed class TransformTool
     /// </summary>
     public float DrawWaitingBox(Vector2 bottomCenter, float gap)
     {
-        float top;
-        if (Array is { } array)
-            top = arrayBox.Draw(array, bottomCenter, ConfirmArray, () => TryCancel());
-        else if (move != null && !gizmo.IsDragging)
-            top = DrawMoveBox(bottomCenter);
-        else
+        var pending = move;
+        if (pending == null || (Array == null && gizmo.IsDragging))
             return bottomCenter.Y;
 
-        // A drag starts where it started, which is nothing to warn about yet
-        var unchangedInDrag = move.Outcome == MoveOutcome.Unchanged && gizmo.IsDragging;
-        if (move.Outcome != MoveOutcome.Free && !unchangedInDrag)
-            top = MessageBar.DrawLine(ui, move.Status, move.Color, new Vector2(bottomCenter.X, top - gap));
+        var top = pending is PendingCopy array
+            ? arrayBox.Draw(array, bottomCenter, ConfirmArray, () => TryCancel())
+            : DrawMoveBox(pending, bottomCenter);
+
+        // Confirm and Cancel in the box end it while it is drawn. A drag starts where it started, which is nothing to
+        // warn about yet.
+        var unchangedInDrag = pending.Outcome == MoveOutcome.Unchanged && gizmo.IsDragging;
+        if (move == pending && pending.Outcome != MoveOutcome.Free && !unchangedInDrag)
+            top = MessageBar.DrawLine(ui, pending.Status, pending.Color, new Vector2(bottomCenter.X, top - gap));
 
         return top - gap;
     }
 
     /// <summary>A blocked move waiting to be dragged on: Cancel, with the bottom centre at <paramref name="bottomCenter"/>. Returns its top.</summary>
-    private float DrawMoveBox(Vector2 bottomCenter)
+    private float DrawMoveBox(PendingTransform pending, Vector2 bottomCenter)
     {
         var padding = ui.Px(4);
         var rowHeight = ui.Px(26);
@@ -497,7 +498,7 @@ public sealed class TransformTool
         var height = rowHeight + 2 * padding;
         var rect = new RectangleF(bottomCenter.X - width / 2, bottomCenter.Y - height, width, height);
         ui.Panel(rect);
-        ui.Fill(new RectangleF(rect.X, rect.Y, ui.Px(2), rect.Height), move.Color);
+        ui.Fill(new RectangleF(rect.X, rect.Y, ui.Px(2), rect.Height), pending.Color);
         ui.Label(new Vector2(rect.X + padding + ui.Px(10), rect.Center.Y), label, Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
         var x = rect.Right - padding - cancelWidth;
