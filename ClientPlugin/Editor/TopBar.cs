@@ -235,7 +235,7 @@ public sealed class TopBar
                 along += ButtonSize;
                 var active = IsActive(item, placing, tool);
                 var hintAt = vertical ? new Vector2(bar.Right + layout.Gap, rect.Y) : new Vector2(rect.X, bar.Bottom + layout.Gap);
-                if (ui.ToolButton(rect, IconOf(item), active, TooltipOf(item, rect, active), hintAt, accent: !IsMenu(item)))
+                if (ui.ToolButton(rect, IconOf(item), active, TooltipOf(item, rect, active), hintAt, accent: !IsMenu(item), accentLeft: vertical))
                     OnClick(item);
                 DrawExtras(item, rect);
             }
