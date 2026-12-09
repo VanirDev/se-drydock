@@ -53,7 +53,7 @@ public sealed class SceneMenu : IBarMenu
 
         rows.Add(ui.Px(8))
             .Add(rowHeight, row => Config.Current.AmbientIntensity = (float)Math.Round(ui.Slider("scene.ambient", row, "Ambient", Config.Current.AmbientIntensity, 0f, 4f,
-                "0.0", "Strength of the ambient (indirect) light, 1 is the game's"), 1))
+                "0.0", "Strength of the ambient (indirect) light. 1 matches the game"), 1))
             .Add(ui.Px(4))
             .Add(rowHeight, DrawReset);
     }

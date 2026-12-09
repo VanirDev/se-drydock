@@ -166,14 +166,18 @@ public class Config : INotifyPropertyChanged
         set => SetField(ref paintRadius, value);
     }
 
-    [Checkbox(description: "With a radius, the Paint tool paints only the surface the cursor points at, not the hull behind it")]
+    public const string PaintSurfaceOnlyDescription = "With a radius, paint only the surface under the cursor, not the hull behind it";
+
+    [Checkbox(description: PaintSurfaceOnlyDescription)]
     public bool PaintSurfaceOnly
     {
         get => paintSurfaceOnly;
         set => SetField(ref paintSurfaceOnly, value);
     }
 
-    [Checkbox(description: "Tint the faces of selected blocks as well as outlining them (never while painting)")]
+    public const string SelectionTintDescription = "Tint the faces of selected blocks as well as outlining them. Off while painting, so you see the real colours";
+
+    [Checkbox(description: SelectionTintDescription)]
     public bool SelectionTint
     {
         get => selectionTint;

@@ -109,7 +109,7 @@ public sealed class SymmetryMenu : IBarMenu
     {
         var enabled = Symmetry.MirrorMode;
         var toggled = ui.Checkbox(row, "Mirror mode", enabled,
-            "Placing, removing, selecting, moving, turning, copying, pasting and painting also do it mirrored across the planes");
+            "Mirror placing, removing, selecting, moving, turning, copying, pasting and painting across the planes");
         if (toggled != enabled)
             SetMirrorMode(toggled);
     }
@@ -125,7 +125,7 @@ public sealed class SymmetryMenu : IBarMenu
 
         var settings = RotationalSymmetry.Of(grid);
         var enabled = ui.Checkbox(row, "Rotational symmetry", settings.Enabled,
-            "Placing and removing blocks also does it turned around an axis, and the turned copies go along with selections, moves, copies and pastes");
+            "Repeat placing and removing around an axis. Selecting, moving, copying and pasting include the turned copies");
         if (enabled != settings.Enabled)
             RotationalSymmetry.Change(grid, enabled ? "Rotational symmetry on" : "Rotational symmetry off", settings with { Enabled = enabled, Center = settings.Center ?? Center(grid) });
     }

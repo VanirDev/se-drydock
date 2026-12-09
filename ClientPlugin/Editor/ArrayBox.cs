@@ -9,8 +9,9 @@ namespace ClientPlugin.Editor;
 
 /// <summary>
 /// The box above the toolbar while an array of copies waits (<see cref="PendingCopy"/>): how many copies it makes
-/// (typed, - and +, the wheel over the number, or the - and + keys), what applying would do, Confirm (Enter) and
-/// Cancel (Esc).
+/// (typed, - and +, the wheel over the number, or the - and + keys), Confirm (Enter) and Cancel (Esc). The strip on
+/// its left edge has the colour of what applying would do; what stops it shows above the box
+/// (<see cref="TransformTool.DrawWaitingBox"/>).
 /// </summary>
 public sealed class ArrayBox
 {
@@ -52,12 +53,8 @@ public sealed class ArrayBox
         var cancelWidth = ui.ToolButtonWidth("Cancel");
         var label = "Array";
         var labelWidth = ui.MeasureText(label).X;
-        var symmetric = copy.SymmetricCount > 0 ? $" (+{copy.SymmetricCount} symmetric)" : "";
-        var status = $"{Counts.Blocks(copy.Blocks.Count)}{symmetric} each: {copy.Status}";
-        var statusWidth = ui.MeasureText(status).X;
 
-        var width = 2 * padding + ui.Px(10) + labelWidth + ui.Px(10) + 2 * stepWidth + fieldWidth + 2 * gap + ui.Px(14) + statusWidth + ui.Px(16)
-                    + confirmWidth + gap + cancelWidth;
+        var width = 2 * padding + ui.Px(10) + labelWidth + ui.Px(10) + 2 * stepWidth + fieldWidth + 2 * gap + ui.Px(16) + confirmWidth + gap + cancelWidth;
         var height = rowHeight + 2 * padding;
         var rect = new RectangleF(bottomCenter.X - width / 2, bottomCenter.Y - height, width, height);
         ui.Panel(rect);
@@ -68,26 +65,22 @@ public sealed class ArrayBox
         ui.Label(new Vector2(x, rect.Center.Y), label, Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         x += labelWidth + ui.Px(10);
 
-        if (ui.ToolButton(new RectangleF(x, y, stepWidth, rowHeight), "-", hint: "One copy less (-)"))
+        if (ui.ToolButton(new RectangleF(x, y, stepWidth, rowHeight), "-", hint: "Remove a copy (-)"))
             copy.SetCopies(copy.Copies - 1);
         x += stepWidth + gap;
 
         DrawCount(copy, new RectangleF(x, y, fieldWidth, rowHeight));
         x += fieldWidth + gap;
 
-        if (ui.ToolButton(new RectangleF(x, y, stepWidth, rowHeight), "+", hint: $"One copy more (+), up to {copy.CopyLimit}"))
+        if (ui.ToolButton(new RectangleF(x, y, stepWidth, rowHeight), "+", hint: $"Add a copy (+), up to {copy.CopyLimit}"))
             copy.SetCopies(copy.Copies + 1);
-        x += stepWidth + ui.Px(14);
-
-        ui.Label(new Vector2(x, rect.Center.Y), status, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
         x = rect.Right - padding - cancelWidth - gap - confirmWidth;
-        var confirmHint = copy.CanApply ? "Add the copies (Enter)" : $"Can't add them: {copy.Status}";
-        if (ui.ToolButton(new RectangleF(x, y, confirmWidth, rowHeight), "Confirm", copy.CanApply, confirmHint))
+        if (ui.ToolButton(new RectangleF(x, y, confirmWidth, rowHeight), "Confirm", copy.CanApply, "Add the copies (Enter)"))
             confirm();
         x += confirmWidth + gap;
 
-        if (ui.ToolButton(new RectangleF(x, y, cancelWidth, rowHeight), "Cancel", hint: "Leave everything as it is (Esc)"))
+        if (ui.ToolButton(new RectangleF(x, y, cancelWidth, rowHeight), "Cancel", hint: "Discard the copies (Esc)"))
             cancel();
 
         return rect.Y;
@@ -115,6 +108,6 @@ public sealed class ArrayBox
             copy.SetCopies(copy.Copies + Math.Sign(wheel));
 
         if (ui.IsHovered(field))
-            ui.Hint($"How many copies, each moved and turned like the first from the one before (up to {copy.CopyLimit}). The wheel steps it");
+            ui.Hint($"Number of copies, up to {copy.CopyLimit}. Each repeats the first copy's move from the one before. Scroll to change");
     }
 }

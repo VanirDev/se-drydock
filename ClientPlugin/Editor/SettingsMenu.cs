@@ -5,7 +5,7 @@ using VRageMath;
 
 namespace ClientPlugin.Editor;
 
-/// <summary>The top bar's Settings menu: where the bar goes, and which mouse buttons move the camera.</summary>
+/// <summary>The top bar's Settings menu: where the bar goes, how the camera moves, and whether selected blocks are tinted.</summary>
 public sealed class SettingsMenu : IBarMenu
 {
     private readonly Ui ui;
@@ -29,7 +29,10 @@ public sealed class SettingsMenu : IBarMenu
                 Config.Current.CameraScheme, value => Config.Current.CameraScheme = value, CameraControls.Describe))
             .Add(ui.Px(8))
             .Add(rowHeight, row => Config.Current.MoveSpeed = (float)Math.Round(ui.Slider("settings.movespeed", row, "Speed", Config.Current.MoveSpeed,
-                Config.MoveSpeedMin, Config.MoveSpeedMax, "0.0", Config.MoveSpeedDescription), 1));
+                Config.MoveSpeedMin, Config.MoveSpeedMax, "0.0", Config.MoveSpeedDescription), 1))
+            .Add(ui.Px(8))
+            .Add(rowHeight, row => Config.Current.SelectionTint = ui.Checkbox(row, "Tint selected blocks", Config.Current.SelectionTint,
+                Config.SelectionTintDescription));
     }
 
     /// <summary>A label and a button for each choice, the chosen one marked.</summary>

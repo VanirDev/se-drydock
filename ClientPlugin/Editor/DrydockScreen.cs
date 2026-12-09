@@ -604,7 +604,6 @@ public sealed class DrydockScreen : MyModScreen
         var options = topBar.OptionsTop;
         var below = subassemblies.DrawOpenedPath(ui, options.Y, options.X);
         paint.DrawBar(new Vector2(options.X, below));
-        transform.DrawMoveBar(new Vector2(options.X, below));
 
         // The block builder's rotation cube, in the free space at the top right, clear of the panels
         var free = topBar.Free;
@@ -614,7 +613,7 @@ public sealed class DrydockScreen : MyModScreen
         eyedropper.Update();
         var aboveToolbar = (toolbar.Area.Width > 0 ? toolbar.Area.Y : ui.Screen.Bottom - layout.Margin) - layout.Gap;
         var toolbarCenter = toolbar.Area.Width > 0 ? toolbar.Area.Center.X : ui.Screen.Center.X;
-        messages.Draw(ui, transform.DrawArrayBox(new Vector2(toolbarCenter, aboveToolbar), layout.Gap));
+        messages.Draw(ui, new Vector2(toolbarCenter, transform.DrawWaitingBox(new Vector2(toolbarCenter, aboveToolbar), layout.Gap)));
         variants.Draw(current, messages.Top - layout.Gap);
         selectTool.Draw(ui);
 #if DEBUG

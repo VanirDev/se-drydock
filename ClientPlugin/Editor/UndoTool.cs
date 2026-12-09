@@ -30,6 +30,8 @@ public sealed class UndoTool
 
     public string RedoHint => UndoHistory.NextRedo is { } name ? $"Redo {name} (Ctrl + Y)" : "Nothing to redo (Ctrl + Y)";
 
+    public bool CanRedo => UndoHistory.NextRedo != null;
+
     /// <summary>Ctrl + Z, Ctrl + Y and Ctrl + Shift + Z. True if one of them was pressed.</summary>
     public bool HandleKeys(IMyInput input)
     {

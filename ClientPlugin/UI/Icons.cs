@@ -308,10 +308,9 @@ public static class Icons
 
             case Icon.Settings:
             {
-                // A cog: a ring with six square teeth and a hole
+                // A cog: a ring with six square teeth
                 var center = P(12, 12);
                 shapes.Add(new Arc(center, 6.2f, 0, MathHelper.TwoPi, Stroke));
-                shapes.Add(new Arc(center, 2.4f, 0, MathHelper.TwoPi, Stroke));
                 for (var i = 0; i < 6; i++)
                 {
                     var angle = i * MathHelper.Pi / 3 + MathHelper.Pi / 6;

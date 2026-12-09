@@ -113,7 +113,7 @@ public sealed class SubassemblyTool
     {
         SubassemblyScope.Open(grid, subassembly);
         selection.Clear();
-        showMessage($"Opened {subassembly.Name}: its blocks are picked one by one, new blocks join it (Esc closes it)", Theme.Subassembly, 3500);
+        showMessage($"Opened {subassembly.Name}: clicks pick single blocks, and new blocks join it. Esc closes it", Theme.Subassembly, 3500);
     }
 
     /// <summary>Closes the opened subassembly, going up one level, and selects it. False if none was open.</summary>
@@ -177,7 +177,7 @@ public sealed class SubassemblyTool
 
             var last = i == names.Count - 1;
             var buttonWidth = ui.ToolButtonWidth(names[i]);
-            var hint = last ? "The opened subassembly: its blocks are picked one by one, new blocks join it (Esc closes it)"
+            var hint = last ? "The opened subassembly: clicks pick single blocks, and new blocks join it. Esc closes it"
                 : i == 0 ? "Close the subassemblies, back to the whole grid" : $"Back to {names[i]}";
             if (ui.ToolButton(new RectangleF(x, y, buttonWidth, rowHeight), names[i], active: last, hint: hint) && !last)
                 CloseTo(i == 0 ? null : path[i - 1]);
