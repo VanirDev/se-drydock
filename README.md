@@ -3,7 +3,7 @@
 A CAD-style ship editor for Space Engineers. Orbit around your ship with the mouse and build from
 panels, like in Fusion 360 or SOLIDWORKS, instead of jetpacking around it in first person.
 
-![Recolouring a ship from the paint panel](https://github.com/VanirDev/se-drydock/raw/media/readme/painting.gif)
+![The Drydock editor with a subassembly of a ship selected](https://github.com/VanirDev/se-drydock/raw/media/readme/editor.png)
 
 Drydock is a [Pulsar](https://github.com/SpaceGT/Pulsar) plugin for offline single player creative
 worlds. Design the ship there, save it as a blueprint with Ctrl+B, then build it in survival with a
@@ -44,9 +44,11 @@ where one won't fit.
 
 ## Paint by colour
 
-That's the clip at the top. The paint panel lists every colour and skin on the ship, most used
-first. Pick one, drag the picker, and every block in that colour changes as you go. There's also a
-brush with a radius, and an eyedropper on Alt.
+The paint panel lists every colour and skin on the ship, most used first. Pick one, drag the
+picker, and every block in that colour changes as you go. There's also a brush with a radius, and an
+eyedropper on Alt.
+
+![Recolouring a ship from the paint panel](https://github.com/VanirDev/se-drydock/raw/media/readme/painting.gif)
 
 ## Also
 
