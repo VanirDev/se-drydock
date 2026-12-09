@@ -70,8 +70,9 @@ eyedropper on Alt.
 ## Get started
 
 You need Space Engineers 1.211 or newer and [Pulsar](https://github.com/SpaceGT/Pulsar). Drydock
-isn't on PluginHub yet. Until it is, Pulsar can load it straight from this repository, no SDK
-needed. See [Testing pre-release versions](CONTRIBUTING.md#testing-pre-release-versions).
+is submitted to PluginHub ([StarCpt/PluginHub#467](https://github.com/StarCpt/PluginHub/pull/467)).
+Until it is listed there, Pulsar can load it straight from this repository, no SDK needed. See
+[Testing pre-release versions](CONTRIBUTING.md#testing-pre-release-versions).
 
 In a creative world, press **Ctrl+Shift+Y** to open the editor and hover any icon in the top bar for
 its keys. [Docs/Controls.md](Docs/Controls.md) lists every control.
