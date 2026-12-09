@@ -2,13 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.UI;
+using Sandbox;
 using Sandbox.Definitions;
 using Sandbox.Engine.Utils;
 using Sandbox.Game;
 using Sandbox.Game.Entities;
+using Sandbox.Game.GUI;
 using Sandbox.Game.World;
+using Sandbox.Graphics.GUI;
 using Sandbox.ModAPI;
 using VRage;
+using VRage.Audio;
 using VRage.Game;
 using VRage.Input;
 using VRage.Utils;
@@ -288,7 +292,9 @@ public sealed class DrydockScreen : MyModScreen
     protected override bool OnCancelling()
     {
         // Esc steps back one level: close a menu, cancel a box selection, a handle drag or a waiting move, stop
-        // pasting, leave the text box, stop placing, clear the selection, close a subassembly, then close the editor
+        // pasting, leave the text box, stop placing, clear the selection, close a subassembly. With nothing left to
+        // step back from, it opens the game's pause menu over the editor, like Esc in the game; the editor closes with
+        // its hotkey or the Close button
         if (topBar.CloseMenu())
             return false;
 
@@ -322,8 +328,15 @@ public sealed class DrydockScreen : MyModScreen
         if (!selection.IsEmpty)
             selection.Clear();
         else if (!subassemblies.CloseOne())
-            RequestClose();
+            OpenPauseMenu();
         return false;
+    }
+
+    /// <summary>The game's pause menu, as Esc opens it in the game. It opens over the editor, which stays open under it.</summary>
+    private static void OpenPauseMenu()
+    {
+        MyGuiAudio.PlaySound(MyGuiSounds.HudMouseClick);
+        MyGuiSandbox.AddScreen(MyGuiSandbox.CreateScreen(MyPerGameSettings.GUI.MainMenu, !MySandboxGame.IsPaused));
     }
 
     /// <summary>Closes the editor, after asking first when grids would split (<see cref="HeldSplits"/>).</summary>

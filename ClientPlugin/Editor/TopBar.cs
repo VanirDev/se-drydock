@@ -73,7 +73,6 @@ public sealed class TopBar
         [TopBarItem.Scene] = new Tooltip("Scene", null, ("", "Backdrop, light direction and ambient light")),
         [TopBarItem.Color] = new Tooltip("Colour and skin", "P", ("", "What blocks are built and painted with. Click to choose")),
         [TopBarItem.Settings] = new Tooltip("Settings", null, ("", "Where the bar goes and how the mouse moves the camera")),
-        [TopBarItem.Close] = new Tooltip("Close the editor", "Esc", ("", "Back to the character")),
     };
 
     private static readonly Tooltip PaletteTooltip = new Tooltip("Block palette", "G", ("", "Shows or hides the panel at the left"));
@@ -309,6 +308,7 @@ public sealed class TopBar
             TopBarItem.Symmetry => new Tooltip("Symmetry", MyInput.Static.GetGameControl(MyControlsSpace.USE_SYMMETRY)?.GetControlButtonName(MyGuiInputDeviceEnum.Keyboard),
                 ("", "Mirror mode, the mirror planes and rotational symmetry of the grid")),
             TopBarItem.View => ViewTooltip(),
+            TopBarItem.Close => new Tooltip("Close the editor", Config.Current.ToggleEditor.ToString(), ("", "Back to the character. Esc opens the pause menu")),
             _ => Tooltips[item],
         };
     }

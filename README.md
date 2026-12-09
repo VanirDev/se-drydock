@@ -86,7 +86,7 @@ Still planned: measuring, ship statistics and a view cube.
 | Ctrl + V | Paste what was copied last with the mouse. What a paste places is selected |
 | While pasting | Left click pastes (snapping to and merging into a grid like the game's paste), rotation keys rotate, Ctrl + wheel moves the preview closer or further, Esc stops |
 | Leaving the editor | Grids don't split while the editor is open. If removing or moving blocks left a grid in pieces, leaving asks first: Leave splits it (pieces with nothing that can stand alone are removed), Stay selects the loose pieces |
-| Esc | Cancel a box or handle drag, cancel a waiting move, leave the search box, stop placing, clear the selection, close the opened subassembly one level at a time, then close the editor |
+| Esc | Cancel a box or handle drag, cancel a waiting move, leave the search box, stop placing, clear the selection, close the opened subassembly one level at a time, then open the game's pause menu (over the editor, which stays open; close the editor with its hotkey or Close in the top bar) |
 
 Subassemblies are kept in the grid itself, so they are saved with the world and come along when the grid is
 copied, pasted or saved as a blueprint.
