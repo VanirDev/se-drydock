@@ -234,6 +234,14 @@ public static class CopyPaste
         }
     }
 
+    /// <summary>Stops following the last paste, when the editor closes.</summary>
+    public static void Close()
+    {
+        framesSincePaste = -1;
+        PastedInto.Clear();
+        GridsBeforePaste.Clear();
+    }
+
     private static List<long> ExistingGridIds()
     {
         var ids = new List<long>();

@@ -13,6 +13,9 @@ public static class PasteGhosts
 {
     private static readonly CopyGhosts Ghosts = new CopyGhosts(maxShellCells: 6000);
 
+    /// <summary>Lets go of the ghosts and the grid they were on, when the editor closes.</summary>
+    public static void Reset() => Ghosts.Reset();
+
     /// <summary>Once per frame: the ghosts while pasting.</summary>
     public static void Draw(ScreenLines lines)
     {

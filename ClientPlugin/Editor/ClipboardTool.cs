@@ -42,7 +42,11 @@ public sealed class ClipboardTool
 
     public void Open() => CopyPaste.Pasted += OnPasted;
 
-    public void Close() => CopyPaste.Pasted -= OnPasted;
+    public void Close()
+    {
+        CopyPaste.Pasted -= OnPasted;
+        CopyPaste.Close();
+    }
 
     /// <summary>Ctrl + C, X and V, also while a block is in hand or a move waits (which they drop). True if one was pressed.</summary>
     public bool HandleKeys(IMyInput input)

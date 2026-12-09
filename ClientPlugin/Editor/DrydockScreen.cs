@@ -184,6 +184,8 @@ public sealed class DrydockScreen : MyModScreen
 
     protected override void OnClosed(bool isUnloading)
     {
+        DrydockController.Forget(this);
+
         // Clearing the selection as the editor closes is not a step
         UndoHistory.Track(null);
         Icons.Release();
@@ -204,6 +206,7 @@ public sealed class DrydockScreen : MyModScreen
         clipboard.Close();
         UndoHistory.Recording = false;
         BuilderEdits.Close();
+        PasteGhosts.Reset();
         lines.Clear();
         Overlay.ForgetShells();
         DrydockController.RotationCubeArea = null;

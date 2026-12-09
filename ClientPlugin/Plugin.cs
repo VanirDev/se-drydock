@@ -29,11 +29,12 @@ public class Plugin : IPlugin
         Instance = this;
         Instance.settingsGenerator = new SettingsGenerator();
 
-        // History and held back splits belong to the world they were made in
+        // History, held back splits and the listed skins belong to the world they were made in
         Sandbox.Game.World.MySession.OnUnloading += () =>
         {
             UndoHistory.Clear();
             Patches.DeferSplitsPatch.Forget();
+            ColorPalette.Forget();
         };
 
         // The grid storage entries the editor keeps, saved with grids

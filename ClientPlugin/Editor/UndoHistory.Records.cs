@@ -189,6 +189,8 @@ public static partial class UndoHistory
 
             if (grid.EntityId != originalId)
                 RenumberedGrids[originalId] = grid.EntityId;
+            else
+                RenumberedGrids.Remove(originalId);
 
             foreach (var block in grid.GetBlocks())
                 SavedBlock.ForgetDefaultName(block);

@@ -29,7 +29,6 @@ public static class ColorPalette
     private const string NoSkinIcon = "Textures\\Sprites\\Cross.dds";
 
     private static List<ArmorSkin> skins;
-    private static MySession skinsSession;
 
     private static MyPlayer Player => MySession.Static?.LocalHumanPlayer;
 
@@ -93,14 +92,16 @@ public static class ColorPalette
         Skin = skin == MyStringHash.NullOrEmpty ? string.Empty : skin.String;
     }
 
+    /// <summary>Lets go of the skins listed for the session, when the world unloads.</summary>
+    public static void Forget() => skins = null;
+
     /// <summary>The skins the colour picker lists: no skin first, then the armour skins by name.</summary>
     public static IReadOnlyList<ArmorSkin> Skins()
     {
-        if (skins != null && skinsSession == MySession.Static)
+        if (skins != null)
             return skins;
 
-        skinsSession = MySession.Static;
-        skins = new List<ArmorSkin> { new ArmorSkin(string.Empty, "No skin", NoSkinIcon, true) };
+        skins =new List<ArmorSkin> { new ArmorSkin(string.Empty, "No skin", NoSkinIcon, true) };
         var inventory = MySession.Static?.GetComponent<MySessionComponentGameInventory>();
         var dlcs = MySession.Static?.GetComponent<MySessionComponentDLC>();
         var items = MyGameService.GetDefinitionsForSlot(MyGameInventoryItemSlot.Armor);
