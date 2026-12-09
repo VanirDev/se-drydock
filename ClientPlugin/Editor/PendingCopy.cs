@@ -17,14 +17,9 @@ public sealed class PendingCopy : PendingTransform
 {
     private static readonly HashSet<MySlimBlock> NothingLeaves = new HashSet<MySlimBlock>();
 
-    // The pieces the grid is in without the copy
-    private readonly int piecesBefore;
-
     private PendingCopy(MyCubeGrid grid, List<MySlimBlock> blocks)
         : base(grid, blocks)
     {
-        piecesBefore = GridConnectivity.Pieces(grid).Count;
-
         // Every part adds builders: the leading blocks' own, and those of their symmetric copies
         var lead = SymmetricCopies.Of(grid, blocks);
         Parts[0].Builders = lead.Builders;
@@ -64,11 +59,9 @@ public sealed class PendingCopy : PendingTransform
     /// <summary>Sets how many copies the array makes, up to <see cref="CopyLimit"/>.</summary>
     public void SetCopies(int copies) => SetRepeats(MathHelper.Clamp(copies, 1, CopyLimit));
 
-    public override string Verb => "Copying";
+    public override string CancelledMessage => "Array cancelled";
 
-    public override string CancelledMessage => "Copy cancelled";
-
-    protected override string UnchangedStatus => "On top of the original";
+    protected override string UnchangedStatus => "Move or Rotate to create an array";
 
     protected override ICollection<MySlimBlock> Leaving => NothingLeaves;
 
@@ -79,7 +72,7 @@ public sealed class PendingCopy : PendingTransform
         if (loose == 0)
             return MoveOutcome.Free;
 
-        PiecesAfter = piecesBefore + loose;
+        Disconnected = loose;
         LostBlocks = lost;
         return lost > 0 ? MoveOutcome.LosesBlocks : MoveOutcome.Splits;
     }
@@ -87,8 +80,7 @@ public sealed class PendingCopy : PendingTransform
     /// <summary>Adds every copy and their symmetric copies, with their subassemblies, as one step.</summary>
     protected override List<MySlimBlock> ApplyTo(MyCubeGrid grid, out string message)
     {
-        var outcome = Outcome;
-        var status = Status;
+        var note = ClosingNote;
         UndoHistory.Label("Copy {n}");
         var copied = new List<MySlimBlock>();
         var symmetric = 0;
@@ -115,9 +107,9 @@ public sealed class PendingCopy : PendingTransform
             return null;
         }
 
-        var times = Repeats > 1 ? $" in {Repeats} copies" : "";
-        var done = $"Copied {Counts.Blocks(copied.Count)}{times}{(symmetric > 0 ? $" (+{symmetric} symmetric)" : "")}";
-        message = outcome is MoveOutcome.Splits or MoveOutcome.LosesBlocks ? $"{done}. {status}: it splits off when the editor closes" : done;
+        var copies = Repeats == 1 ? "1 copy" : $"{Repeats} copies";
+        var done = $"Added {copies} ({Counts.Blocks(copied.Count)}{(symmetric > 0 ? $", +{symmetric} symmetric" : "")})";
+        message = note != null ? $"{done}. {note}" : done;
         return copied;
     }
 }

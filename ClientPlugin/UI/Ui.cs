@@ -481,18 +481,19 @@ public sealed class Ui
     /// bottom while active. Returns true on the frame it is clicked.
     /// </summary>
     public bool ToolButton(RectangleF rect, string label, bool active = false, string hint = null) =>
-        ToolButton(rect, label, null, active, hint, null, null, accent: true, accentLeft: false);
+        ToolButton(rect, label, null, active, hint, null, null, accent: true, accentLeft: false, faded: false);
 
     /// <summary>
     /// A <see cref="ToolButton(RectangleF, string, bool, string)"/> with an icon, or nothing to draw something else
     /// in. No accent line while active unless <paramref name="accent"/> (a menu's button while its menu is open).
     /// The tooltip's top left corner is <paramref name="hintAt"/>, so it can open clear of the bar it sits in.
     /// The accent line runs along the bottom, or along the left edge with <paramref name="accentLeft"/> (a vertical bar).
+    /// A <paramref name="faded"/> icon has nothing to do now (Redo with nothing to redo).
     /// </summary>
-    public bool ToolButton(RectangleF rect, Icon? icon, bool active, Tooltip hint, Vector2 hintAt, bool accent = true, bool accentLeft = false) =>
-        ToolButton(rect, null, icon, active, null, hint, hintAt, accent, accentLeft);
+    public bool ToolButton(RectangleF rect, Icon? icon, bool active, Tooltip hint, Vector2 hintAt, bool accent = true, bool accentLeft = false, bool faded = false) =>
+        ToolButton(rect, null, icon, active, null, hint, hintAt, accent, accentLeft, faded);
 
-    private bool ToolButton(RectangleF rect, string label, Icon? icon, bool active, string hint, Tooltip tooltip, Vector2? hintAt, bool accent, bool accentLeft)
+    private bool ToolButton(RectangleF rect, string label, Icon? icon, bool active, string hint, Tooltip tooltip, Vector2? hintAt, bool accent, bool accentLeft, bool faded)
     {
         var hovered = Interact(rect, hint, tooltip, hintAt);
         if (active || hovered)
@@ -502,7 +503,7 @@ public sealed class Ui
                 ? new RectangleF(rect.X, rect.Y, Px(2), rect.Height)
                 : new RectangleF(rect.X, rect.Bottom - Px(2), rect.Width, Px(2)), Theme.Accent);
 
-        var color = active || hovered ? Theme.TextBright : Theme.Text;
+        var color = faded ? Theme.TextDim : active || hovered ? Theme.TextBright : Theme.Text;
         if (label != null)
             Label(rect.Center, label, color, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
         if (icon != null)

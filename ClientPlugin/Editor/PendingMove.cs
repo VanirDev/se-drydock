@@ -54,8 +54,6 @@ public sealed class PendingMove : PendingTransform
         return move;
     }
 
-    public override string Verb => CellTransform.IsTurn(Transform) ? "Turning" : "Moving";
-
     public override string CancelledMessage => "Move cancelled";
 
     protected override string UnchangedStatus => "Not moved yet";
@@ -64,17 +62,17 @@ public sealed class PendingMove : PendingTransform
 
     protected override MoveOutcome CheckPieces()
     {
-        PiecesAfter = GridConnectivity.CountPieces(Grid, moving, block => partOf[block].TransformFor(Transform), out var lost);
+        var piecesAfter = GridConnectivity.CountPieces(Grid, moving, block => partOf[block].TransformFor(Transform), out var lost);
         LostBlocks = Math.Max(0, lost - lostBefore);
-        return LostBlocks > 0 ? MoveOutcome.LosesBlocks : PiecesAfter > piecesBefore ? MoveOutcome.Splits : MoveOutcome.Free;
+        Disconnected = Math.Max(0, piecesAfter - piecesBefore);
+        return LostBlocks > 0 ? MoveOutcome.LosesBlocks : Disconnected > 0 ? MoveOutcome.Splits : MoveOutcome.Free;
     }
 
     protected override List<MySlimBlock> ApplyTo(MyCubeGrid grid, out string message)
     {
         var transform = Transform;
         var moves = Parts.SelectMany(part => part.Blocks.Select(block => (block, part.TransformFor(transform)))).ToList();
-        var outcome = Outcome;
-        var status = Status;
+        var note = ClosingNote;
         SetOriginalsFaded(false);
 
         var verb = CellTransform.IsTurn(transform) ? "Turn" : "Move";
@@ -82,7 +80,7 @@ public sealed class PendingMove : PendingTransform
 
         var symmetric = SymmetricCount > 0 ? $" (+{SymmetricCount} symmetric)" : "";
         var done = $"{(CellTransform.IsTurn(transform) ? "Turned" : "Moved")} {Counts.Blocks(Blocks.Count)}{symmetric}";
-        message = outcome is MoveOutcome.Splits or MoveOutcome.LosesBlocks ? $"{done}. {status}: it splits when the editor closes" : done;
+        message = note != null ? $"{done}. {note}" : done;
         return Blocks;
     }
 

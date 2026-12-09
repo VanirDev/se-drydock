@@ -163,7 +163,7 @@ public sealed class PaintTool
             {
                 var block = picker.Block;
                 PickColor(block);
-                showMessage($"Took {ColorPalette.Hex(block.ColorMaskHSV)}, {ColorPalette.SkinName(block.SkinSubtypeId)}", Theme.Accent, 2500);
+                showMessage($"Picked {ColorPalette.Hex(block.ColorMaskHSV)}, {ColorPalette.SkinName(block.SkinSubtypeId)}", Theme.Accent, 2500);
                 ColorTaken?.Invoke(block.ColorMaskHSV, block.SkinSubtypeId);
             }
 
@@ -484,7 +484,7 @@ public sealed class PaintTool
         x += sliderWidth + gap;
 
         SurfaceOnly = ui.Checkbox(new RectangleF(x, y, rect.Right - padding - x, rowHeight), "Surface only", SurfaceOnly,
-            "With a radius, paint only blocks open on the side the cursor points at (like a brush on that surface), not the hull behind or under it");
+            Config.PaintSurfaceOnlyDescription);
 
         if (!taking)
             return;
@@ -495,7 +495,7 @@ public sealed class PaintTool
         var left = rect.X + padding + ui.Px(8);
         ui.Fill(new RectangleF(left, y + rowHeight / 2 - swatch / 2, swatch, swatch), ColorPalette.ToColor(eyedropBlock.ColorMaskHSV));
         ui.Label(new Vector2(left + swatch + ui.Px(8), y + rowHeight / 2),
-            $"Click takes {ColorPalette.Hex(eyedropBlock.ColorMaskHSV)}, {ColorPalette.SkinName(eyedropBlock.SkinSubtypeId)}", Theme.Text,
+            $"Click picks {ColorPalette.Hex(eyedropBlock.ColorMaskHSV)}, {ColorPalette.SkinName(eyedropBlock.SkinSubtypeId)}", Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
     }
 }

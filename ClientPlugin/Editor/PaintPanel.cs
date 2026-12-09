@@ -160,7 +160,7 @@ public sealed class PaintPanel
 
             if (isHovered)
             {
-                ui.Hint($"Colour slot {i + 1}: {ColorPalette.Hex(ColorPalette.Slot(i))}. Click to paint and build with it and edit it");
+                ui.Hint($"Colour slot {i + 1}: {ColorPalette.Hex(ColorPalette.Slot(i))}. Click to paint and build with it, and edit it in the picker");
                 if (MyInput.Static.IsNewLeftMousePressed())
                 {
                     Finish();
@@ -186,7 +186,7 @@ public sealed class PaintPanel
         if (editing != null)
         {
             var doneWidth = ui.ButtonWidth("Done");
-            if (ui.Button(new RectangleF(x + width - doneWidth, y, doneWidth, rowHeight), "Done", hint: "Stop editing the colour in use; the picker edits the colour slot again"))
+            if (ui.Button(new RectangleF(x + width - doneWidth, y, doneWidth, rowHeight), "Done", hint: "Stop editing this colour. The picker goes back to the colour slot"))
                 Reset();
         }
 
@@ -257,9 +257,9 @@ public sealed class PaintPanel
     {
         var half = (width - ui.Px(10)) / 2;
         Painter.ApplyColor = ui.Checkbox(new RectangleF(x, y, half, rowHeight), "Apply colour", Painter.ApplyColor,
-            "Painting changes the blocks' colour (the colour picker's switch)");
+            "Painting changes colour. Same switch as in the colour picker");
         Painter.ApplySkin = ui.Checkbox(new RectangleF(x + half + ui.Px(10), y, half, rowHeight), "Apply skin", Painter.ApplySkin,
-            "Painting changes the blocks' skin (the colour picker's switch)");
+            "Painting changes skin. Same switch as in the colour picker");
         y += rowHeight + ui.Px(6);
 
         var total = uses.Sum(use => use.Blocks.Count);
@@ -380,7 +380,7 @@ public sealed class PaintPanel
         {
             ColorPalette.Take(editColor, editSkin);
             Reset();
-            showMessage("Took the colour and skin", Theme.Accent, 2500);
+            showMessage("Picked the colour and skin", Theme.Accent, 2500);
         }
     }
 
