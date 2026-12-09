@@ -64,8 +64,6 @@ public sealed class PendingCopy : PendingTransform
     /// <summary>Sets how many copies the array makes, up to <see cref="CopyLimit"/>.</summary>
     public void SetCopies(int copies) => SetRepeats(MathHelper.Clamp(copies, 1, CopyLimit));
 
-    public override string Verb => "Copying";
-
     public override string CancelledMessage => "Copy cancelled";
 
     protected override string UnchangedStatus => "On top of the original";

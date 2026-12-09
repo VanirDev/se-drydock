@@ -91,8 +91,6 @@ public sealed class TransformTool
 
     private void ShowMessage(string text, Color color, int milliseconds = 2500) => showMessage(text, color, milliseconds);
 
-    private string SymmetricText => move != null && move.SymmetricCount > 0 ? $" (+{move.SymmetricCount} symmetric)" : "";
-
     public void SetTool(EditTool value)
     {
         if (IsBuilderActive)
@@ -274,16 +272,11 @@ public sealed class TransformTool
         return move != null;
     }
 
-    /// <summary>Adds the array's copies, when they are free.</summary>
+    /// <summary>Adds the array's copies, when they can be added. What stops them shows above the array box.</summary>
     private void ConfirmArray()
     {
-        if (Array == null)
-            return;
-
-        if (Array.CanApply)
+        if (Array is { CanApply: true })
             ApplyMove();
-        else
-            ShowMessage($"Can't add the copies: {Array.Status}", Color.OrangeRed);
     }
 
     /// <summary>A move waits to be moved on or cancelled.</summary>
@@ -379,7 +372,7 @@ public sealed class TransformTool
                 ApplyMove();
                 break;
             default:
-                ShowMessage($"{move.Status}: drag it on, or Esc to cancel", move.Color, 4000);
+                ShowMessage("Move: drag it somewhere free, Esc cancels", Theme.Accent, 4000);
                 break;
         }
     }
@@ -468,34 +461,50 @@ public sealed class TransformTool
         Overlay.DrawObstructions(lines, move.Obstructions.Take(MaxObstructionOutlines));
     }
 
-    /// <summary>While a (blocked) move waits: what is in the way, with Cancel, centred under <paramref name="topCenter"/>.</summary>
-    public void DrawMoveBar(Vector2 topCenter)
+    /// <summary>
+    /// While a move or an array waits: its box (<see cref="ArrayBox"/> in array mode), with the bottom centre at
+    /// <paramref name="bottomCenter"/>, and above it what stops it or what applying it would cost. Returns where what
+    /// goes above them ends: <paramref name="gap"/> above the top one, or <paramref name="bottomCenter"/> without a box.
+    /// </summary>
+    public float DrawWaitingBox(Vector2 bottomCenter, float gap)
     {
-        if (move == null || gizmo.IsDragging || Array != null)
-            return;
+        float top;
+        if (Array is { } array)
+            top = arrayBox.Draw(array, bottomCenter, ConfirmArray, () => TryCancel());
+        else if (move != null && !gizmo.IsDragging)
+            top = DrawMoveBox(bottomCenter);
+        else
+            return bottomCenter.Y;
 
-        var text = $"{move.Verb} {Counts.Blocks(move.Blocks.Count)}{SymmetricText}: {move.Status}";
+        // A drag starts where it started, which is nothing to warn about yet
+        var unchangedInDrag = move.Outcome == MoveOutcome.Unchanged && gizmo.IsDragging;
+        if (move.Outcome != MoveOutcome.Free && !unchangedInDrag)
+            top = MessageBar.DrawLine(ui, move.Status, move.Color, new Vector2(bottomCenter.X, top - gap));
+
+        return top - gap;
+    }
+
+    /// <summary>A blocked move waiting to be dragged on: Cancel, with the bottom centre at <paramref name="bottomCenter"/>. Returns its top.</summary>
+    private float DrawMoveBox(Vector2 bottomCenter)
+    {
         var padding = ui.Px(4);
         var rowHeight = ui.Px(26);
+        var label = "Move";
+        var labelWidth = ui.MeasureText(label).X;
         var cancelWidth = ui.ToolButtonWidth("Cancel");
-        var textWidth = ui.MeasureText(text).X;
-        var width = 2 * padding + ui.Px(14) + textWidth + ui.Px(16) + cancelWidth;
-        var rect = new RectangleF(topCenter.X - width / 2, topCenter.Y, width, rowHeight + 2 * padding);
+        var width = 2 * padding + ui.Px(10) + labelWidth + ui.Px(16) + cancelWidth;
+        var height = rowHeight + 2 * padding;
+        var rect = new RectangleF(bottomCenter.X - width / 2, bottomCenter.Y - height, width, height);
         ui.Panel(rect);
         ui.Fill(new RectangleF(rect.X, rect.Y, ui.Px(2), rect.Height), move.Color);
-        ui.Label(new Vector2(rect.X + padding + ui.Px(10), rect.Center.Y), text, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+        ui.Label(new Vector2(rect.X + padding + ui.Px(10), rect.Center.Y), label, Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
         var x = rect.Right - padding - cancelWidth;
         if (ui.ToolButton(new RectangleF(x, rect.Y + padding, cancelWidth, rowHeight), "Cancel", hint: "Leave everything as it is (Esc)"))
             TryCancel();
-    }
 
-    /// <summary>
-    /// In array mode: the count and Confirm, with the bottom centre at <paramref name="bottomCenter"/>. Returns where
-    /// what goes above it ends: <paramref name="gap"/> above the box, or <paramref name="bottomCenter"/> without one.
-    /// </summary>
-    public float DrawArrayBox(Vector2 bottomCenter, float gap) =>
-        Array is { } array ? arrayBox.Draw(array, bottomCenter, ConfirmArray, () => TryCancel()) - gap : bottomCenter.Y;
+        return rect.Y;
+    }
 
     #endregion
 }

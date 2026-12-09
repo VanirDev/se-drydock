@@ -176,9 +176,6 @@ public abstract class PendingTransform : IDisposable
     /// <summary>Grids don't split while the editor is open, so only blocks in the way stop it.</summary>
     public bool CanApply => Outcome is not (MoveOutcome.Blocked or MoveOutcome.Unchanged);
 
-    /// <summary>For the status bar and the bar under the toolbar: "Moving", "Copying".</summary>
-    public abstract string Verb { get; }
-
     /// <summary>The message when it is dropped.</summary>
     public abstract string CancelledMessage { get; }
 

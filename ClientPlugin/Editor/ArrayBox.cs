@@ -10,7 +10,8 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// The box above the toolbar while an array of copies waits (<see cref="PendingCopy"/>): how many copies it makes
 /// (typed, - and +, the wheel over the number, or the - and + keys), Confirm (Enter) and Cancel (Esc). The strip on
-/// its left edge has the colour of what applying would do, and Confirm's hint says why it can't when it can't.
+/// its left edge has the colour of what applying would do; what stops it shows above the box
+/// (<see cref="TransformTool.DrawWaitingBox"/>).
 /// </summary>
 public sealed class ArrayBox
 {
@@ -75,8 +76,7 @@ public sealed class ArrayBox
             copy.SetCopies(copy.Copies + 1);
 
         x = rect.Right - padding - cancelWidth - gap - confirmWidth;
-        var confirmHint = copy.CanApply ? "Add the copies (Enter)" : $"Can't add them: {copy.Status}";
-        if (ui.ToolButton(new RectangleF(x, y, confirmWidth, rowHeight), "Confirm", copy.CanApply, confirmHint))
+        if (ui.ToolButton(new RectangleF(x, y, confirmWidth, rowHeight), "Confirm", copy.CanApply, "Add the copies (Enter)"))
             confirm();
         x += confirmWidth + gap;
 

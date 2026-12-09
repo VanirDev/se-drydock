@@ -54,8 +54,6 @@ public sealed class PendingMove : PendingTransform
         return move;
     }
 
-    public override string Verb => CellTransform.IsTurn(Transform) ? "Turning" : "Moving";
-
     public override string CancelledMessage => "Move cancelled";
 
     protected override string UnchangedStatus => "Not moved yet";
