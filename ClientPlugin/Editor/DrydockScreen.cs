@@ -590,6 +590,7 @@ public sealed class DrydockScreen : MyModScreen
         side.Draw(ui, layout.Side, current);
         explorer.Draw(ui, layout.Explorer, focus, selection);
         properties.Draw(ui, layout.Properties);
+        VersionCard.Draw(ui, layout.Margin);
         topBar.Draw(placing, transform.Tool);
 
         // Under the bar (or at the top, with the bar at the left): the opened subassembly, then the tool's options
