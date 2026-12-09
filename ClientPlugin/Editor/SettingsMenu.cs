@@ -31,7 +31,7 @@ public sealed class SettingsMenu : IBarMenu
                     ? "Middle mouse drag orbits, Shift + middle mouse drag pans, the wheel zooms"
                     : "Middle mouse drag pans, Shift + middle mouse drag orbits, the wheel zooms"))
             .Add(ui.Px(8))
-            .Add(rowHeight, row => Config.Current.MoveSpeed = (float)Math.Round(ui.Slider("settings.movespeed", row, "Move speed", Config.Current.MoveSpeed, 0.2f, 3f,
+            .Add(rowHeight, row => Config.Current.MoveSpeed = (float)Math.Round(ui.Slider("settings.movespeed", row, "Speed", Config.Current.MoveSpeed, 0.2f, 3f,
                 "0.0", "How fast W, A, S, D, Space and C move the orbit pivot, relative to how far away it is (Shift moves faster)"), 1));
     }
 
