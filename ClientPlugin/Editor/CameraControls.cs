@@ -26,7 +26,7 @@ public enum CameraScheme
 public sealed class CameraControls
 {
     // Seconds the grid takes to fade out after the pivot stops
-    private const double GridFadeSeconds = 0.6;
+    private const double GridFadeSeconds = 0.46;
 
     // A frame longer than this moves as if it were this long, so a stall doesn't throw the pivot far
     private const double MaxStepSeconds = 0.1;
