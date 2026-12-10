@@ -121,12 +121,6 @@ public sealed class ChangelogWindow
         if (ui.Link(new Vector2(footer.X + padding, footer.Center.Y - ui.Px(10)), ui.Px(20), RepositoryText, Theme.Accent,
                 "Open in the Steam overlay or your browser", Theme.SmallTextScale, Icon.ExternalLink))
             OpenUrl(Plugin.RepositoryUrl);
-
-        var label = "Close";
-        var buttonWidth = ui.ButtonWidth(label);
-        var button = new RectangleF(footer.Right - padding - buttonWidth, footer.Center.Y - ui.Px(12), buttonWidth, ui.Px(24));
-        if (ui.Button(button, label))
-            Close();
     }
 
     private static readonly TextColors NewestColors = new TextColors(Theme.Text, Theme.TextBright, Theme.Accent, Theme.Accent);
