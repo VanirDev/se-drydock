@@ -12,7 +12,7 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// The changelog in a modal window over the editor, opened by clicking the <see cref="VersionCard"/>, which it draws
 /// too. Esc, the close buttons or a click outside the window close it. While the changelog is unread the card's band
-/// of light crosses it shortly after the editor opens, then every half minute.
+/// of light crosses it shortly after the editor opens, then every 10 seconds.
 /// </summary>
 public sealed class ChangelogWindow
 {
@@ -20,7 +20,7 @@ public sealed class ChangelogWindow
     private const string UrlText = "github.com/VanirDev/se-drydock";
 
     private const double FirstSweepMs = 1500;
-    private const double SweepEveryMs = 30000;
+    private const double SweepEveryMs = 10000;
     private const double SweepMs = 700;
 
     private readonly Ui ui;
