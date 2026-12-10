@@ -166,7 +166,7 @@ public sealed class PalettePanel
                 if (rect.Bottom < viewport.Y || rect.Y > viewport.Bottom)
                     continue;
 
-                var isSelected = entry.Block != null && selected != null && IsSamePair(entry.Block, selected);
+                var isSelected = entry.Block != null && selected != null && BuilderBlocks.IsInHand(entry.Block);
                 var hint = entry.Definition.DisplayNameText;
                 if (entry.Block == null)
                     hint += " (not usable in Drydock)";
@@ -188,11 +188,6 @@ public sealed class PalettePanel
                 }
             }
         }
-    }
-
-    private static bool IsSamePair(MyCubeBlockDefinition a, MyCubeBlockDefinition b)
-    {
-        return a == b || (!string.IsNullOrEmpty(a.BlockPairName) && a.BlockPairName == b.BlockPairName);
     }
 
     private void Refresh()

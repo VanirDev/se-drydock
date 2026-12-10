@@ -20,6 +20,12 @@ public static class BuilderBlocks
     private static MyCubeBuilder Builder => MyCubeBuilder.Static;
 
     /// <summary>
+    /// The variant group whose palette tile put the block in hand. While a block of that group is in hand, the group's
+    /// tile is in hand too, also after Ctrl + wheel stepped to another of its variants. Null after any other pick.
+    /// </summary>
+    private static MyBlockVariantGroup groupInHand;
+
+    /// <summary>
     /// A palette tile stands for both sizes of its block. Like the size choice of the G menu's info panel, it gives
     /// the size the builder is set to. Like a toolbar slot, picking it again while its block is in hand switches size.
     /// </summary>
@@ -33,8 +39,6 @@ public static class BuilderBlocks
         {
             // Keep the variant in hand, in the other size if it has one
             block = InSize(held, held.CubeSize == MyCubeSize.Large ? MyCubeSize.Small : MyCubeSize.Large) ?? held;
-            if (block == held)
-                return;
         }
         else
         {
@@ -42,23 +46,29 @@ public static class BuilderBlocks
             block = InSize(tileBlock, size) ?? tileBlock;
         }
 
-        SelectBlock(block, placement);
+        if (block != held)
+            SelectBlock(block, placement);
+
+        groupInHand = BlockCatalog.IsVariantGroupTile(tileBlock) ? tileBlock.BlockVariantsGroup : null;
     }
 
-    /// <summary>The block in hand is this palette tile's block, in either size or as another of its variants.</summary>
+    /// <summary>
+    /// The block in hand is this palette tile's block, in either size. A variant group's tile is also in hand while
+    /// another variant of the group is, as long as that tile was the one picked. A tile of a single variant is not in
+    /// hand while its group's tile is.
+    /// </summary>
     public static bool IsInHand(MyCubeBlockDefinition tileBlock)
     {
         var builder = Builder;
         var held = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
-        return held != null && IsSameTile(held, tileBlock);
-    }
+        if (held == null)
+            return false;
 
-    private static bool IsSameTile(MyCubeBlockDefinition held, MyCubeBlockDefinition tileBlock)
-    {
-        if (held == tileBlock || (!string.IsNullOrEmpty(held.BlockPairName) && held.BlockPairName == tileBlock.BlockPairName))
+        if (held == tileBlock || SamePair(held, tileBlock))
             return true;
 
-        return tileBlock.BlockVariantsGroup != null && tileBlock.BlockVariantsGroup == held.BlockVariantsGroup;
+        return groupInHand != null && held.BlockVariantsGroup == groupInHand && tileBlock.BlockVariantsGroup == groupInHand
+               && BlockCatalog.IsVariantGroupTile(tileBlock);
     }
 
     /// <summary>The block of the same pair in the given size, if it exists and can be used.</summary>
@@ -74,6 +84,7 @@ public static class BuilderBlocks
     /// <summary>Puts exactly this block, in its own size, in hand.</summary>
     public static void SelectBlock(MyCubeBlockDefinition definition, MouseRayPlacementProvider placement)
     {
+        groupInHand = null;
         CopyPaste.Cancel();
         var builder = Builder;
         if (builder == null || (builder.IsActivated && builder.CurrentBlockDefinition == definition))

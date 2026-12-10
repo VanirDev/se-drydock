@@ -320,7 +320,7 @@ public sealed class BlockCatalog
         }
         else
         {
-            marker = variants.BlockGroups.Length > 1 && variants.PrimaryGUIBlock == block;
+            marker = IsVariantGroupTile(block);
             if (marker)
                 icons = variants.Icons;
         }
@@ -359,9 +359,15 @@ public sealed class BlockCatalog
 
     private static bool HasVariantMarker(MyCubeBlockDefinition block)
     {
+        return (block.BlockVariantsGroup == null && block.BlockStages != null && block.BlockStages.Length != 0)
+               || IsVariantGroupTile(block);
+    }
+
+    /// <summary>The block's tile stands for its whole variant group: it is the group's primary block, shown with the variant marker.</summary>
+    public static bool IsVariantGroupTile(MyCubeBlockDefinition block)
+    {
         var variants = block.BlockVariantsGroup;
-        return (variants == null && block.BlockStages != null && block.BlockStages.Length != 0)
-               || (variants != null && variants.BlockGroups.Length > 1 && variants.PrimaryGUIBlock == block);
+        return variants != null && variants.BlockGroups.Length > 1 && variants.PrimaryGUIBlock == block;
     }
 
     /// <summary>GetFirstResearchedBlock: the first public, enabled block of the pair, large before small.</summary>
