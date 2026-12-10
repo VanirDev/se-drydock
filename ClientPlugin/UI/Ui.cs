@@ -161,6 +161,23 @@ public sealed class Ui
         return new PopupScope(this);
     }
 
+    /// <summary>
+    /// Starts drawing a modal window: the screen dimmed under it and, like a <see cref="Popup"/>, out of reach of the
+    /// widgets drawn before it, also outside the window. Dispose the result when the window's widgets are drawn.
+    /// </summary>
+    public PopupScope Modal(RectangleF window)
+    {
+        drawingPopup = true;
+        popupThisFrame = Screen;
+        overUiThisFrame |= HasMouse;
+        Fill(Screen, ModalShade);
+        Fill(window, Theme.Menu);
+        Outline(window, Theme.Border);
+        return new PopupScope(this);
+    }
+
+    private static readonly Color ModalShade = new Color(0, 0, 0, 90);
+
     public readonly struct PopupScope : IDisposable
     {
         private readonly Ui ui;
@@ -357,6 +374,43 @@ public sealed class Ui
 
     /// <summary>Width of a <see cref="Caption"/>.</summary>
     public float CaptionWidth(string text) => captions.Width(text);
+
+    /// <summary>A small outlined tag, such as NEW: a caption in <paramref name="color"/>, its left edge at <paramref name="leftCenter"/>. Returns its width.</summary>
+    public float Chip(Vector2 leftCenter, string text, Color color)
+    {
+        var rect = new RectangleF(leftCenter.X, leftCenter.Y - Px(7), ChipWidth(text), Px(14));
+        Outline(rect, color * 0.55f);
+        Caption(new Vector2(rect.Center.X + Px(0.5f), rect.Center.Y), text, color, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
+        return rect.Width;
+    }
+
+    /// <summary>Width of a <see cref="Chip"/>.</summary>
+    public float ChipWidth(string text) => CaptionWidth(text) + Px(8);
+
+    /// <summary>
+    /// One frame of a band of light crossing the rectangle from left to right, <paramref name="progress"/> from 0 to 1:
+    /// a third of its width, brightest in its middle, kept inside the rectangle. Nothing at 0 or 1.
+    /// </summary>
+    public void Sweep(RectangleF rect, float progress, Color color)
+    {
+        if (progress <= 0f || progress >= 1f)
+            return;
+
+        const int strips = 10;
+        var band = rect.Width * 0.35f;
+        var left = rect.X - band + (rect.Width + band) * progress;
+        var strip = band / strips;
+        for (var i = 0; i < strips; i++)
+        {
+            var from = Math.Max(left + i * strip, rect.X);
+            var to = Math.Min(left + (i + 1) * strip, rect.Right);
+            if (to <= from)
+                continue;
+
+            var alpha = 1f - Math.Abs((i + 0.5f) / strips * 2f - 1f);
+            Fill(new RectangleF(from, rect.Y, to - from, rect.Height), color * alpha);
+        }
+    }
 
     #endregion
 

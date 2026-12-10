@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+﻿using System.Collections.Generic;
+using System.Reflection;
 using ClientPlugin.Editor;
 using ClientPlugin.Settings;
 using ClientPlugin.Settings.Layouts;
@@ -8,8 +9,8 @@ using VRage.Plugins;
 
 // Define assembly version when compiled by Pulsar
 #if !LOCAL_BUILD
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 #endif
 namespace ClientPlugin;
@@ -43,6 +44,17 @@ public class Plugin : IPlugin
 
         var harmony = new Harmony(Name);
         harmony.PatchAll(Assembly.GetExecutingAssembly());
+    }
+
+    /// <summary>
+    /// Pulsar (2.4 and newer) hands over the files Drydock.xml lists as assets, by name, after making the plugin and
+    /// before <see cref="Init"/>.
+    /// </summary>
+    // ReSharper disable once UnusedMember.Global
+    public void LoadAssets(IReadOnlyDictionary<string, string> assets)
+    {
+        if (assets.TryGetValue(Changelog.AssetName, out var changelog))
+            Changelog.FilePath = changelog;
     }
 
     public void Dispose()

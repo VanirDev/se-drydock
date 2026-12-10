@@ -28,6 +28,9 @@ public enum Icon
     Eyedropper,
     Settings,
 
+    /// <summary>A link that opens outside the game: an arrow out of the corner of a box.</summary>
+    ExternalLink,
+
     /// <summary>A filled triangle filling the square, pointing right: drawn stretched and turned by <see cref="Icons.DrawArrowhead"/>.</summary>
     Arrowhead,
 }
@@ -336,6 +339,12 @@ public static class Icons
             case Icon.Close:
                 shapes.Add(new Segment(P(6.5f, 6.5f), P(17.5f, 17.5f), Stroke, round: false));
                 shapes.Add(new Segment(P(6.5f, 17.5f), P(17.5f, 6.5f), Stroke, round: false));
+                break;
+
+            case Icon.ExternalLink:
+                shapes.AddRange(Polyline(false, P(10, 5), P(5, 5), P(5, 19), P(19, 19), P(19, 14)));
+                shapes.Add(new Segment(P(11.5f, 12.5f), P(19, 5), Stroke));
+                shapes.AddRange(Polyline(false, P(13, 5), P(19, 5), P(19, 11)));
                 break;
 
             case Icon.Arrowhead:

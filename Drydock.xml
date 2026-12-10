@@ -69,11 +69,8 @@ Requires Space Engineers 1.211 or newer. Controls and bug reports: https://githu
     </AlternateVersions> 
     -->
     
-    <!-- Assets
-    <Asset Name="AssetFolder" Path="Fixtures/folder"/>
-    <Asset Name="RemoteArchive" Url="https://example.com/archive.zip" Sha256="..." Extract="true"/>
-    <Asset Name="RemoteReference" Url="https://example.com/AssemblyFileName.dll" Sha256="..." FileName="CustomName.dll" Reference="true"/>
-    -->
+    <!-- Files Pulsar (2.4 and newer) brings along with the plugin, handed to Plugin.LoadAssets by name -->
+    <Asset Name="Changelog" Path="CHANGELOG.md"/>
 
     <!-- Feel free to delete the comments and the commented out optional blocks once you're done. -->
 
