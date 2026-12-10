@@ -61,7 +61,7 @@ public sealed class TopBar
 
     private static readonly Dictionary<TopBarItem, Tooltip> Tooltips = new Dictionary<TopBarItem, Tooltip>
     {
-        [TopBarItem.Build] = new Tooltip("Build", null, ("Click", "re-equips the last block used"), ("1-9", "a toolbar slot"), ("LMB", "place"), ("RMB", "remove"),
+        [TopBarItem.Build] = new Tooltip("Build", null, ("Click", "re-equips the last block used"), ("1-9", "a toolbar slot"), ("Enter", "search the palette"), ("LMB", "place"), ("RMB", "remove"),
             ("Ctrl + drag", "a line"), ("Ctrl + Shift + drag", "a plane"), ("Ctrl + wheel", "variant"), ("PgUp-Del", "turn the block"),
             ("Alt + click", "take the block under the cursor"), ("Alt + drag", "put it on a toolbar slot"), ("Esc", "put it away")),
         [TopBarItem.Select] = new Tooltip("Select", "Q", ("LMB", "select"), ("Shift / Ctrl", "add / toggle"), ("Drag", "box select"), ("Face handles", "grow / shrink"),
@@ -75,7 +75,8 @@ public sealed class TopBar
         [TopBarItem.Settings] = new Tooltip("Settings", null, ("", "Where the bar goes, how the camera moves, and whether selected blocks are tinted")),
     };
 
-    private static readonly Tooltip PaletteTooltip = new Tooltip("Block palette", "G", ("", "Shows or hides the panel at the left"));
+    private static readonly Tooltip PaletteTooltip = new Tooltip("Block palette", "G", ("", "Shows or hides the panel at the left"),
+        ("Enter", "search, Enter again takes the first block found"));
 
     private static readonly Tooltip PaintPanelTooltip = new Tooltip("Paint panel", "G", ("", "Shows or hides the panel at the left"));
 

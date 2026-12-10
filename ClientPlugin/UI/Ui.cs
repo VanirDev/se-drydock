@@ -185,6 +185,18 @@ public sealed class Ui
 
     public void ClearFocus() => focusedId = null;
 
+    /// <summary>Gives the text box with this id the keyboard, with its text selected, so typing replaces it.</summary>
+    public void Focus(string id)
+    {
+        if (!textFields.TryGetValue(id, out var state))
+            textFields[id] = state = new TextFieldState();
+
+        // The caret is clamped to the end of the text when the box is drawn
+        state.Anchor = 0;
+        state.Caret = int.MaxValue;
+        focusedId = id;
+    }
+
     /// <summary>The text box with this id has the keyboard.</summary>
     public bool IsFocused(string id) => focusedId == id;
 

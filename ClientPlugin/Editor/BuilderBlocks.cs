@@ -29,7 +29,7 @@ public static class BuilderBlocks
         var held = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
 
         MyCubeBlockDefinition block;
-        if (held != null && IsSameTile(held, tileBlock))
+        if (IsInHand(tileBlock))
         {
             // Keep the variant in hand, in the other size if it has one
             block = InSize(held, held.CubeSize == MyCubeSize.Large ? MyCubeSize.Small : MyCubeSize.Large) ?? held;
@@ -43,6 +43,14 @@ public static class BuilderBlocks
         }
 
         SelectBlock(block, placement);
+    }
+
+    /// <summary>The block in hand is this palette tile's block, in either size or as another of its variants.</summary>
+    public static bool IsInHand(MyCubeBlockDefinition tileBlock)
+    {
+        var builder = Builder;
+        var held = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
+        return held != null && IsSameTile(held, tileBlock);
     }
 
     private static bool IsSameTile(MyCubeBlockDefinition held, MyCubeBlockDefinition tileBlock)
