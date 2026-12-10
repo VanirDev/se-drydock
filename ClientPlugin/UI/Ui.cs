@@ -217,10 +217,11 @@ public sealed class Ui
     /// <summary>The text box with this id has the keyboard.</summary>
     public bool IsFocused(string id) => focusedId == id;
 
-    public void Hint(string text)
+    /// <summary>Shows the tooltip next to the mouse, or with its top left corner at <paramref name="at"/>.</summary>
+    public void Hint(string text, Vector2? at = null)
     {
         tooltip = text;
-        tooltipAt = null;
+        tooltipAt = at;
     }
 
     /// <summary>Marks an area drawn by something else (e.g. a game control) as UI, so world input ignores the mouse there.</summary>
@@ -379,8 +380,8 @@ public sealed class Ui
     public float Chip(Vector2 leftCenter, string text, Color color)
     {
         var rect = new RectangleF(leftCenter.X, leftCenter.Y - Px(7), ChipWidth(text), Px(14));
-        Outline(rect, color * 0.55f);
-        Caption(new Vector2(rect.Center.X + Px(0.5f), rect.Center.Y), text, color, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
+        Outline(rect, Theme.Fade(color, 0.55f));
+        Caption(new Vector2(rect.Center.X + Px(0.5f), rect.Center.Y - Px(0.5f)), text, color, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
         return rect.Width;
     }
 
@@ -408,7 +409,7 @@ public sealed class Ui
                 continue;
 
             var alpha = 1f - Math.Abs((i + 0.5f) / strips * 2f - 1f);
-            Fill(new RectangleF(from, rect.Y, to - from, rect.Height), color * alpha);
+            Fill(new RectangleF(from, rect.Y, to - from, rect.Height), Theme.Fade(color, alpha));
         }
     }
 
@@ -451,7 +452,8 @@ public sealed class Ui
     /// </summary>
     public float Scroll(RectangleF viewport, float offset, float contentHeight, float step)
     {
-        var max = Math.Max(0, contentHeight - viewport.Height);
+        // Less than half a pixel hidden is rounding, not something to scroll to
+        var max = contentHeight - viewport.Height < 0.5f ? 0 : contentHeight - viewport.Height;
 
         // Ctrl + wheel belongs to the editor (block variants)
         if (IsHovered(viewport) && !MyInput.Static.IsAnyCtrlKeyPressed())

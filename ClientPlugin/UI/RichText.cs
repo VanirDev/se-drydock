@@ -12,7 +12,10 @@ public enum TextStyle
 {
     Plain,
 
-    /// <summary><c>**strong**</c>: brighter. The game's font has no bold or italic, so <c>*emphasis*</c> stays plain.</summary>
+    /// <summary>
+    /// <c>**strong**</c>: brighter, and drawn twice a pixel apart, as the game's font has no bold. It has no italic either, so
+    /// <c>*emphasis*</c> stays plain.
+    /// </summary>
     Strong,
 
     /// <summary><c>`code`</c>: in the accent colour on a faint box.</summary>
@@ -103,13 +106,14 @@ public sealed class RichText
     public static RichText Layout(Ui ui, string markdown, float width, float lineHeight)
     {
         var text = new RichText(lineHeight);
-        var codePadding = ui.Px(3);
         var x = 0f;
         var line = 0;
 
         foreach (var run in Parse(markdown))
         {
-            var padding = run.Style == TextStyle.Code ? codePadding : 0f;
+            // Room for a code box either side, a pixel clear of the text around it, and for the second copy of bold
+            var padding = run.Style == TextStyle.Code ? CodePadding(ui) + ui.Px(1) : 0f;
+            var bold = run.Style == TextStyle.Strong ? BoldOffset(ui) : 0f;
             var piece = new StringBuilder();
             var pieceX = x + padding;
 
@@ -118,11 +122,11 @@ public sealed class RichText
                 var shown = piece.ToString().TrimEnd();
                 if (shown.Length > 0)
                 {
-                    var pieceWidth = ui.MeasureText(shown).X;
+                    var pieceWidth = ui.MeasureText(shown).X + bold;
                     text.pieces.Add(new Piece(shown, run.Style, run.Url, new Vector2(pieceX, line * lineHeight), pieceWidth));
                 }
 
-                x = pieceX + (piece.Length > 0 ? ui.MeasureText(piece.ToString()).X : 0) + padding;
+                x = pieceX + (piece.Length > 0 ? ui.MeasureText(piece.ToString()).X + bold : 0) + padding;
                 piece.Clear();
             }
 
@@ -130,7 +134,7 @@ public sealed class RichText
             {
                 // A word that doesn't fit goes on a new line, unless the line is empty
                 var candidate = piece.ToString() + word.TrimEnd();
-                if (pieceX + ui.MeasureText(candidate).X + padding > width && (piece.Length > 0 || x > 0))
+                if (pieceX + ui.MeasureText(candidate).X + bold + padding > width && (piece.Length > 0 || x > 0))
                 {
                     EndPiece();
                     line++;
@@ -163,7 +167,7 @@ public sealed class RichText
             var box = new RectangleF(at.X, at.Y, piece.Width, lineHeight);
             if (piece.Style == TextStyle.Code)
             {
-                var padding = ui.Px(3);
+                var padding = CodePadding(ui);
                 ui.Fill(new RectangleF(box.X - padding, box.Y + ui.Px(2), box.Width + 2 * padding, box.Height - ui.Px(3)), Theme.Pane);
             }
             else if (piece.Style == TextStyle.Link && ui.IsHovered(box))
@@ -176,9 +180,16 @@ public sealed class RichText
             }
 
             // The font's line box has more room above the letters than below, so centring it leaves them low
-            ui.Label(new Vector2(at.X, box.Center.Y - ui.Px(1)), piece.Text, color, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+            var position = new Vector2(at.X, box.Center.Y - ui.Px(1));
+            ui.Label(position, piece.Text, color, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+            if (piece.Style == TextStyle.Strong)
+                ui.Label(position + new Vector2(BoldOffset(ui), 0), piece.Text, color, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         }
     }
+
+    private static float CodePadding(Ui ui) => ui.Px(3);
+
+    private static float BoldOffset(Ui ui) => Math.Max(1f, (float)Math.Round(ui.Px(0.75f)));
 
     /// <summary>Each word with the spaces after it; spaces at the start come as a word of their own.</summary>
     private static IEnumerable<string> Words(string text)
@@ -270,7 +281,6 @@ public sealed class RichText
                 var afterWord = i > 0 && char.IsLetterOrDigit(markdown[i - 1]);
                 var afterSpace = i == 0 || char.IsWhiteSpace(markdown[i - 1]);
                 var beforeWord = i + 1 < markdown.Length && char.IsLetterOrDigit(markdown[i + 1]);
-                var beforeSpace = i + 1 == markdown.Length || char.IsWhiteSpace(markdown[i + 1]);
                 if (emphasis == c && !afterSpace && !beforeWord)
                 {
                     emphasis = null;
@@ -278,7 +288,7 @@ public sealed class RichText
                     continue;
                 }
 
-                if (emphasis == null && !beforeSpace && !afterWord && markdown.IndexOf(c, i + 2) > i + 1)
+                if (emphasis == null && beforeWord && !afterWord && HasCloser(markdown, i, c))
                 {
                     emphasis = c;
                     i++;
@@ -292,6 +302,18 @@ public sealed class RichText
 
         Flush();
         return runs;
+    }
+
+    /// <summary>A marker after <paramref name="opener"/> that closes it: after a non-space, not before a word.</summary>
+    private static bool HasCloser(string text, int opener, char marker)
+    {
+        for (var i = opener + 2; i < text.Length; i++)
+        {
+            if (text[i] == marker && !char.IsWhiteSpace(text[i - 1]) && (i + 1 == text.Length || !char.IsLetterOrDigit(text[i + 1])))
+                return true;
+        }
+
+        return false;
     }
 
     private static bool IsEscapable(char c) => "\\`*_{}[]()<>#+-.!|".IndexOf(c) >= 0;

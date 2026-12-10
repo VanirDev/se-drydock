@@ -79,8 +79,9 @@ public sealed class ChangelogWindow
 
         // The rows, with a little room above and more below
         var contentHeight = ui.Px(4) + rows.Height + padding;
-        var maxHeight = Math.Min(ui.Px(640), ui.Screen.Height - 2 * headerHeight);
-        var bodyHeight = Math.Max(0, Math.Min(contentHeight, maxHeight - headerHeight - footerHeight));
+        // The body starts with the header's divider, so it is a pixel taller than what shows in it
+        var maxHeight = Math.Min(ui.Px(720), ui.Screen.Height - 2 * headerHeight);
+        var bodyHeight = Math.Max(0, Math.Min(contentHeight + ui.Px(1), maxHeight - headerHeight - footerHeight));
         var size = new Vector2(width, headerHeight + bodyHeight + footerHeight);
         var rect = new RectangleF(ui.Screen.Center - size / 2, size);
         var clickedOutside = MyInput.Static.IsNewLeftMousePressed() && ui.HasMouse && !rect.Contains(ui.Mouse);
@@ -174,7 +175,7 @@ public sealed class ChangelogWindow
             if (!newest)
                 rows.Add(ui.Px(12)).Add(ui.Px(1), row => ui.HorizontalDivider(row.Center.X, row.Y, row.Width));
 
-            rows.Add(ui.Px(12)).Add(ui.Px(24), row => DrawHeading(row, release, newest && tagNewest));
+            rows.Add(ui.Px(12)).Add(ui.Px(24), row => DrawHeading(row, release, newest, newest && tagNewest));
             foreach (var block in release.Blocks)
             {
                 switch (block.Type)
@@ -212,10 +213,11 @@ public sealed class ChangelogWindow
         rows.Add(text.Height, row => text.Draw(ui, new Vector2(row.X + left, row.Y), colors, OpenUrl));
     }
 
-    private void DrawHeading(RectangleF row, Release release, bool tagNew)
+    private void DrawHeading(RectangleF row, Release release, bool newest, bool tagNew)
     {
         var version = $"v{release.Version}";
-        ui.Label(new Vector2(row.X, row.Center.Y - ui.Px(1)), version, Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+        ui.Label(new Vector2(row.X, row.Center.Y - ui.Px(1)), version, newest ? Theme.TextBright : Theme.Text,
+            MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         if (tagNew)
             ui.Chip(new Vector2(row.X + ui.MeasureText(version).X + ui.Px(8), row.Center.Y), "NEW", Theme.Accent);
 

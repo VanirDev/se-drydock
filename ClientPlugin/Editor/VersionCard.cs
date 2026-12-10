@@ -13,7 +13,8 @@ public static class VersionCard
 {
     private static readonly string Text = $"{Plugin.Name} v{Changelog.CurrentVersion}";
     private const string New = "NEW";
-    private static readonly Color SweepColor = Theme.Accent * 0.22f;
+    private const string Hint = "What's new in Drydock";
+    private static readonly Color SweepColor = Theme.Fade(Theme.Accent, 0.22f);
 
     private static float Padding(Ui ui) => ui.Px(8);
     private static float ChipGap(Ui ui) => ui.Px(6);
@@ -36,8 +37,10 @@ public static class VersionCard
         ui.Panel(rect, hovered ? Theme.ButtonHover : Theme.Panel);
         if (hovered)
         {
+            // Above the card, as next to the mouse it would cover the card
             ui.Outline(rect, Theme.BorderHover);
-            ui.Hint("What's new in Drydock");
+            var hintSize = Tooltip.PlainSize(ui, Hint);
+            ui.Hint(Hint, new Vector2(rect.Right - hintSize.X, rect.Y - ui.Px(4) - hintSize.Y));
         }
 
         var x = rect.X + Padding(ui);
