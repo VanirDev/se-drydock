@@ -69,7 +69,7 @@ public sealed class PalettePanel
         ui.ClearFocus();
     }
 
-    public void Draw(Ui ui, RectangleF area, MyCubeBlockDefinition selected)
+    public void Draw(Ui ui, RectangleF area)
     {
         if (dirty)
             Refresh();
@@ -101,7 +101,7 @@ public sealed class PalettePanel
         DrawCategories(ui, new RectangleF(x, y, width, categoryHeight));
         y += categoryHeight + gap;
 
-        DrawTiles(ui, new RectangleF(x, y, width, area.Bottom - padding - y), selected);
+        DrawTiles(ui, new RectangleF(x, y, width, area.Bottom - padding - y));
 
         if (dirty)
             Refresh();
@@ -136,7 +136,7 @@ public sealed class PalettePanel
         }
     }
 
-    private void DrawTiles(Ui ui, RectangleF viewport, MyCubeBlockDefinition selected)
+    private void DrawTiles(Ui ui, RectangleF viewport)
     {
         const int columns = BlockCatalog.HomeColumns;
         var gap = ui.Px(3);
@@ -166,7 +166,7 @@ public sealed class PalettePanel
                 if (rect.Bottom < viewport.Y || rect.Y > viewport.Bottom)
                     continue;
 
-                var isSelected = entry.Block != null && selected != null && BuilderBlocks.IsInHand(entry.Block);
+                var isSelected = entry.Block != null && BuilderBlocks.IsInHand(entry.Block);
                 var hint = entry.Definition.DisplayNameText;
                 if (entry.Block == null)
                     hint += " (not usable in Drydock)";

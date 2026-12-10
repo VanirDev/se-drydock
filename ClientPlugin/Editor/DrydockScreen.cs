@@ -618,7 +618,7 @@ public sealed class DrydockScreen : MyModScreen
         if (current != null)
             lastBlock = current;
 
-        side.Draw(layout.Side, current);
+        side.Draw(layout.Side);
         explorer.Draw(ui, layout.Explorer, focus, selection);
         properties.Draw(ui, layout.Properties);
         VersionCard.Draw(ui, layout.Margin);

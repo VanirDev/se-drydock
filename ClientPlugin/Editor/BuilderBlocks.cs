@@ -4,6 +4,7 @@ using HarmonyLib;
 using Sandbox.Definitions;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Multiplayer;
+using Sandbox.Game.Screens.Helpers;
 using Sandbox.Game.SessionComponents;
 using Sandbox.Game.World;
 using VRage.Game;
@@ -21,7 +22,8 @@ public static class BuilderBlocks
 
     /// <summary>
     /// The variant group whose palette tile put the block in hand. While a block of that group is in hand, the group's
-    /// tile is in hand too, also after Ctrl + wheel stepped to another of its variants. Null after any other pick.
+    /// tile is in hand too, also after Ctrl + wheel stepped to another of its variants. Every other way of putting a
+    /// block in hand goes through this class (<see cref="SelectBlock"/>, <see cref="ActivateToolbarSlot"/>) and clears it.
     /// </summary>
     private static MyBlockVariantGroup groupInHand;
 
@@ -49,6 +51,7 @@ public static class BuilderBlocks
         if (block != held)
             SelectBlock(block, placement);
 
+        // SelectBlock forgets the pick, so remember it after
         groupInHand = BlockCatalog.IsVariantGroupTile(tileBlock) ? tileBlock.BlockVariantsGroup : null;
     }
 
@@ -103,6 +106,15 @@ public static class BuilderBlocks
             UpdateCubeBlockStageDefinition(builder, definition);
 
         MyBlockBuilderBase.PlacementProvider = placement;
+    }
+
+    /// <summary>
+    /// The game's own activation of a toolbar slot: picking the slot of the block already in hand switches its grid size.
+    /// </summary>
+    public static void ActivateToolbarSlot(MyToolbar toolbar, int slot)
+    {
+        groupInHand = null;
+        toolbar.ActivateItemAtSlot(slot);
     }
 
     /// <summary>

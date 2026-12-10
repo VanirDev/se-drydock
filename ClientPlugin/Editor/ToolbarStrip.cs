@@ -317,7 +317,6 @@ public sealed class ToolbarStrip
             return;
         }
 
-        // The game's own activation: picking the slot of the block already in hand switches its grid size
-        toolbar.ActivateItemAtSlot(slot);
+        BuilderBlocks.ActivateToolbarSlot(toolbar, slot);
     }
 }
