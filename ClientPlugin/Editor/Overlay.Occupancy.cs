@@ -14,7 +14,7 @@ public static partial class Overlay
         // Over this many cells in the bounds (a grid with blocks far apart), cells are looked up in the grid instead
         private const long MaxCells = 1 << 25;
 
-        private static readonly GridCache<Occupancy> Kept = new GridCache<Occupancy>(grid => new Occupancy(grid));
+        private static readonly GridCache<Occupancy> Kept = new GridCache<Occupancy>(grid => new Occupancy(grid), GridRevisions.Of);
 
         private readonly MyCubeGrid grid;
         private readonly Vector3I size;
