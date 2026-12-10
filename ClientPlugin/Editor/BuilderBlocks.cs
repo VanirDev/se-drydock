@@ -21,9 +21,10 @@ public static class BuilderBlocks
 
     /// <summary>
     /// A palette tile stands for both sizes of its block. Like the size choice of the G menu's info panel, it gives
-    /// the size the builder is set to. Like a toolbar slot, picking it again while its block is in hand switches size.
+    /// the size the builder is set to. Like a toolbar slot, picking it again while its block is in hand switches size,
+    /// unless <paramref name="switchSize"/> is false: then it stays in hand as it is.
     /// </summary>
-    public static void PickTile(MyCubeBlockDefinition tileBlock, MouseRayPlacementProvider placement)
+    public static void PickTile(MyCubeBlockDefinition tileBlock, MouseRayPlacementProvider placement, bool switchSize = true)
     {
         var builder = Builder;
         var held = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
@@ -31,6 +32,9 @@ public static class BuilderBlocks
         MyCubeBlockDefinition block;
         if (held != null && IsSameTile(held, tileBlock))
         {
+            if (!switchSize)
+                return;
+
             // Keep the variant in hand, in the other size if it has one
             block = InSize(held, held.CubeSize == MyCubeSize.Large ? MyCubeSize.Small : MyCubeSize.Large) ?? held;
             if (block == held)

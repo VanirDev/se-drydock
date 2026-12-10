@@ -86,7 +86,7 @@ public sealed class DrydockScreen : MyModScreen
         paint = new PaintTool(ui, picker, () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting && topBar.OpenMenu == null,
             () => transform.SetTool(EditTool.Select), ShowMessage);
         commands = new SelectionCommands(selection, ShowMessage, DropTransientState);
-        side = new SidePanel(new PaintPanel(selection, focus, ShowMessage, DropTransientState), paint,
+        side = new SidePanel(ui, new PaintPanel(selection, focus, ShowMessage, DropTransientState), paint,
             () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting);
         undo = new UndoTool(selection, ShowMessage, () => transform.HasWaitingMove && transform.TryCancel(), DropTransientState);
         properties.DeleteRequested += commands.RequestDelete;
@@ -369,7 +369,13 @@ public sealed class DrydockScreen : MyModScreen
         if (CopyPaste.IsPasting && !ui.KeyboardCaptured && !CopyPaste.HandleInput(IsMouseOverWorld))
             ShowMessage("The copy can't be pasted here", Color.OrangeRed);
 
-        if (!ui.KeyboardCaptured)
+        if (ui.KeyboardCaptured)
+        {
+            // Enter in the palette's search box takes the first block found. The other keys wait for the next frame,
+            // so the same Enter doesn't also confirm an array or go back into the search box.
+            side.HandleSearchKeys(input);
+        }
+        else
         {
             cameraControls.HandleKeys(input);
             symmetryMenu.HandleKey(input);
@@ -510,9 +516,16 @@ public sealed class DrydockScreen : MyModScreen
         if (clipboard.HandleKeys(input))
             return;
 
-        // The tool keys. While a move waits, the other selection keys wait.
+        // The tool keys. While a move waits, the other selection keys wait (Enter confirms an array).
         if (transform.HandleKeys(input))
             return;
+
+        // Enter searches the block palette, also with a block in hand
+        if (input.IsNewKeyPressed(MyKeys.Enter) && !input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && !input.IsAnyShiftKeyPressed())
+        {
+            side.FocusSearch();
+            return;
+        }
 
         if (Builder?.IsActivated == true || CopyPaste.IsPasting)
             return;
@@ -594,7 +607,7 @@ public sealed class DrydockScreen : MyModScreen
         if (current != null)
             lastBlock = current;
 
-        side.Draw(ui, layout.Side, current);
+        side.Draw(layout.Side, current);
         explorer.Draw(ui, layout.Explorer, focus, selection);
         properties.Draw(ui, layout.Properties);
         VersionCard.Draw(ui, layout.Margin);

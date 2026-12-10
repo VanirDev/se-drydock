@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using ClientPlugin.UI;
 using Sandbox.Definitions;
+using VRage.Input;
 using VRage.Utils;
 using VRageMath;
 
@@ -11,6 +12,7 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// Left side panel with the contents of the game's G menu: Home, the categories in the game's order, and the same
 /// tiles in the same order, ten to a row. Tiles can be clicked to build with that block or dragged onto the toolbar.
+/// Enter puts the keyboard in the search box, and Enter there takes the first block found.
 /// </summary>
 public sealed class PalettePanel
 {
@@ -25,13 +27,47 @@ public sealed class PalettePanel
     private float blockScroll;
     private bool dirty = true;
 
-    /// <summary>Raised when a block tile is clicked.</summary>
-    public event Action<MyCubeBlockDefinition> BlockPicked;
+    /// <summary>
+    /// Raised when a block tile is clicked, or taken from the search with Enter. The flag is false for Enter: a click on
+    /// the tile of the block in hand switches its size, Enter leaves it as it is.
+    /// </summary>
+    public event Action<MyCubeBlockDefinition, bool> BlockPicked;
 
     public PalettePanel(BlockCatalog catalog)
     {
         this.catalog = catalog;
         category = catalog.Categories.Count > 0 ? catalog.Categories[0] : null;
+    }
+
+    /// <summary>The search box has the keyboard.</summary>
+    public bool IsSearching(Ui ui) => ui.IsFocused(SearchId);
+
+    /// <summary>Puts the keyboard in the search box, with what was searched last selected, so typing replaces it.</summary>
+    public void FocusSearch(Ui ui) => ui.Focus(SearchId);
+
+    /// <summary>
+    /// Enter in the search box puts the first block found in hand and lets go of the keyboard. With nothing found it
+    /// keeps the keyboard, to fix the typing; with nothing typed it only lets go.
+    /// </summary>
+    public void HandleKeys(Ui ui, IMyInput input)
+    {
+        if (!IsSearching(ui) || !input.IsNewKeyPressed(MyKeys.Enter))
+            return;
+
+        if (search.ToString().Trim().Length > 0)
+        {
+            if (dirty)
+                Refresh();
+
+            var first = tiles.Find(entry => entry?.Block != null && entry.Enabled);
+            if (first == null)
+                return;
+
+            first.NewContent?.MarkAsViewedContent();
+            BlockPicked?.Invoke(first.Block, false);
+        }
+
+        ui.ClearFocus();
     }
 
     public void Draw(Ui ui, RectangleF area, MyCubeBlockDefinition selected)
@@ -52,7 +88,7 @@ public sealed class PalettePanel
         y += rowHeight + gap;
 
         // Search: typing goes back to Home, like the G menu
-        if (ui.TextBox(SearchId, new RectangleF(x, y, width, rowHeight), search, "Search"))
+        if (ui.TextBox(SearchId, new RectangleF(x, y, width, rowHeight), search, "Search (Enter)"))
         {
             category = catalog.Categories.Count > 0 ? catalog.Categories[0] : null;
             blockScroll = 0;
@@ -149,7 +185,7 @@ public sealed class PalettePanel
                 {
                     entry.NewContent?.MarkAsViewedContent();
                     if (entry.Block != null && entry.Enabled)
-                        BlockPicked?.Invoke(entry.Block);
+                        BlockPicked?.Invoke(entry.Block, true);
                 }
             }
         }

@@ -23,6 +23,8 @@ Every key and mouse action in the Drydock editor. In game, hover an icon in the 
 | Scene menu (top bar) | Sky or a plain grey / white backdrop, a custom light direction (optionally following the camera) and the ambient light strength |
 | Click a block in the palette | Start placing that block in the current grid size; click it again to switch size |
 | Drag a block from the palette onto the toolbar | Put it into that toolbar slot |
+| Enter | Put the keyboard in the palette's search box, with what was searched last selected so typing replaces it. Shows the side panel if it is hidden, and the palette while the Paint tool is chosen. Not while a move or an array waits: there Enter confirms the array. Typing in the box doesn't reach the editor's keys |
+| Enter, in the palette's search box | Take the first block found in hand (as it is, if it is already in hand: Enter doesn't switch its size) and let go of the keyboard. With nothing found the keyboard stays in the box; with nothing typed Enter only lets go. Esc lets go without taking a block |
 | Alt + click, with a block in hand | Take the block under the cursor in hand instead (eyedropper). While Alt is held the cursor is an eyedropper and the block it takes is highlighted |
 | Alt + drag, with a block in hand | Pick up the block under the cursor like a palette tile, to drop it onto a toolbar slot |
 | Click a toolbar slot, or 1-9 | Use the block in that slot (0 puts it away) |

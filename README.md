@@ -21,7 +21,8 @@ mouse layout? Switch to it in Settings.
 
 Pick a block from the palette or toolbar, click to place it and right click to take one off.
 Ctrl-drag lays a line, Ctrl+Shift-drag fills a rectangle, and Alt + click grabs whatever block is
-under the cursor.
+under the cursor. Enter jumps to the palette's search box: type part of a name, and Enter again puts
+the first block found in hand.
 
 ![Placing armour blocks and slopes](https://github.com/VanirDev/se-drydock/raw/media/readme/placing.gif)
 
