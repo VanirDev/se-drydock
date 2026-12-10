@@ -45,7 +45,7 @@ public static class VersionCard
 
         var x = rect.X + Padding(ui);
         if (Changelog.IsUnread)
-            x += ui.Chip(new Vector2(x, rect.Center.Y), New, Theme.Accent) + ChipGap(ui);
+            x += ui.Chip(new Vector2(x, rect.Center.Y), New, Theme.NewTag) + ChipGap(ui);
 
         // The font's line box has more room above the letters than below, so centring it leaves them low
         ui.Label(new Vector2(x, rect.Center.Y - ui.Px(1)), Text, hovered ? Theme.TextBright : Theme.TextDim,

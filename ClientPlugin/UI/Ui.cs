@@ -376,12 +376,12 @@ public sealed class Ui
     /// <summary>Width of a <see cref="Caption"/>.</summary>
     public float CaptionWidth(string text) => captions.Width(text);
 
-    /// <summary>A small outlined tag, such as NEW: a caption in <paramref name="color"/>, its left edge at <paramref name="leftCenter"/>. Returns its width.</summary>
-    public float Chip(Vector2 leftCenter, string text, Color color)
+    /// <summary>A small solid tag, such as NEW: a white caption on <paramref name="fill"/>, its left edge at <paramref name="leftCenter"/>. Returns its width.</summary>
+    public float Chip(Vector2 leftCenter, string text, Color fill)
     {
         var rect = new RectangleF(leftCenter.X, leftCenter.Y - Px(7), ChipWidth(text), Px(14));
-        Outline(rect, Theme.Fade(color, 0.55f));
-        Caption(new Vector2(rect.Center.X + Px(0.5f), rect.Center.Y - Px(0.5f)), text, color, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
+        Fill(rect, fill);
+        Caption(new Vector2(rect.Center.X + Px(0.5f), rect.Center.Y - Px(0.5f)), text, Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
         return rect.Width;
     }
 

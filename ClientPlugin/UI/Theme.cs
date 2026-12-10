@@ -42,6 +42,9 @@ public static class Theme
     public static readonly Color Accent = new Color(142, 188, 206);
     public static readonly Color AccentDim = new Color(91, 115, 123);
 
+    /// <summary>The fill of a NEW tag: a deep blue that white text reads on.</summary>
+    public static readonly Color NewTag = new Color(38, 112, 196);
+
     // Handles in the world: the grid's X, Y and Z axes, and the handle under the cursor or being dragged
     public static readonly Color[] AxisColors = { new Color(235, 75, 75), new Color(110, 215, 80), new Color(75, 140, 245) };
     public static readonly Color HandleActive = new Color(255, 220, 80);

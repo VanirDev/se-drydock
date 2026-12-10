@@ -219,7 +219,7 @@ public sealed class ChangelogWindow
         ui.Label(new Vector2(row.X, row.Center.Y - ui.Px(1)), version, newest ? Theme.TextBright : Theme.Text,
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
         if (tagNew)
-            ui.Chip(new Vector2(row.X + ui.MeasureText(version).X + ui.Px(8), row.Center.Y), "NEW", Theme.Accent);
+            ui.Chip(new Vector2(row.X + ui.MeasureText(version).X + ui.Px(8), row.Center.Y), "NEW", Theme.NewTag);
 
         if (release.Date is { } date)
             ui.Label(new Vector2(row.Right, row.Center.Y - ui.Px(1)), date.ToString("d MMM yyyy", CultureInfo.InvariantCulture), Theme.TextFaint,
