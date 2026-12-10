@@ -145,7 +145,7 @@ public static partial class Overlay
             return Vector3D.Transform(local, world);
         }
 
-        var sight = new CellSight(grid);
+        var sight = CellSight.Of(grid);
         for (var i = 0; i < 4; i++)
             sight.Split(Corner(i), Corner((i + 1) % 4), lines, axisColor * 0.8f);
     }
@@ -175,7 +175,7 @@ public static partial class Overlay
         var worldDirection = Vector3D.TransformNormal(direction, world);
         var side = Vector3D.CalculatePerpendicularVector(worldDirection);
         var middle = Vector3D.Transform(center, world);
-        var sight = new CellSight(grid);
+        var sight = CellSight.Of(grid);
         for (var i = 0; i < order; i++)
         {
             var angle = MathHelper.TwoPi * i / order;
@@ -263,7 +263,7 @@ public static partial class Overlay
         }
 
         // An edge is at the front when one of the two faces it joins is seen
-        var sight = new CellSight(grid);
+        var sight = CellSight.Of(grid);
         for (var i = 0; i < 8; i++)
         {
             for (var bit = 1; bit < 8; bit <<= 1)
