@@ -19,6 +19,18 @@ public static class BuilderBlocks
 {
     private static MyCubeBuilder Builder => MyCubeBuilder.Static;
 
+    private static MyCubeBlockDefinition Held => Builder?.IsActivated == true ? Builder.CurrentBlockDefinition : null;
+
+    /// <summary>
+    /// The variant group whose palette tile put the block in hand: remembered by <see cref="PickTile"/>, forgotten
+    /// whenever the builder activates or deactivates (<see cref="ForgetGroupInHand"/>), and kept across variant steps
+    /// (Ctrl + wheel, in or out of the editor, and the variant pane), which do neither.
+    /// </summary>
+    private static MyBlockVariantGroup groupInHand;
+
+    /// <summary>The builder took a block in hand or put it away, so the block in hand no longer comes from a group tile.</summary>
+    public static void ForgetGroupInHand() => groupInHand = null;
+
     /// <summary>
     /// A palette tile stands for both sizes of its block. Like the size choice of the G menu's info panel, it gives
     /// the size the builder is set to. Like a toolbar slot, picking it again while its block is in hand switches size.
@@ -26,15 +38,13 @@ public static class BuilderBlocks
     public static void PickTile(MyCubeBlockDefinition tileBlock, MouseRayPlacementProvider placement)
     {
         var builder = Builder;
-        var held = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
+        var held = Held;
 
         MyCubeBlockDefinition block;
         if (IsInHand(tileBlock))
         {
             // Keep the variant in hand, in the other size if it has one
             block = InSize(held, held.CubeSize == MyCubeSize.Large ? MyCubeSize.Small : MyCubeSize.Large) ?? held;
-            if (block == held)
-                return;
         }
         else
         {
@@ -42,23 +52,29 @@ public static class BuilderBlocks
             block = InSize(tileBlock, size) ?? tileBlock;
         }
 
-        SelectBlock(block, placement);
+        if (block != held)
+            SelectBlock(block, placement);
+
+        // Activating the block forgets the group, so remember it after
+        groupInHand = BlockCatalog.IsVariantGroupTile(tileBlock) ? tileBlock.BlockVariantsGroup : null;
     }
 
-    /// <summary>The block in hand is this palette tile's block, in either size or as another of its variants.</summary>
+    /// <summary>
+    /// The block in hand is this palette tile's block, in either size. A variant group's tile is also in hand while
+    /// another variant of the group is, as long as that tile put it in hand (<see cref="groupInHand"/>). A tile of a single
+    /// variant is not in hand while its group's tile is.
+    /// </summary>
     public static bool IsInHand(MyCubeBlockDefinition tileBlock)
     {
-        var builder = Builder;
-        var held = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
-        return held != null && IsSameTile(held, tileBlock);
-    }
+        var held = Held;
+        if (held == null)
+            return false;
 
-    private static bool IsSameTile(MyCubeBlockDefinition held, MyCubeBlockDefinition tileBlock)
-    {
-        if (held == tileBlock || (!string.IsNullOrEmpty(held.BlockPairName) && held.BlockPairName == tileBlock.BlockPairName))
+        if (held == tileBlock || SamePair(held, tileBlock))
             return true;
 
-        return tileBlock.BlockVariantsGroup != null && tileBlock.BlockVariantsGroup == held.BlockVariantsGroup;
+        return groupInHand != null && held.BlockVariantsGroup == groupInHand && tileBlock.BlockVariantsGroup == groupInHand
+               && BlockCatalog.IsVariantGroupTile(tileBlock);
     }
 
     /// <summary>The block of the same pair in the given size, if it exists and can be used.</summary>
@@ -174,7 +190,7 @@ public static class BuilderBlocks
     /// <summary>A toolbar slot's block is "in hand" if it is the block in hand, its other size, or another variant of it.</summary>
     public static bool IsActiveBlock(MyCubeBlockDefinition slotBlock)
     {
-        var current = Builder?.IsActivated == true ? Builder.CurrentBlockDefinition : null;
+        var current = Held;
         if (current == null || slotBlock == null)
             return false;
 

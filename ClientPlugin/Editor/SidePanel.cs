@@ -1,6 +1,5 @@
 using System;
 using ClientPlugin.UI;
-using Sandbox.Definitions;
 using VRage.Input;
 using VRageMath;
 
@@ -59,8 +58,7 @@ public sealed class SidePanel
     }
 
     /// <summary>The panel, unless the user hid it (<see cref="Config.ShowSidePanel"/>).</summary>
-    /// <param name="current">The block in hand, which the palette marks.</param>
-    public void Draw(RectangleF area, MyCubeBlockDefinition current)
+    public void Draw(RectangleF area)
     {
         var shown = Config.Current.ShowSidePanel;
         var showsPaint = shown && ShowsPaint;
@@ -74,7 +72,7 @@ public sealed class SidePanel
         if (showsPaint)
             paint.Draw(ui, area);
         else
-            palette?.Draw(ui, area, current);
+            palette?.Draw(ui, area);
     }
 
     public void Reset()
