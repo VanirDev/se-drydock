@@ -27,7 +27,9 @@ public sealed class EditorLayout
     /// <summary>The space between the panels.</summary>
     public float Gap => ui.Px(6);
 
-    public RectangleF Side => new RectangleF(ui.Screen.X + Margin, ui.Screen.Y + Margin, ui.Px(470), ui.Screen.Height - 2 * Margin);
+    /// <summary>The side panel (the block palette or the paint panel), as wide as the user set it but never more than 40% of the screen.</summary>
+    public RectangleF Side => new RectangleF(ui.Screen.X + Margin, ui.Screen.Y + Margin,
+        Math.Min(ui.Px(470 * Config.Current.PaletteWidth), ui.Screen.Width * 0.4f), ui.Screen.Height - 2 * Margin);
 
     /// <summary>The left edge of the right column.</summary>
     public float RightColumn => ui.Screen.Right - Margin - RightColumnWidth;

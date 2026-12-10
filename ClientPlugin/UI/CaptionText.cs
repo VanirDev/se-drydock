@@ -8,7 +8,7 @@ namespace ClientPlugin.UI;
 
 /// <summary>
 /// Section labels: small, upper case and letter spaced. The game draws text without letter spacing, so a caption is
-/// drawn a character at a time, with the widths of the characters measured once per screen size.
+/// drawn a character at a time, with the widths of the characters measured once per UI scale.
 /// </summary>
 internal sealed class CaptionText
 {
@@ -17,7 +17,7 @@ internal sealed class CaptionText
     private readonly Ui ui;
     private readonly StringBuilder measureBuffer = new StringBuilder();
     private readonly Dictionary<char, float> charWidths = new Dictionary<char, float>();
-    private float charWidthsScreenHeight;
+    private float charWidthsScale;
     private static readonly Dictionary<char, string> CharStrings = new Dictionary<char, string>();
     private static readonly Dictionary<string, string> UpperCase = new Dictionary<string, string>();
 
@@ -27,6 +27,8 @@ internal sealed class CaptionText
     }
 
     private float Tracking => ui.Px(1.4f);
+
+    private float TextScale => Theme.CaptionScale * ui.Zoom;
 
     /// <summary>The caption, dim unless coloured, cut short with dots past <paramref name="maxWidth"/>. Returns its width.</summary>
     public float Draw(Vector2 position, string text, Color? color, MyGuiDrawAlignEnum align, float maxWidth)
@@ -83,12 +85,12 @@ internal sealed class CaptionText
         var tint = color ?? Theme.TextDim;
         for (var i = 0; i < shown; i++)
         {
-            MyScreenSpaceText.DrawPixels(Theme.Font, CharString(text[i]), new Vector2(x, position.Y), Theme.CaptionScale, tint, vertical, float.PositiveInfinity);
+            MyScreenSpaceText.DrawPixels(Theme.Font, CharString(text[i]), new Vector2(x, position.Y), TextScale, tint, vertical, float.PositiveInfinity);
             x += CharWidth(text[i]) + Tracking;
         }
 
         if (shown < text.Length)
-            MyScreenSpaceText.DrawPixels(Theme.Font, "...", new Vector2(x, position.Y), Theme.CaptionScale, tint, vertical, float.PositiveInfinity);
+            MyScreenSpaceText.DrawPixels(Theme.Font, "...", new Vector2(x, position.Y), TextScale, tint, vertical, float.PositiveInfinity);
 
         return width;
     }
@@ -106,17 +108,17 @@ internal sealed class CaptionText
 
     private float CharWidth(char c)
     {
-        if (charWidthsScreenHeight != ui.Screen.Height)
+        if (charWidthsScale != ui.Scale)
         {
             charWidths.Clear();
-            charWidthsScreenHeight = ui.Screen.Height;
+            charWidthsScale = ui.Scale;
         }
 
         if (charWidths.TryGetValue(c, out var width))
             return width;
 
         measureBuffer.Clear().Append(c);
-        width = MyScreenSpaceText.MeasurePixels(Theme.Font, measureBuffer, Theme.CaptionScale).X;
+        width = MyScreenSpaceText.MeasurePixels(Theme.Font, measureBuffer, TextScale).X;
         charWidths[c] = width;
         return width;
     }

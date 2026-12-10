@@ -6,6 +6,7 @@ using ClientPlugin.Settings;
 using ClientPlugin.Settings.Elements;
 using ClientPlugin.Settings.Tools;
 using VRage.Input;
+using VRageMath;
 
 namespace ClientPlugin;
 
@@ -32,6 +33,8 @@ public class Config : INotifyPropertyChanged
     private TopBarPosition topBarPosition = TopBarPosition.Top;
     private CameraScheme cameraScheme = CameraScheme.Blender;
     private float moveSpeed = 1f;
+    private float uiScale = 1f;
+    private float paletteWidth = 1f;
 
     #endregion
 
@@ -59,6 +62,28 @@ public class Config : INotifyPropertyChanged
     {
         get => topBarPosition;
         set => SetField(ref topBarPosition, value);
+    }
+
+    public const float UiScaleMin = 0.5f;
+    public const float UiScaleMax = 1.5f;
+    public const string UiScaleDescription = "Size of the editor's panels, buttons and text, on top of the screen's resolution (100% is the size at 1080p scaled to the screen)";
+
+    [Slider(UiScaleMin, UiScaleMax, 0.05f, SliderAttribute.SliderType.Float, description: UiScaleDescription)]
+    public float UiScale
+    {
+        get => uiScale;
+        set => SetField(ref uiScale, MathHelper.Clamp(value, UiScaleMin, UiScaleMax));
+    }
+
+    public const float PaletteWidthMin = 0.7f;
+    public const float PaletteWidthMax = 1.6f;
+    public const string PaletteWidthDescription = "Width of the block palette and the paint panel at the left of the editor, wider gives bigger block tiles";
+
+    [Slider(PaletteWidthMin, PaletteWidthMax, 0.05f, SliderAttribute.SliderType.Float, description: PaletteWidthDescription)]
+    public float PaletteWidth
+    {
+        get => paletteWidth;
+        set => SetField(ref paletteWidth, MathHelper.Clamp(value, PaletteWidthMin, PaletteWidthMax));
     }
 
     [Separator("Camera")]
