@@ -585,7 +585,10 @@ public sealed class Ui
         Label(new Vector2(rect.X, rect.Center.Y), label, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
         var track = new RectangleF(rect.X + labelWidth, rect.Y, rect.Width - labelWidth - valueWidth, rect.Height);
-        hovered = Interact(track, hint);
+
+        // The knob sits on the track's ends at the minimum and maximum, the area that grabs it reaches past them a little
+        var grab = Math.Max(3f, Px(6));
+        hovered = Interact(new RectangleF(track.X - grab, track.Y, track.Width + 2 * grab, track.Height), hint);
         if (hovered && MyInput.Static.IsNewLeftMousePressed())
             activeSlider = id;
 

@@ -68,7 +68,7 @@ public class Config : INotifyPropertyChanged
     public const float UiScaleMax = 1.5f;
     public const string UiScaleDescription = "Size of the editor's panels, buttons and text, on top of the screen's resolution (100% is the size at 1080p scaled to the screen)";
 
-    [Slider(UiScaleMin, UiScaleMax, 0.05f, SliderAttribute.SliderType.Float, description: UiScaleDescription)]
+    [Slider(UiScaleMin, UiScaleMax, 0.05f, SliderAttribute.SliderType.Float, label: "UI scale", description: UiScaleDescription)]
     public float UiScale
     {
         get => uiScale;
