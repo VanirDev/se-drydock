@@ -11,6 +11,7 @@ namespace ClientPlugin.Editor;
 public enum TopBarItem
 {
     Panel,
+    GridsPanel,
     Build,
     Select,
     Move,
@@ -38,7 +39,8 @@ public enum TopBarPosition
 
 /// <summary>
 /// The tools and the editor's commands as a row of icons at the top of the screen (or a column at the left), and the
-/// side panel's toggle as a tab of its own. Symmetry, View, Scene and Settings open their menus next to the bar
+/// side and grids panels' toggles as tabs of their own (<see cref="EditorLayout.SideTab"/>,
+/// <see cref="EditorLayout.GridsTab"/>). Symmetry, View, Scene and Settings open their menus next to the bar
 /// (<see cref="MenuHost"/>), one at a time.
 /// </summary>
 public sealed class TopBar
@@ -80,6 +82,8 @@ public sealed class TopBar
 
     private static readonly Tooltip PaintPanelTooltip = new Tooltip("Paint panel", "G", ("", "Shows or hides the panel at the left"));
 
+    private static readonly Tooltip GridsPanelTooltip = new Tooltip("Grids panel", "Shift + G", ("", "Shows or hides the list of grids at the top right"));
+
     // Where the buttons were drawn, for the menus that open under them
     private readonly Dictionary<TopBarItem, RectangleF> buttons = new Dictionary<TopBarItem, RectangleF>();
 
@@ -116,14 +120,14 @@ public sealed class TopBar
     /// <summary>Where the button was last drawn.</summary>
     public RectangleF? ButtonOf(TopBarItem item) => buttons.TryGetValue(item, out var rect) ? rect : null;
 
-    private float ButtonSize => ui.Px(38);
-
     private float Padding => ui.Px(4);
+
+    private float ButtonSize => Height - 2 * Padding;
 
     private float Separator => ui.Px(11);
 
     /// <summary>The bar's thickness: its height at the top, its width at the left.</summary>
-    private float Height => ButtonSize + 2 * Padding;
+    private float Height => layout.BarSize;
 
     /// <summary>The bar is a column at the left rather than a row at the top.</summary>
     public bool IsVertical => Config.Current.TopBarPosition == TopBarPosition.Left;
@@ -132,16 +136,7 @@ public sealed class TopBar
     private float Length => 2 * Padding + Groups.Sum(group => group.Length) * ButtonSize + (Groups.Length - 1) * Separator;
 
     /// <summary>
-    /// The side panel's toggle: a tab on the outside of the panel's top right corner, or at the top left of the
-    /// screen while the panel is hidden.
-    /// </summary>
-    private RectangleF TabArea =>
-        Config.Current.ShowSidePanel
-            ? new RectangleF(layout.Side.Right - ui.Px(1), layout.Side.Y, Height, Height)
-            : new RectangleF(ui.Screen.X + layout.Margin, ui.Screen.Y + layout.Margin, Height, Height);
-
-    /// <summary>
-    /// The bar. At the top: centred, moved in between the panel tab and the right column when it would overlap them.
+    /// The bar. At the top: centred, moved in between the panel tabs when it would overlap them.
     /// At the left: against the side panel's right edge (the screen's edge while it is hidden), centred vertically
     /// below the panel tab.
     /// </summary>
@@ -153,14 +148,14 @@ public sealed class TopBar
             if (IsVertical)
             {
                 var x = Config.Current.ShowSidePanel ? layout.Side.Right - ui.Px(1) : ui.Screen.X + layout.Margin;
-                var top = TabArea.Bottom + layout.Gap;
+                var top = layout.SideTab.Bottom + layout.Gap;
                 var bottom = ui.Screen.Bottom - layout.Margin;
                 var y = bottom - top >= length ? MathHelper.Clamp(ui.Screen.Center.Y - length / 2, top, bottom - length) : top;
                 return new RectangleF(x, y, Height, length);
             }
 
-            var left = TabArea.Right + layout.Gap;
-            var right = layout.RightColumn - layout.Gap;
+            var left = layout.SideTab.Right + layout.Gap;
+            var right = layout.GridsTab.X - layout.Gap;
             var barX = right - left >= length ? MathHelper.Clamp(ui.Screen.Center.X - length / 2, left, right - length) : (left + right - length) / 2;
             return new RectangleF(barX, ui.Screen.Y + layout.Margin, length, Height);
         }
@@ -206,7 +201,15 @@ public sealed class TopBar
             ui.ClearFocus();
     }
 
-    /// <summary>The bar and the panel tab. Tooltips open under them.</summary>
+    /// <summary>Shows or hides the grids panel (Shift + G).</summary>
+    public void ToggleGridsPanel()
+    {
+        Config.Current.ShowGridsPanel = !Config.Current.ShowGridsPanel;
+        if (!Config.Current.ShowGridsPanel)
+            ui.ClearFocus();
+    }
+
+    /// <summary>The bar and the panel tabs. Tooltips open under them.</summary>
     /// <param name="placing">A block is in hand.</param>
     /// <param name="tool">The tool chosen.</param>
     public void Draw(bool placing, EditTool tool)
@@ -242,11 +245,18 @@ public sealed class TopBar
             }
         }
 
-        var tab = TabArea;
-        ui.Panel(tab);
-        var tabButton = new RectangleF(tab.X + Padding, tab.Y + Padding, ButtonSize, ButtonSize);
-        if (ui.ToolButton(tabButton, IconOf(TopBarItem.Panel), false, TooltipOf(TopBarItem.Panel, tabButton, false), new Vector2(tab.X, tab.Bottom + layout.Gap)))
+        if (DrawTab(layout.SideTab, TopBarItem.Panel))
             ToggleSidePanel();
+        if (DrawTab(layout.GridsTab, TopBarItem.GridsPanel))
+            ToggleGridsPanel();
+    }
+
+    /// <summary>A panel's tab: one button on a panel of its own. True if it was clicked.</summary>
+    private bool DrawTab(RectangleF tab, TopBarItem item)
+    {
+        ui.Panel(tab);
+        var button = new RectangleF(tab.X + Padding, tab.Y + Padding, ButtonSize, ButtonSize);
+        return ui.ToolButton(button, IconOf(item), false, TooltipOf(item, button, false), new Vector2(tab.X, tab.Bottom + layout.Gap));
     }
 
     private static bool IsMenu(TopBarItem item) => item is TopBarItem.Symmetry or TopBarItem.View or TopBarItem.Scene or TopBarItem.Settings;
@@ -280,6 +290,7 @@ public sealed class TopBar
     private static Icon? IconOf(TopBarItem item) => item switch
     {
         TopBarItem.Panel => Config.Current.ShowSidePanel ? Icon.PanelOpen : Icon.Panel,
+        TopBarItem.GridsPanel => Config.Current.ShowGridsPanel ? Icon.PanelRightOpen : Icon.PanelRight,
         TopBarItem.Build => Icon.Build,
         TopBarItem.Select => Icon.Select,
         TopBarItem.Move => Icon.Move,
@@ -313,6 +324,7 @@ public sealed class TopBar
         return item switch
         {
             TopBarItem.Panel => showsPaint() ? PaintPanelTooltip : PaletteTooltip,
+            TopBarItem.GridsPanel => GridsPanelTooltip,
             TopBarItem.Undo => new Tooltip(undo.UndoHint),
             TopBarItem.Redo => new Tooltip(undo.RedoHint),
             TopBarItem.Symmetry => new Tooltip("Symmetry", MyInput.Static.GetGameControl(MyControlsSpace.USE_SYMMETRY)?.GetControlButtonName(MyGuiInputDeviceEnum.Keyboard),

@@ -10,6 +10,10 @@ public enum Icon
 {
     Panel,
     PanelOpen,
+
+    /// <summary><see cref="Panel"/> mirrored, for a panel at the right.</summary>
+    PanelRight,
+    PanelRightOpen,
     Build,
     Select,
     Move,
@@ -232,6 +236,14 @@ public static class Icons
                 if (icon == Icon.PanelOpen)
                     // Coverage blends in linear light, where this little reads as a faint fill
                     shapes.Add(new Polygon(0.06f, P(3, 5), P(9, 5), P(9, 19), P(3, 19)));
+                break;
+
+            case Icon.PanelRight:
+            case Icon.PanelRightOpen:
+                shapes.AddRange(Polyline(true, P(3, 5), P(21, 5), P(21, 19), P(3, 19)));
+                shapes.Add(new Segment(P(15, 5), P(15, 19), Stroke, round: false));
+                if (icon == Icon.PanelRightOpen)
+                    shapes.Add(new Polygon(0.06f, P(15, 5), P(21, 5), P(21, 19), P(15, 19)));
                 break;
 
             case Icon.Build:

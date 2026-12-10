@@ -553,8 +553,14 @@ public sealed class DrydockScreen : MyModScreen
 
     private void HandlePanelKeys(IMyInput input)
     {
-        if (IsPlain(input) && input.IsNewKeyPressed(MyKeys.G))
-            topBar.ToggleSidePanel();
+        // G for the panel at the left, Shift + G for the grids panel at the right
+        if (!input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && input.IsNewKeyPressed(MyKeys.G))
+        {
+            if (input.IsAnyShiftKeyPressed())
+                topBar.ToggleGridsPanel();
+            else
+                topBar.ToggleSidePanel();
+        }
 #if DEBUG
         if (input.IsAnyCtrlKeyPressed() && input.IsAnyAltKeyPressed() && input.IsNewKeyPressed(MyKeys.D))
             showDiagnostics = !showDiagnostics;

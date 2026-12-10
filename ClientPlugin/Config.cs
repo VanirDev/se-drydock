@@ -30,6 +30,7 @@ public class Config : INotifyPropertyChanged
     private bool paintSurfaceOnly = true;
     private bool selectionTint = true;
     private bool showSidePanel = true;
+    private bool showGridsPanel = true;
     private TopBarPosition topBarPosition = TopBarPosition.Top;
     private CameraScheme cameraScheme = CameraScheme.Blender;
     private float moveSpeed = 1f;
@@ -56,6 +57,13 @@ public class Config : INotifyPropertyChanged
     {
         get => showSidePanel;
         set => SetField(ref showSidePanel, value);
+    }
+
+    [Checkbox(description: "Show the grids panel at the top right of the editor (Shift + G shows and hides it)")]
+    public bool ShowGridsPanel
+    {
+        get => showGridsPanel;
+        set => SetField(ref showGridsPanel, value);
     }
 
     [Dropdown(description: "Where the editor's tool bar goes: centred at the top of the screen, or down the left, next to the side panel")]
