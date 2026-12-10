@@ -15,6 +15,7 @@ namespace ClientPlugin.Editor;
 /// The Paint tool: paints the block the cursor ray hits, and with a radius the blocks around its cell, with
 /// the colour and skin from the game's colour picker. While hovering, the blocks that would be painted already show
 /// the new colour and skin; nothing is kept until the click. Dragging keeps painting, one undo step per stroke.
+/// Ctrl + Shift + click paints the whole grid under the cursor instead, like the game's Ctrl + Shift paint does.
 /// <para>
 /// The preview changes the blocks' real colour (the material must show), without recording it. It is taken off
 /// (<see cref="RestorePreview"/>) before anything else touches the blocks: the editor drops it with its other
@@ -62,11 +63,22 @@ public sealed class PaintTool
     /// <summary>Alt + click took a block's colour and skin.</summary>
     public event Action<Vector3, MyStringHash> ColorTaken;
 
+    /// <summary>Ctrl + Shift + click asked to paint every block of the grid (not its subgrids).</summary>
+    public event Action<MyCubeGrid> GridPaintRequested;
+
     /// <summary>Alt is held: a click takes the colour of the block under the cursor, which shows its own colour meanwhile.</summary>
     public bool IsEyedropping => InUse && !IsStroking && MyInput.Static.IsAnyAltKeyPressed();
 
+    /// <summary>Ctrl + Shift are held: a click paints the whole grid under the cursor. The brush preview is off meanwhile.</summary>
+    public bool IsPaintingGrid => InUse && !IsStroking && !MyInput.Static.IsAnyAltKeyPressed() && IsGridChord(MyInput.Static);
+
+    private static bool IsGridChord(IMyInput input) => input.IsAnyCtrlKeyPressed() && input.IsAnyShiftKeyPressed();
+
     // The block Alt + click would take the colour of
     private MySlimBlock eyedropBlock;
+
+    // The grid Ctrl + Shift + click would paint
+    private MyCubeGrid gridTarget;
 
     /// <summary>A stroke is being painted: the left button is held after a press in the world.</summary>
     public bool IsStroking { get; private set; }
@@ -134,13 +146,16 @@ public sealed class PaintTool
         }
 
         eyedropBlock = null;
-        if (!mouseOverWorld || !picker.HasBlock || IsEyedropping)
+        gridTarget = null;
+        if (!mouseOverWorld || !picker.HasBlock || IsEyedropping || IsPaintingGrid)
         {
             RestorePreview();
             targets.Clear();
             targetGrid = null;
             if (mouseOverWorld && IsEyedropping)
                 eyedropBlock = picker.Block;
+            else if (mouseOverWorld && IsPaintingGrid && picker.HasBlock)
+                gridTarget = picker.Grid;
             return;
         }
 
@@ -151,7 +166,10 @@ public sealed class PaintTool
             ShowPreview();
     }
 
-    /// <summary>A left press in the world: starts a stroke, or with Alt takes the colour of the block. True if used.</summary>
+    /// <summary>
+    /// A left press in the world: starts a stroke, with Alt takes the colour of the block, with Ctrl + Shift paints its
+    /// whole grid. True if used.
+    /// </summary>
     public bool TryPress(IMyInput input)
     {
         if (!InUse || !input.IsNewLeftMousePressed())
@@ -167,6 +185,13 @@ public sealed class PaintTool
                 ColorTaken?.Invoke(block.ColorMaskHSV, block.SkinSubtypeId);
             }
 
+            return true;
+        }
+
+        if (IsGridChord(input))
+        {
+            if (picker.HasBlock)
+                GridPaintRequested?.Invoke(picker.Grid);
             return true;
         }
 
@@ -454,13 +479,19 @@ public sealed class PaintTool
             return;
         }
 
+        if (gridTarget != null && !gridTarget.MarkedForClose)
+        {
+            Overlay.DrawGridBox(lines, gridTarget, hovered: true);
+            return;
+        }
+
         if (targets.Count > 0 && targetSplit.IsAlive)
             Overlay.DrawTarget(lines, targetSplit);
     }
 
     /// <summary>
-    /// The tool's options, centred under <paramref name="topCenter"/>: the radius and the surface switch, and while
-    /// Alt is held, the colour and skin a click would take.
+    /// The tool's options, centred under <paramref name="topCenter"/>: the radius and the surface switch, while Alt is
+    /// held the colour and skin a click would take, and while Ctrl + Shift are held the grid a click would paint.
     /// </summary>
     public void DrawBar(Vector2 topCenter)
     {
@@ -471,7 +502,8 @@ public sealed class PaintTool
         var rowHeight = ui.Px(26);
         var gap = ui.Px(12);
         var taking = IsEyedropping && eyedropBlock != null;
-        var height = (taking ? 2 : 1) * rowHeight + 2 * padding;
+        var paintingGrid = !taking && gridTarget != null && !gridTarget.MarkedForClose;
+        var height = (taking || paintingGrid ? 2 : 1) * rowHeight + 2 * padding;
         var width = ui.Px(420);
         var rect = new RectangleF(topCenter.X - width / 2, topCenter.Y, width, height);
         ui.Panel(rect);
@@ -486,6 +518,15 @@ public sealed class PaintTool
 
         SurfaceOnly = ui.Checkbox(new RectangleF(x, y, rect.Right - padding - x, rowHeight), "Surface only", SurfaceOnly,
             Config.PaintSurfaceOnlyDescription);
+
+        if (paintingGrid)
+        {
+            // What Ctrl + Shift + click paints
+            ui.Label(new Vector2(rect.X + padding + ui.Px(8), y + rowHeight + rowHeight / 2),
+                $"Click paints all {Counts.Blocks(gridTarget.BlocksCount)} of {gridTarget.DisplayName}", Theme.Text,
+                MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, width - 2 * padding - ui.Px(16));
+            return;
+        }
 
         if (!taking)
             return;

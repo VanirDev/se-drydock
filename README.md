@@ -55,8 +55,8 @@ where one won't fit.
 ## Paint by colour
 
 The paint panel lists every colour and skin on the ship, most used first. Pick one, drag the
-picker, and every block in that colour changes as you go. There's also a brush with a radius, and an
-eyedropper on Alt.
+picker, and every block in that colour changes as you go. There's also a brush with a radius, an
+eyedropper on Alt, and Paint all (or Ctrl + Shift + click, like the game) for the whole grid.
 
 ![Recolouring a ship from the paint panel](https://github.com/VanirDev/se-drydock/raw/media/readme/painting.gif)
 

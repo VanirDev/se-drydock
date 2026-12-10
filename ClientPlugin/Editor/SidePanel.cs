@@ -26,6 +26,7 @@ public sealed class SidePanel
         this.paint = paint;
         this.painting = painting;
         tool.ColorTaken += paint.OnColorTaken;
+        tool.GridPaintRequested += paint.PaintGrid;
     }
 
     public bool ShowsPaint => painting() && palette?.IsSearching(ui) != true;
