@@ -16,8 +16,8 @@ public enum SceneBackground
 
 /// <summary>
 /// The editor's look of the world: an optional plain backdrop instead of the sky, a light direction of the user's
-/// choice instead of the sun, and the strength of the ambient light. Applied to the render environment the game
-/// sends every frame (<see cref="Patches.SceneEnvironmentPatch"/>), so nothing has to be restored on close.
+/// choice instead of the sun, and the strength of the sun and of the ambient light. Applied to the render environment
+/// the game sends every frame (<see cref="Patches.SceneEnvironmentPatch"/>), so nothing has to be restored on close.
 /// </summary>
 public static class Scene
 {
@@ -43,6 +43,10 @@ public static class Scene
 
         if (config.CustomLight && LightDirection.HasValue)
             light.SunLightDirection = -(Vector3)LightDirection.Value;
+
+        // The sun's (or the custom light's) brightness. The game applies the sector's sun intensity the same way,
+        // and the renderer turns the sun off by zeroing this colour.
+        light.SunColorRaw *= Math.Max(0f, config.SunIntensity);
 
         var ambient = Math.Max(0f, config.AmbientIntensity);
         var background = config.Background;

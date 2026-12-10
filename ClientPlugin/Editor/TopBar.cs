@@ -72,7 +72,7 @@ public sealed class TopBar
         [TopBarItem.Rotate] = new Tooltip("Rotate", "R", ("Drag a ring", "quarter turns"), ("Ctrl + drag", "an array of copies"), ("Enter", "confirm the array"), ("Esc", "cancel")),
         [TopBarItem.Paint] = new Tooltip("Paint", "B", ("LMB", "paint, drag to keep painting"), ("Shift + wheel, [ ]", "radius"), ("Alt + click", "take a block's colour"),
             ("Ctrl + Shift + click", "paint the whole grid"), ("Esc", "back to Select")),
-        [TopBarItem.Scene] = new Tooltip("Scene", null, ("", "Backdrop, light direction and ambient light")),
+        [TopBarItem.Scene] = new Tooltip("Scene", null, ("", "Backdrop, light direction, sun and ambient light")),
         [TopBarItem.Color] = new Tooltip("Colour and skin", "P", ("", "What blocks are built and painted with. Click to choose")),
         [TopBarItem.Settings] = new Tooltip("Settings", null, ("", "Where the bar goes, how the camera moves, and whether selected blocks are tinted")),
     };
