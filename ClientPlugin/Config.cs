@@ -24,6 +24,7 @@ public class Config : INotifyPropertyChanged
     private float lightAzimuth = 35f;
     private float lightElevation = 40f;
     private bool lightFollowsCamera = true;
+    private float sunIntensity = 1f;
     private float ambientIntensity = 1f;
     private float paintRadius;
     private bool paintSurfaceOnly = true;
@@ -149,6 +150,13 @@ public class Config : INotifyPropertyChanged
     {
         get => lightFollowsCamera;
         set => SetField(ref lightFollowsCamera, value);
+    }
+
+    [Slider(0f, 4f, 0.1f, SliderAttribute.SliderType.Float, description: "Brightness of the sun, or of the custom light (1 = as in the world)")]
+    public float SunIntensity
+    {
+        get => sunIntensity;
+        set => SetField(ref sunIntensity, value);
     }
 
     [Slider(0f, 4f, 0.1f, SliderAttribute.SliderType.Float, description: "Strength of the ambient (indirect) light")]

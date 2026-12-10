@@ -5,7 +5,7 @@ using VRageMath;
 
 namespace ClientPlugin.Editor;
 
-/// <summary>The top bar's Scene menu: the backdrop, the light's direction and the ambient light.</summary>
+/// <summary>The top bar's Scene menu: the backdrop, the light's direction, the sun's brightness and the ambient light.</summary>
 public sealed class SceneMenu : IBarMenu
 {
     private readonly Ui ui;
@@ -52,6 +52,8 @@ public sealed class SceneMenu : IBarMenu
             rows.Add(rowHeight, DrawSunLight);
 
         rows.Add(ui.Px(8))
+            .Add(rowHeight, row => Config.Current.SunIntensity = (float)Math.Round(ui.Slider("scene.sun", row, "Sun", Config.Current.SunIntensity, 0f, 4f,
+                "0.0", "Brightness of the sun, or of the custom light. 1 matches the game"), 1))
             .Add(rowHeight, row => Config.Current.AmbientIntensity = (float)Math.Round(ui.Slider("scene.ambient", row, "Ambient", Config.Current.AmbientIntensity, 0f, 4f,
                 "0.0", "Strength of the ambient (indirect) light. 1 matches the game"), 1))
             .Add(ui.Px(4))
@@ -123,6 +125,7 @@ public sealed class SceneMenu : IBarMenu
         config.LightAzimuth = Config.Default.LightAzimuth;
         config.LightElevation = Config.Default.LightElevation;
         config.LightFollowsCamera = Config.Default.LightFollowsCamera;
+        config.SunIntensity = Config.Default.SunIntensity;
         config.AmbientIntensity = Config.Default.AmbientIntensity;
     }
 }
