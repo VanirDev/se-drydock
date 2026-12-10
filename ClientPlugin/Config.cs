@@ -38,6 +38,7 @@ public class Config : INotifyPropertyChanged
     private float uiScale = 1f;
     private float paletteWidth = 1f;
     private float fieldOfView;
+    private string changelogSeenVersion = "";
 
     #endregion
 
@@ -235,6 +236,16 @@ public class Config : INotifyPropertyChanged
     {
         get => fieldOfView;
         set => SetField(ref fieldOfView, value);
+    }
+
+    /// <summary>
+    /// The plugin version whose changelog the user has seen, empty before 1.1.0. Any other version than the running one
+    /// shows NEW on the version card (see <see cref="Changelog"/>).
+    /// </summary>
+    public string ChangelogSeenVersion
+    {
+        get => changelogSeenVersion;
+        set => SetField(ref changelogSeenVersion, value);
     }
 
     #endregion

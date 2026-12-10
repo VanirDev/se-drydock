@@ -306,6 +306,9 @@
           SourceFiles="$(TargetDir)$(TargetName).pdb" DestinationFiles="$(PluginDirectory)$(PathSeparator)plugin.pdb" />
     <Copy Condition="'$(PluginDirectory)' != '' And Exists('$(PluginDataFile)')"
           SourceFiles="$(PluginDataFile)" DestinationFiles="$(PluginDirectory)$(PathSeparator)plugin.xml" />
+    <!-- The assets plugin.xml lists, found next to plugin.dll -->
+    <Copy Condition="'$(PluginDirectory)' != ''"
+          SourceFiles="$(RepoRoot)CHANGELOG.md" DestinationFiles="$(PluginDirectory)$(PathSeparator)CHANGELOG.md" />
     <Message Condition="'$(PluginDirectory)' != ''" Importance="high"
              Text="Deployed the $(TargetFramework) build to &quot;$(PluginDirectory)&quot;" />
   </Target>

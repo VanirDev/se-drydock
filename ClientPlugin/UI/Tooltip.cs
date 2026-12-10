@@ -38,9 +38,12 @@ public sealed class Tooltip
             DrawTitled(ui, at);
     }
 
+    /// <summary>The size of a plain tooltip of this text, to place it clear of what it explains.</summary>
+    public static Vector2 PlainSize(Ui ui, string text) => ui.MeasureText(text) + new Vector2(ui.Px(16), ui.Px(8));
+
     private void DrawPlain(Ui ui, Vector2? at)
     {
-        var size = ui.MeasureText(Title) + new Vector2(ui.Px(16), ui.Px(8));
+        var size = PlainSize(ui, Title);
         var position = at ?? ui.Mouse + new Vector2(ui.Px(16), ui.Px(20));
         if (position.X + size.X > ui.Screen.Right)
             position.X = ui.Screen.Right - size.X;

@@ -50,6 +50,7 @@ public sealed class DrydockScreen : MyModScreen
     private readonly VariantPane variants;
     private readonly MessageBar messages = new MessageBar();
     private readonly ScreenLines lines;
+    private readonly ChangelogWindow changelog;
 
     private readonly EditFocus focus = new EditFocus();
     private readonly ExplorerPanel explorer = new ExplorerPanel();
@@ -97,6 +98,7 @@ public sealed class DrydockScreen : MyModScreen
         sceneMenu = new SceneMenu(ui, camera);
         layout = new EditorLayout(ui, explorer, properties);
         lines = new ScreenLines(ui);
+        changelog = new ChangelogWindow(ui);
         topBar = new TopBar(ui, layout, undo, () => side.ShowsPaint, () => symmetryMenu.IsOn);
         topBar.BuildClicked += Build;
         topBar.ToolClicked += SwitchTool;
@@ -181,6 +183,7 @@ public sealed class DrydockScreen : MyModScreen
         side.Load(placement);
 
         toolbar.Open();
+        Changelog.HideOldNewsOnFreshInstall();
     }
 
     protected override void OnClosed(bool isUnloading)
@@ -299,17 +302,11 @@ public sealed class DrydockScreen : MyModScreen
 
     protected override bool OnCancelling()
     {
-        // Esc steps back one level: close a menu, cancel a box selection, a handle drag or a waiting move, stop
-        // pasting, leave the text box, stop placing, clear the selection, close a subassembly. With nothing left to
-        // step back from, it opens the game's pause menu over the editor, like Esc in the game; the editor closes with
-        // its hotkey or the Close button
-        if (topBar.CloseMenu())
-            return false;
-
-        if (selectTool.TryCancel())
-            return false;
-
-        if (transform.TryCancel())
+        // Esc steps back one level: close the changelog or a menu, cancel a box selection, a handle drag or a waiting
+        // move, stop pasting, leave the text box, stop placing, clear the selection, close a subassembly. With nothing
+        // left to step back from, it opens the game's pause menu over the editor, like Esc in the game; the editor
+        // closes with its hotkey or the Close button
+        if (changelog.Close() || topBar.CloseMenu() || selectTool.TryCancel() || transform.TryCancel())
             return false;
 
         if (CopyPaste.IsPasting)
@@ -377,7 +374,7 @@ public sealed class DrydockScreen : MyModScreen
             // so the same Enter doesn't also confirm an array or go back into the search box.
             side.HandleSearchKeys(input);
         }
-        else
+        else if (!changelog.IsOpen)
         {
             cameraControls.HandleKeys(input);
             symmetryMenu.HandleKey(input);
@@ -621,7 +618,6 @@ public sealed class DrydockScreen : MyModScreen
         side.Draw(layout.Side);
         explorer.Draw(ui, layout.Explorer, focus, selection);
         properties.Draw(ui, layout.Properties);
-        VersionCard.Draw(ui, layout.Margin);
         topBar.Draw(placing, transform.Tool);
 
         // Under the bar (or at the top, with the bar at the left): the opened subassembly, then the tool's options
@@ -645,6 +641,7 @@ public sealed class DrydockScreen : MyModScreen
             BuilderDiagnostics.Draw(ui, new Vector2(free.X + layout.Gap, free.Bottom - ui.LineHeight), placement);
 #endif
         menus.Draw();
+        changelog.Draw(layout.Margin);
 
         ui.End();
 
