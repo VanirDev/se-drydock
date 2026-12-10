@@ -245,14 +245,13 @@ public sealed class TransformTool
 
     /// <summary>
     /// Q, E, R and B pick the tool; in array mode Enter confirms and - and + change the count. True while a move
-    /// waits: the other selection keys wait too, also in the frame Enter adds the array's copies.
+    /// waits: the other selection keys wait too.
     /// </summary>
     public bool HandleKeys(IMyInput input)
     {
         if (!input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && ToolOfKey(input) is { } tool)
             SetTool(tool);
 
-        var waiting = move != null;
         if (Array is { } array && !gizmo.IsDragging)
         {
             if (input.IsNewKeyPressed(MyKeys.Enter))
@@ -261,7 +260,7 @@ public sealed class TransformTool
                 ArrayBox.HandleKeys(input, array);
         }
 
-        return waiting;
+        return move != null;
     }
 
     /// <summary>Adds the array's copies, when they can be added. What stops them shows above the array box.</summary>

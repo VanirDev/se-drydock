@@ -516,16 +516,16 @@ public sealed class DrydockScreen : MyModScreen
         if (clipboard.HandleKeys(input))
             return;
 
-        // The tool keys. While a move waits, the other selection keys wait (Enter confirms an array).
-        if (transform.HandleKeys(input))
-            return;
-
-        // Enter searches the block palette, also with a block in hand
-        if (input.IsNewKeyPressed(MyKeys.Enter) && !input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && !input.IsAnyShiftKeyPressed())
+        // Enter confirms a waiting array; otherwise it searches the block palette, also with a block in hand
+        if (!transform.HasWaitingMove && IsPlain(input) && input.IsNewKeyPressed(MyKeys.Enter))
         {
             side.FocusSearch();
             return;
         }
+
+        // The tool keys. While a move waits, the other selection keys wait.
+        if (transform.HandleKeys(input))
+            return;
 
         if (Builder?.IsActivated == true || CopyPaste.IsPasting)
             return;
@@ -545,10 +545,13 @@ public sealed class DrydockScreen : MyModScreen
         CopyPaste.Cancel();
     }
 
+    /// <summary>No Ctrl, Alt or Shift is held.</summary>
+    private static bool IsPlain(IMyInput input) =>
+        !input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && !input.IsAnyShiftKeyPressed();
+
     private void HandlePanelKeys(IMyInput input)
     {
-        var plain = !input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && !input.IsAnyShiftKeyPressed();
-        if (plain && input.IsNewKeyPressed(MyKeys.G))
+        if (IsPlain(input) && input.IsNewKeyPressed(MyKeys.G))
             topBar.ToggleSidePanel();
 #if DEBUG
         if (input.IsAnyCtrlKeyPressed() && input.IsAnyAltKeyPressed() && input.IsNewKeyPressed(MyKeys.D))

@@ -27,11 +27,8 @@ public sealed class PalettePanel
     private float blockScroll;
     private bool dirty = true;
 
-    /// <summary>
-    /// Raised when a block tile is clicked, or taken from the search with Enter. The flag is false for Enter: a click on
-    /// the tile of the block in hand switches its size, Enter leaves it as it is.
-    /// </summary>
-    public event Action<MyCubeBlockDefinition, bool> BlockPicked;
+    /// <summary>Raised when a block tile is clicked, or taken from the search with Enter.</summary>
+    public event Action<MyCubeBlockDefinition> BlockPicked;
 
     public PalettePanel(BlockCatalog catalog)
     {
@@ -46,7 +43,8 @@ public sealed class PalettePanel
     public void FocusSearch(Ui ui) => ui.Focus(SearchId);
 
     /// <summary>
-    /// Enter in the search box puts the first block found in hand and lets go of the keyboard. With nothing found it
+    /// Enter in the search box puts the first block found in hand and lets go of the keyboard. If it is in hand already
+    /// it stays as it is (a click on its tile would switch its size). With nothing found it
     /// keeps the keyboard, to fix the typing; with nothing typed it only lets go.
     /// </summary>
     public void HandleKeys(Ui ui, IMyInput input)
@@ -64,7 +62,8 @@ public sealed class PalettePanel
                 return;
 
             first.NewContent?.MarkAsViewedContent();
-            BlockPicked?.Invoke(first.Block, false);
+            if (!BuilderBlocks.IsInHand(first.Block))
+                BlockPicked?.Invoke(first.Block);
         }
 
         ui.ClearFocus();
@@ -185,7 +184,7 @@ public sealed class PalettePanel
                 {
                     entry.NewContent?.MarkAsViewedContent();
                     if (entry.Block != null && entry.Enabled)
-                        BlockPicked?.Invoke(entry.Block, true);
+                        BlockPicked?.Invoke(entry.Block);
                 }
             }
         }

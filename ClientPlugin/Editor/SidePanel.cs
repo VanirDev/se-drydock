@@ -34,7 +34,7 @@ public sealed class SidePanel
     public void Load(MouseRayPlacementProvider placement)
     {
         palette = new PalettePanel(BlockCatalog.Load());
-        palette.BlockPicked += (block, switchSize) => BuilderBlocks.PickTile(block, placement, switchSize);
+        palette.BlockPicked += block => BuilderBlocks.PickTile(block, placement);
     }
 
     /// <summary>Enter with the keyboard free: shows the panel with the palette and puts the keyboard in its search box.</summary>

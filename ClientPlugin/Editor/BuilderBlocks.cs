@@ -21,20 +21,16 @@ public static class BuilderBlocks
 
     /// <summary>
     /// A palette tile stands for both sizes of its block. Like the size choice of the G menu's info panel, it gives
-    /// the size the builder is set to. Like a toolbar slot, picking it again while its block is in hand switches size,
-    /// unless <paramref name="switchSize"/> is false: then it stays in hand as it is.
+    /// the size the builder is set to. Like a toolbar slot, picking it again while its block is in hand switches size.
     /// </summary>
-    public static void PickTile(MyCubeBlockDefinition tileBlock, MouseRayPlacementProvider placement, bool switchSize = true)
+    public static void PickTile(MyCubeBlockDefinition tileBlock, MouseRayPlacementProvider placement)
     {
         var builder = Builder;
         var held = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
 
         MyCubeBlockDefinition block;
-        if (held != null && IsSameTile(held, tileBlock))
+        if (IsInHand(tileBlock))
         {
-            if (!switchSize)
-                return;
-
             // Keep the variant in hand, in the other size if it has one
             block = InSize(held, held.CubeSize == MyCubeSize.Large ? MyCubeSize.Small : MyCubeSize.Large) ?? held;
             if (block == held)
@@ -47,6 +43,14 @@ public static class BuilderBlocks
         }
 
         SelectBlock(block, placement);
+    }
+
+    /// <summary>The block in hand is this palette tile's block, in either size or as another of its variants.</summary>
+    public static bool IsInHand(MyCubeBlockDefinition tileBlock)
+    {
+        var builder = Builder;
+        var held = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
+        return held != null && IsSameTile(held, tileBlock);
     }
 
     private static bool IsSameTile(MyCubeBlockDefinition held, MyCubeBlockDefinition tileBlock)
