@@ -75,7 +75,7 @@ public sealed class ViewMenu : IBarMenu
     private void DrawFovCaption(RectangleF row)
     {
         ui.Caption(new Vector2(row.X, row.Center.Y), "Field of view");
-        const string label = "Game's";
+        const string label = "Reset";
         var width = ui.ButtonWidth(label);
         var button = new RectangleF(row.Right - width, row.Y + ui.Px(1), width, row.Height - ui.Px(2));
         if (ui.Button(button, label, CameraFov.FollowsGame, $"Use the game's Field of view option ({CameraFov.GameDegrees:0}°), the slider follows it until moved"))
