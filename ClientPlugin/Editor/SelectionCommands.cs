@@ -26,13 +26,15 @@ public sealed class SelectionCommands
     }
 
     /// <summary>Removes the selected blocks, after asking when that is a lot of blocks or a whole grid.</summary>
-    public void RequestDelete() => RequestRemove("Delete");
+    public void RequestDelete() => RequestRemove("Delete", removed => showMessage($"Removed {Counts.Blocks(removed)}", Theme.Accent, 2500));
 
-    /// <summary>Removes the selected blocks after copying them (Ctrl + X), the same way.</summary>
-    public void RequestCut() => RequestRemove("Cut");
+    /// <summary>Removes the selected blocks after they were copied (Ctrl + X), the same way.</summary>
+    /// <param name="removed">Called with the number of blocks removed once they are gone, not when No keeps them.</param>
+    public void RequestCut(Action<int> removed) => RequestRemove("Cut", removed);
 
     /// <param name="verb">Names the undo step.</param>
-    private void RequestRemove(string verb)
+    /// <param name="removed">Called with the number of blocks removed once they are gone.</param>
+    private void RequestRemove(string verb, Action<int> removed)
     {
         var byGrid = ByGrid();
         if (byGrid.Count == 0)
@@ -42,7 +44,7 @@ public sealed class SelectionCommands
         var wholeGrids = byGrid.Where(pair => pair.Value.Count >= pair.Key.BlocksCount).Select(pair => pair.Key.DisplayName).ToList();
         if (total < 100 && wholeGrids.Count == 0)
         {
-            Delete(byGrid, verb);
+            Delete(byGrid, verb, removed);
             return;
         }
 
@@ -55,7 +57,7 @@ public sealed class SelectionCommands
             new StringBuilder("Remove blocks"), callback: result =>
             {
                 if (result == MyGuiScreenMessageBox.ResultEnum.YES)
-                    Delete(ByGrid(), verb);
+                    Delete(ByGrid(), verb, removed);
             }, focusedResult: MyGuiScreenMessageBox.ResultEnum.NO));
     }
 
@@ -63,7 +65,7 @@ public sealed class SelectionCommands
     /// Removes the blocks as one undo step. Not through the block builder's removal, which drops inventories into
     /// space: an undo brings the blocks back with what they held.
     /// </summary>
-    private void Delete(Dictionary<MyCubeGrid, List<MySlimBlock>> byGrid, string verb)
+    private void Delete(Dictionary<MyCubeGrid, List<MySlimBlock>> byGrid, string verb, Action<int> onRemoved)
     {
         dropTransientState();
         UndoHistory.Label($"{verb} {Counts.Blocks(byGrid.Sum(pair => pair.Value.Count))}");
@@ -85,7 +87,7 @@ public sealed class SelectionCommands
         using (UndoHistory.OperationSelection())
             selection.Clear();
         UndoHistory.Commit();
-        showMessage($"Removed {Counts.Blocks(removed)}", Theme.Accent, 2500);
+        onRemoved(removed);
     }
 
     /// <summary>The selected blocks with their symmetric copies (symmetry mode), per grid.</summary>

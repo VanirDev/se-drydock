@@ -63,8 +63,8 @@ public sealed class ClipboardTool
         if (input.IsNewKeyPressed(MyKeys.X))
         {
             transform.Close();
-            if (Copy(showPreview: true))
-                commands.RequestCut();
+            if (Copy())
+                commands.RequestCut(OnCut);
             return true;
         }
 
@@ -81,12 +81,12 @@ public sealed class ClipboardTool
     /// <summary>Copies the selection, for Ctrl + V to paste it with the mouse.</summary>
     public void CopyOnly()
     {
-        if (Copy(showPreview: false))
+        if (Copy())
             showMessage($"Copied {Counts.Blocks(selection.Count)}. Ctrl + V to paste", Theme.Accent, 2500);
     }
 
     /// <summary>Copies the selection, hanging from the selected block under the cursor if there is one.</summary>
-    private bool Copy(bool showPreview)
+    private bool Copy()
     {
         if (selection.IsEmpty)
         {
@@ -97,12 +97,20 @@ public sealed class ClipboardTool
         // Previews (the paint tool's colours) must not be copied
         dropTransientState();
         BlockInHand.PutAway();
-        if (!CopyPaste.Copy(selection, blockUnderCursor(), viewPosition(), showPreview))
-            return false;
+        return CopyPaste.Copy(selection, blockUnderCursor(), viewPosition());
+    }
 
-        if (showPreview)
-            showMessage($"Copied {Counts.Blocks(selection.Count)}. Click to paste, Esc to stop", Theme.Accent, 2500);
-        return true;
+    /// <summary>
+    /// The cut blocks are gone: shows the paste preview of them. Not before, as removing the blocks drops the preview
+    /// (and the dialog for many blocks leaves it up over them while it asks). The preview's anchor was worked out when
+    /// copying, so it doesn't move with the blocks gone.
+    /// </summary>
+    private void OnCut(int removed)
+    {
+        var text = $"Cut {Counts.Blocks(removed)}";
+        if (CopyPaste.StartPaste())
+            text += ". Click to paste, Esc to stop";
+        showMessage(text, Theme.Accent, 2500);
     }
 
     private void Paste()
