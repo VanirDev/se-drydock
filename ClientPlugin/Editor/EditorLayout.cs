@@ -74,25 +74,22 @@ public sealed class EditorLayout
 
     /// <summary>
     /// The part of the screen between the side panel and the right column, below <paramref name="top"/>, where the
-    /// world shows. With the grids panel hidden it reaches the screen's right edge.
+    /// world shows. While the right column holds no panel (the grids panel hidden, nothing selected) it reaches the
+    /// screen's right edge.
     /// </summary>
     public RectangleF Free(float top)
     {
         var left = Config.Current.ShowSidePanel ? Side.Right + Gap : ui.Screen.X + Margin;
-        var right = Config.Current.ShowGridsPanel ? RightColumn - Gap : ui.Screen.Right - Margin;
+        var right = Config.Current.ShowGridsPanel || Properties.Height > 0 ? RightColumn - Gap : ui.Screen.Right - Margin;
         return new RectangleF(left, top, Math.Max(0, right - left), Math.Max(0, ui.Screen.Bottom - Margin - top));
     }
 
-    /// <summary>
-    /// The block builder's rotation cube: the top right corner of the free area, below the grids panel's tab and
-    /// clear of the properties panel, which stays in the right column while the grids panel is hidden.
-    /// </summary>
+    /// <summary>The block builder's rotation cube: the top right corner of the free area, below the grids panel's tab.</summary>
     public RectangleF RotationCube(RectangleF free)
     {
-        var right = properties.Height(ui, float.MaxValue) > 0 ? Math.Min(free.Right, RightColumn - Gap) : free.Right;
         var top = Math.Max(free.Y, GridsTab.Bottom + Gap);
         var height = Math.Min(ui.Px(250), Math.Max(0, free.Bottom - top) / 3);
-        var width = Math.Min(height * 1.45f, Math.Max(0, right - free.X) / 2);
-        return new RectangleF(right - width, top, width, height);
+        var width = Math.Min(height * 1.45f, free.Width / 2);
+        return new RectangleF(free.Right - width, top, width, height);
     }
 }

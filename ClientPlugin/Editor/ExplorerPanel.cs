@@ -25,11 +25,10 @@ public sealed class ExplorerPanel
     private const int MaxVisibleRows = 9;
     private const string FilterId = "explorer.filter";
 
-    // Every grid and subassembly, and those of them the filter shows
+    // Every grid and subassembly, and those of them the filter shows: the same list while the filter is empty
     private readonly List<Row> rows = new List<Row>();
     private List<Row> shown = new List<Row>();
     private readonly StringBuilder filter = new StringBuilder();
-    private bool filtering;
 
     /// <summary>A grid, or a subassembly of the grid above it.</summary>
     private readonly struct Row
@@ -137,10 +136,9 @@ public sealed class ExplorerPanel
     private void ApplyFilter()
     {
         var text = filter.ToString().Trim();
-        filtering = text.Length > 0;
-        shown = !filtering
-            ? new List<Row>(rows)
-            : TreeFilter.Apply(rows, row => row.Depth, row => row.Name?.IndexOf(text, StringComparison.CurrentCultureIgnoreCase) >= 0);
+        shown = text.Length == 0
+            ? rows
+            : TreeFilter.Apply(rows, row => row.Depth, row => row.Name != null && row.Name.IndexOf(text, StringComparison.CurrentCultureIgnoreCase) >= 0);
     }
 
     /// <summary>The panel, unless the user hid it (<see cref="Config.ShowGridsPanel"/>).</summary>
@@ -166,11 +164,14 @@ public sealed class ExplorerPanel
         var header = new Vector2(area.X + padding, area.Y + ui.Px(17));
         ui.Caption(header, "Grids");
         var total = rows.Count(row => row.Subassembly == null);
+        var filtering = shown != rows;
         var count = !filtering ? $"{total}" : $"{shown.Count(row => row.Subassembly == null)} of {total}";
         ui.Label(new Vector2(area.Right - padding, header.Y), count, Theme.TextFaint, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
 
-        // While it has the keyboard, the editor's keys are off (Ui.KeyboardCaptured)
+        // While it has the keyboard, the editor's keys are off (Ui.KeyboardCaptured). Enter lets go of it, like Esc.
         var rowHeight = RowHeight(ui);
+        if (ui.IsFocused(FilterId) && MyInput.Static.IsNewKeyPressed(MyKeys.Enter))
+            ui.ClearFocus();
         if (ui.TextBox(FilterId, new RectangleF(area.X + padding, area.Y + ui.Px(34), area.Width - 2 * padding, rowHeight), filter, "Filter by name"))
         {
             ApplyFilter();
