@@ -63,7 +63,8 @@ public static class GridRevisions
 
 /// <summary>
 /// Something worked out from a grid's blocks, kept per grid for as long as the grid lives and made again once the
-/// grid has had a block added or removed (<see cref="GridRevisions"/>), or whatever else the revision counts.
+/// grid's revision changes: <see cref="GridRevisions.Of"/> for its blocks, <see cref="GridRevisions.ModelsOf"/> for
+/// their models too.
 /// </summary>
 public sealed class GridCache<T> where T : class
 {
@@ -78,11 +79,11 @@ public sealed class GridCache<T> where T : class
     }
 
     /// <param name="make">Works the value out from the grid as it is now.</param>
-    /// <param name="revisionOf">The revision the value is kept for, <see cref="GridRevisions.Of"/> by default.</param>
-    public GridCache(Func<MyCubeGrid, T> make, Func<MyCubeGrid, int> revisionOf = null)
+    /// <param name="revisionOf">The revision the value is kept for.</param>
+    public GridCache(Func<MyCubeGrid, T> make, Func<MyCubeGrid, int> revisionOf)
     {
         this.make = make;
-        this.revisionOf = revisionOf ?? GridRevisions.Of;
+        this.revisionOf = revisionOf;
     }
 
     public T Of(MyCubeGrid grid)
