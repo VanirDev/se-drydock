@@ -20,12 +20,15 @@ public static class BuilderBlocks
 {
     private static MyCubeBuilder Builder => MyCubeBuilder.Static;
 
+    private static MyCubeBlockDefinition Held => Builder?.IsActivated == true ? Builder.CurrentBlockDefinition : null;
+
     /// <summary>
-    /// The variant group whose palette tile put the block in hand. While a block of that group is in hand, the group's
-    /// tile is in hand too, also after Ctrl + wheel stepped to another of its variants. Every other way of putting a
-    /// block in hand goes through this class (<see cref="SelectBlock"/>, <see cref="ActivateToolbarSlot"/>) and clears it.
+    /// The block a variant group's palette tile put in hand, or the variant Ctrl + wheel stepped to from it. While
+    /// exactly this block is in hand, the group's tile is in hand too. Any other change of the block in hand makes it
+    /// stale: the editor's own ways clear it, and the ones outside the editor (the game's toolbar, putting the block
+    /// away, closing the editor) leave a different block in hand, or none.
     /// </summary>
-    private static MyBlockVariantGroup groupInHand;
+    private static MyCubeBlockDefinition groupPick;
 
     /// <summary>
     /// A palette tile stands for both sizes of its block. Like the size choice of the G menu's info panel, it gives
@@ -34,7 +37,7 @@ public static class BuilderBlocks
     public static void PickTile(MyCubeBlockDefinition tileBlock, MouseRayPlacementProvider placement)
     {
         var builder = Builder;
-        var held = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
+        var held = Held;
 
         MyCubeBlockDefinition block;
         if (IsInHand(tileBlock))
@@ -52,26 +55,24 @@ public static class BuilderBlocks
             SelectBlock(block, placement);
 
         // SelectBlock forgets the pick, so remember it after
-        groupInHand = BlockCatalog.IsVariantGroupTile(tileBlock) ? tileBlock.BlockVariantsGroup : null;
+        groupPick = BlockCatalog.IsVariantGroupTile(tileBlock) ? Held : null;
     }
 
     /// <summary>
     /// The block in hand is this palette tile's block, in either size. A variant group's tile is also in hand while
-    /// another variant of the group is, as long as that tile was the one picked. A tile of a single variant is not in
-    /// hand while its group's tile is.
+    /// another variant of the group is, as long as that tile put it in hand (<see cref="groupPick"/>). A tile of a single
+    /// variant is not in hand while its group's tile is.
     /// </summary>
     public static bool IsInHand(MyCubeBlockDefinition tileBlock)
     {
-        var builder = Builder;
-        var held = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
+        var held = Held;
         if (held == null)
             return false;
 
         if (held == tileBlock || SamePair(held, tileBlock))
             return true;
 
-        return groupInHand != null && held.BlockVariantsGroup == groupInHand && tileBlock.BlockVariantsGroup == groupInHand
-               && BlockCatalog.IsVariantGroupTile(tileBlock);
+        return held == groupPick && tileBlock.BlockVariantsGroup == held.BlockVariantsGroup && BlockCatalog.IsVariantGroupTile(tileBlock);
     }
 
     /// <summary>The block of the same pair in the given size, if it exists and can be used.</summary>
@@ -87,7 +88,7 @@ public static class BuilderBlocks
     /// <summary>Puts exactly this block, in its own size, in hand.</summary>
     public static void SelectBlock(MyCubeBlockDefinition definition, MouseRayPlacementProvider placement)
     {
-        groupInHand = null;
+        groupPick = null;
         CopyPaste.Cancel();
         var builder = Builder;
         if (builder == null || (builder.IsActivated && builder.CurrentBlockDefinition == definition))
@@ -113,7 +114,7 @@ public static class BuilderBlocks
     /// </summary>
     public static void ActivateToolbarSlot(MyToolbar toolbar, int slot)
     {
-        groupInHand = null;
+        groupPick = null;
         toolbar.ActivateItemAtSlot(slot);
     }
 
@@ -165,15 +166,21 @@ public static class BuilderBlocks
         SetVariant(variants[((index + direction) % variants.Count + variants.Count) % variants.Count]);
     }
 
-    /// <summary>Switches the block in hand to another variant of its group, as the game's mouse wheel does.</summary>
+    /// <summary>
+    /// Switches the block in hand to another variant of its group, as the game's mouse wheel does. A block a group's
+    /// palette tile put in hand keeps that tile in hand.
+    /// </summary>
     public static void SetVariant(MyCubeBlockDefinition variant)
     {
         var builder = Builder;
         if (builder?.CubeBuilderState == null)
             return;
 
+        var followsPick = groupPick != null && groupPick == Held;
         UpdateCubeBlockStageDefinition(builder, variant);
         builder.CubeBuilderState.SetCurrentBlockForBlockVariantGroup(MyDefinitionManager.Static.GetDefinitionGroup(variant.BlockPairName));
+        if (followsPick)
+            groupPick = Held;
     }
 
     /// <summary>The variants of the block in hand that can be used, with the game's own filters for its mouse wheel.</summary>
@@ -197,7 +204,7 @@ public static class BuilderBlocks
     /// <summary>A toolbar slot's block is "in hand" if it is the block in hand, its other size, or another variant of it.</summary>
     public static bool IsActiveBlock(MyCubeBlockDefinition slotBlock)
     {
-        var current = Builder?.IsActivated == true ? Builder.CurrentBlockDefinition : null;
+        var current = Held;
         if (current == null || slotBlock == null)
             return false;
 
