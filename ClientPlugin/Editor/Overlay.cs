@@ -82,11 +82,9 @@ public static partial class Overlay
     public static void DrawFindShell(ScreenLines lines, IEnumerable<MySlimBlock> blocks) =>
         DrawShell(lines, blocks.Take(MaxTargetOutlines), FindColor * FindPulse, null, 1.5f, halo: true);
 
-    /// <summary>
-    /// A large target (a big subassembly, a wide paint brush) is shown by its first blocks and its boxes. Selections
-    /// and ghosts bigger than this lose their outlines' dark edges and faint hidden edges, which would cover the blocks.
-    /// </summary>
-    public const int MaxTargetOutlines = 400;
+    // A large target (a big subassembly, a wide paint brush) is shown by its first blocks and its boxes. Selections
+    // and ghosts bigger than this lose their outlines' dark edges and faint hidden edges, which would cover the blocks
+    private const int MaxTargetOutlines = 400;
 
     // The subassemblies among a target's blocks, each with the box around the members it has there
     private static readonly Dictionary<Subassembly, (Sandbox.Game.Entities.MyCubeGrid Grid, BoundingBoxI Box)> TargetBoxes =
@@ -214,6 +212,32 @@ public static partial class Overlay
             DrawSelectionBounds(lines, blocks, color);
         else
             DrawShell(lines, blocks, color, tint, halo: blocks.Count <= MaxTargetOutlines);
+    }
+
+    /// <summary>
+    /// See-through ghosts of blocks to come, as selections are drawn: the shell of each set of cells that
+    /// <paramref name="fits"/> in the ghost colour and of the <paramref name="blocked"/> cells in red, with tinted faces;
+    /// or for more than <paramref name="maxShellCells"/> cells in all, a box around each.
+    /// </summary>
+    public static void DrawGhosts(ScreenLines lines, Sandbox.Game.Entities.MyCubeGrid grid, IReadOnlyList<HashSet<Vector3I>> fits,
+        HashSet<Vector3I> blocked, int maxShellCells)
+    {
+        var count = blocked.Count;
+        foreach (var cells in fits)
+            count += cells.Count;
+
+        if (count > maxShellCells)
+        {
+            foreach (var cells in fits)
+                DrawGhostBox(lines, grid, cells, GhostColor);
+            DrawGhostBox(lines, grid, blocked, RemovalColor);
+            return;
+        }
+
+        var halo = count <= MaxTargetOutlines;
+        foreach (var cells in fits)
+            DrawCellShell(lines, grid, cells, GhostColor, GhostColor * 0.2f, halo: halo);
+        DrawCellShell(lines, grid, blocked, RemovalColor, RemovalColor * 0.2f, halo: halo);
     }
 
     /// <summary>One box per grid around the blocks, in grid space.</summary>
