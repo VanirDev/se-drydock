@@ -23,7 +23,9 @@ public sealed class CursorDrag
     private Vector2 start;
     private Vector2 last;
 
-    // Where the cursor was sent and has not been read since, null while no warp is under way
+    // Where the cursor was sent and has not been read near since, null while no warp is under way. No new warp is sent
+    // while one is under way, so if a warp never lands near its target, the cursor stays where it is for the rest of
+    // the drag and can stop at the edge of the window: a stall, never a drift
     private Vector2? sentTo;
 
     public void Begin(IMyInput input)
@@ -53,8 +55,8 @@ public sealed class CursorDrag
         var middle = input.GetMouseAreaSize() / 2;
         if (!sentTo.HasValue && Strays(position - middle, middle))
         {
-            var target = new Vector2((int)middle.X, (int)middle.Y);
-            input.SetMousePosition((int)target.X, (int)target.Y);
+            var target = Vector2I.Floor(middle);
+            input.SetMousePosition(target.X, target.Y);
             sentTo = target;
         }
 

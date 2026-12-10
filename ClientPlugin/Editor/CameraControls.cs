@@ -100,7 +100,6 @@ public sealed class CameraControls
     {
         if (!input.IsMiddleMousePressed())
         {
-            mouse.End(input);
             EndDrag();
             return;
         }
@@ -116,12 +115,14 @@ public sealed class CameraControls
             camera.Pan(delta, viewportHeight, verticalFov, config.PanSensitivity);
     }
 
+    /// <summary>Ends the drag, whatever ended it, and puts the cursor back where the drag started.</summary>
     public void EndDrag()
     {
         if (drag == DragMode.None)
             return;
 
         drag = DragMode.None;
+        mouse.End(MyInput.Static);
     }
 
     /// <summary>The plain wheel zooms.</summary>
