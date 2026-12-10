@@ -381,7 +381,8 @@ public sealed class Ui
     {
         var rect = new RectangleF(leftCenter.X, leftCenter.Y - Px(7), ChipWidth(text), Px(14));
         Fill(rect, fill);
-        Caption(new Vector2(rect.Center.X + Px(0.5f), rect.Center.Y - Px(0.5f)), text, Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
+        // Centred on the letters: the caption's box has room below them and the tracking after the last one
+        Caption(new Vector2(rect.Center.X - Px(0.25f), rect.Center.Y - Px(1)), text, Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
         return rect.Width;
     }
 
@@ -401,15 +402,21 @@ public sealed class Ui
         var band = rect.Width * 0.35f;
         var left = rect.X - band + (rect.Width + band) * progress;
         var strip = band / strips;
+
+        // Neighbouring strips share their edge, on a pixel the renderer stores as a left edge (see PixelSnap), so
+        // none is moved over by a pixel and leaves a dark line between them
+        var right = (int)Math.Round(rect.Right);
+        int Edge(float x) => Math.Min(PixelSnap.HalfCeiling((int)Math.Round(MathHelper.Clamp(x, rect.X, rect.Right))), right);
+        var from = Edge(left);
         for (var i = 0; i < strips; i++)
         {
-            var from = Math.Max(left + i * strip, rect.X);
-            var to = Math.Min(left + (i + 1) * strip, rect.Right);
+            var to = Edge(left + (i + 1) * strip);
             if (to <= from)
                 continue;
 
             var alpha = 1f - Math.Abs((i + 0.5f) / strips * 2f - 1f);
             Fill(new RectangleF(from, rect.Y, to - from, rect.Height), Theme.Fade(color, alpha));
+            from = to;
         }
     }
 
