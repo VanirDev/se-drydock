@@ -35,9 +35,9 @@ public sealed class CameraControls
     private readonly Action frameTarget;
     private readonly Func<MyCubeGrid> focusGrid;
     private readonly Stopwatch clock = Stopwatch.StartNew();
+    private readonly CursorDrag mouse = new();
 
     private DragMode drag;
-    private Vector2 dragAnchor;
 
     // When the keys last moved the pivot, and the clock at the last key update
     private double lastMoved = double.NegativeInfinity;
@@ -91,7 +91,7 @@ public sealed class CameraControls
             return false;
 
         drag = Orbits(Config.Current.CameraScheme, input.IsAnyShiftKeyPressed()) ? DragMode.Orbit : DragMode.Pan;
-        dragAnchor = input.GetMousePosition();
+        mouse.Begin(input);
         return true;
     }
 
@@ -100,11 +100,12 @@ public sealed class CameraControls
     {
         if (!input.IsMiddleMousePressed())
         {
+            mouse.End(input);
             EndDrag();
             return;
         }
 
-        var delta = input.GetMousePosition() - dragAnchor;
+        var delta = mouse.Step(input);
         if (delta == Vector2.Zero)
             return;
 
@@ -113,9 +114,6 @@ public sealed class CameraControls
             camera.Orbit(delta, config.OrbitSensitivity, config.InvertOrbitY);
         else
             camera.Pan(delta, viewportHeight, verticalFov, config.PanSensitivity);
-
-        // Keep the hidden cursor where the drag started, so the drag never runs into the screen edge
-        input.SetMousePosition((int)dragAnchor.X, (int)dragAnchor.Y);
     }
 
     public void EndDrag()
