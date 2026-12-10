@@ -10,7 +10,7 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// A small card at the bottom right of the editor with the plugin's name and version, which opens the changelog. While
 /// the changelog is unread, a NEW tag leads it and a band of light crosses it shortly after the editor opens, then
-/// every 10 seconds. Made as the editor opens.
+/// every 5 seconds. Made as the editor opens.
 /// </summary>
 public sealed class VersionCard
 {
@@ -20,7 +20,7 @@ public sealed class VersionCard
 
     // The band of light: when it first crosses, how often after that, how long it takes, its colour at its brightest
     private const double FirstSweepMs = 1500;
-    private const double SweepEveryMs = 10000;
+    private const double SweepEveryMs = 5000;
     private const double SweepMs = 700;
     private static readonly Color SweepColor = Theme.Fade(Theme.Accent, 0.22f);
 
