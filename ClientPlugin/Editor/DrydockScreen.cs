@@ -86,7 +86,7 @@ public sealed class DrydockScreen : MyModScreen
         paint = new PaintTool(ui, picker, () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting && topBar.OpenMenu == null,
             () => transform.SetTool(EditTool.Select), ShowMessage);
         commands = new SelectionCommands(selection, ShowMessage, DropTransientState);
-        side = new SidePanel(new PaintPanel(selection, focus, ShowMessage, DropTransientState), paint,
+        side = new SidePanel(ui, new PaintPanel(selection, focus, ShowMessage, DropTransientState), paint,
             () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting);
         undo = new UndoTool(selection, ShowMessage, () => transform.HasWaitingMove && transform.TryCancel(), DropTransientState);
         properties.DeleteRequested += commands.RequestDelete;
@@ -129,6 +129,7 @@ public sealed class DrydockScreen : MyModScreen
         previousCameraMode = session.GetCameraControllerEnum();
         previousSpectatorView = MySpectator.Static.GetViewMatrix();
         DrydockController.CameraBeforeEditor = (previousCameraMode, previousSpectatorView);
+        CameraFov.Begin();
 
         // Third person movement leaves a pending "save camera settings" request that is only processed while
         // the camera is not first person. The editor's camera would process it and store third person for the
@@ -146,7 +147,7 @@ public sealed class DrydockScreen : MyModScreen
             camera.SetFrame(target.WorldMatrix);
             camera.Pivot = target.PositionComp.WorldAABB.Center;
             camera.LookFrom(cameraPosition);
-            camera.FrameBox(target.PositionComp.WorldAABB, VerticalFov);
+            camera.FrameBox(target.PositionComp.WorldAABB, CameraFov.Radians);
         }
         else
         {
@@ -200,6 +201,7 @@ public sealed class DrydockScreen : MyModScreen
         DrydockController.CameraBeforeEditor = null;
         topBar.CloseMenu();
         Scene.LightDirection = null;
+        CameraFov.End();
         MySector.ResetEyeAdaptation = true;
 
         // A paste committed by the end of recording must not select on a closing screen
@@ -369,7 +371,13 @@ public sealed class DrydockScreen : MyModScreen
         if (CopyPaste.IsPasting && !ui.KeyboardCaptured && !CopyPaste.HandleInput(IsMouseOverWorld))
             ShowMessage("The copy can't be pasted here", Color.OrangeRed);
 
-        if (!ui.KeyboardCaptured)
+        if (ui.KeyboardCaptured)
+        {
+            // Enter in the palette's search box takes the first block found. The other keys wait for the next frame,
+            // so the same Enter doesn't also confirm an array or go back into the search box.
+            side.HandleSearchKeys(input);
+        }
+        else
         {
             cameraControls.HandleKeys(input);
             symmetryMenu.HandleKey(input);
@@ -421,7 +429,7 @@ public sealed class DrydockScreen : MyModScreen
     {
         if (cameraControls.IsDragging)
         {
-            cameraControls.ContinueDrag(input, ViewportHeight, VerticalFov);
+            cameraControls.ContinueDrag(input, ViewportHeight, CameraFov.Radians);
             return;
         }
 
@@ -510,6 +518,13 @@ public sealed class DrydockScreen : MyModScreen
         if (clipboard.HandleKeys(input))
             return;
 
+        // Enter confirms a waiting array; otherwise it searches the block palette, also with a block in hand
+        if (!transform.HasWaitingMove && IsPlain(input) && input.IsNewKeyPressed(MyKeys.Enter))
+        {
+            side.FocusSearch();
+            return;
+        }
+
         // The tool keys. While a move waits, the other selection keys wait.
         if (transform.HandleKeys(input))
             return;
@@ -532,11 +547,20 @@ public sealed class DrydockScreen : MyModScreen
         CopyPaste.Cancel();
     }
 
+    /// <summary>No Ctrl, Alt or Shift is held.</summary>
+    private static bool IsPlain(IMyInput input) =>
+        !input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && !input.IsAnyShiftKeyPressed();
+
     private void HandlePanelKeys(IMyInput input)
     {
-        var plain = !input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && !input.IsAnyShiftKeyPressed();
-        if (plain && input.IsNewKeyPressed(MyKeys.G))
-            topBar.ToggleSidePanel();
+        // G for the panel at the left, Shift + G for the grids panel at the right
+        if (!input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && input.IsNewKeyPressed(MyKeys.G))
+        {
+            if (input.IsAnyShiftKeyPressed())
+                topBar.ToggleGridsPanel();
+            else
+                topBar.ToggleSidePanel();
+        }
 #if DEBUG
         if (input.IsAnyCtrlKeyPressed() && input.IsAnyAltKeyPressed() && input.IsNewKeyPressed(MyKeys.D))
             showDiagnostics = !showDiagnostics;
@@ -549,7 +573,7 @@ public sealed class DrydockScreen : MyModScreen
 
     protected override void OnDraw(float transitionAlpha)
     {
-        ui.Begin();
+        ui.Begin(Config.Current.UiScale);
 
         // The ghost block follows the cursor, hide it while the cursor is over the editor's panels and toolbar
         var dragging = cameraControls.IsDragging;
@@ -594,7 +618,7 @@ public sealed class DrydockScreen : MyModScreen
         if (current != null)
             lastBlock = current;
 
-        side.Draw(ui, layout.Side, current);
+        side.Draw(layout.Side, current);
         explorer.Draw(ui, layout.Explorer, focus, selection);
         properties.Draw(ui, layout.Properties);
         VersionCard.Draw(ui, layout.Margin);
@@ -669,7 +693,7 @@ public sealed class DrydockScreen : MyModScreen
             return;
 
         camera.SetFrame(target.WorldMatrix);
-        camera.FrameBox(target.PositionComp.WorldAABB, VerticalFov);
+        camera.FrameBox(target.PositionComp.WorldAABB, CameraFov.Radians);
     }
 
     /// <summary>Makes the grid the one being edited and centres the camera on it. Its blocks stay selected one by one.</summary>
@@ -697,8 +721,6 @@ public sealed class DrydockScreen : MyModScreen
 
     private static readonly HarmonyLib.AccessTools.FieldRef<MyThirdPersonSpectator, bool> ThirdPersonSaveSettingsPending =
         HarmonyLib.AccessTools.FieldRefAccess<MyThirdPersonSpectator, bool>("m_saveSettings");
-
-    private static float VerticalFov => MySector.MainCamera?.FieldOfView ?? MathHelper.ToRadians(70);
 
     private static float ViewportHeight => MySector.MainCamera?.Viewport.Height ?? 1080f;
 }

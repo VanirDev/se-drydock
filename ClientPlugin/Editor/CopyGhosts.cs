@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Sandbox.Game.Entities;
 using VRageMath;
 
@@ -42,20 +41,8 @@ public sealed class CopyGhosts
             Work(grid, blocks());
         }
 
-        if (target == null)
-            return;
-
-        if (fits.Sum(cells => cells.Count) + blocked.Count > maxShellCells)
-        {
-            foreach (var cells in fits)
-                Overlay.DrawGhostBox(lines, target, cells, Overlay.GhostColor);
-            Overlay.DrawGhostBox(lines, target, blocked, Overlay.RemovalColor);
-            return;
-        }
-
-        foreach (var cells in fits)
-            Overlay.DrawGhost(lines, target, cells, Overlay.GhostColor);
-        Overlay.DrawGhost(lines, target, blocked, Overlay.RemovalColor);
+        if (target != null)
+            Overlay.DrawGhosts(lines, target, fits, blocked, maxShellCells);
     }
 
     private void Work(MyCubeGrid grid, IReadOnlyList<SymmetricCopies.Placement> blocks)

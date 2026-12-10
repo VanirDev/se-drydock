@@ -5,10 +5,19 @@ using VRageMath;
 
 namespace ClientPlugin.Editor;
 
-/// <summary>The top bar's Settings menu: where the bar goes, how the camera moves, and whether selected blocks are tinted.</summary>
+/// <summary>
+/// The top bar's Settings menu: where the bar goes, the size of the UI and the palette, how the camera moves, and whether
+/// selected blocks are tinted.
+/// </summary>
 public sealed class SettingsMenu : IBarMenu
 {
     private readonly Ui ui;
+
+    private const string AppliesOnRelease = ". Applies when you let go";
+
+    // A size slider being dragged, and the value it will set when it is let go
+    private string sizeSliderId;
+    private float sizeSliderValue;
 
     public SettingsMenu(Ui ui)
     {
@@ -25,6 +34,12 @@ public sealed class SettingsMenu : IBarMenu
                 Config.Current.TopBarPosition, value => Config.Current.TopBarPosition = value,
                 value => value == TopBarPosition.Top ? "A row at the top of the screen" : "A column at the left, next to the side panel"))
             .Add(ui.Px(8))
+            .Add(rowHeight, row => SizeSlider(row, "settings.uiscale", "UI scale", Config.Current.UiScale, Config.UiScaleMin, Config.UiScaleMax,
+                Config.UiScaleDescription + AppliesOnRelease, value => Config.Current.UiScale = value))
+            .Add(ui.Px(8))
+            .Add(rowHeight, row => SizeSlider(row, "settings.palettewidth", "Palette", Config.Current.PaletteWidth, Config.PaletteWidthMin, Config.PaletteWidthMax,
+                Config.PaletteWidthDescription + AppliesOnRelease, value => Config.Current.PaletteWidth = value))
+            .Add(ui.Px(8))
             .Add(rowHeight, row => Choices(row, "Camera", new[] { ("Blender", CameraScheme.Blender), ("Fusion 360", CameraScheme.Fusion360) },
                 Config.Current.CameraScheme, value => Config.Current.CameraScheme = value, CameraControls.Describe))
             .Add(ui.Px(8))
@@ -33,6 +48,27 @@ public sealed class SettingsMenu : IBarMenu
             .Add(ui.Px(8))
             .Add(rowHeight, row => Config.Current.SelectionTint = ui.Checkbox(row, "Tint selected blocks", Config.Current.SelectionTint,
                 Config.SelectionTintDescription));
+    }
+
+    /// <summary>
+    /// A slider in steps of 5% for a size that moves this menu: the UI's scale resizes it, the palette's width moves the
+    /// tool bar it hangs from when the bar is at the left. So the track doesn't move under the cursor, the value is
+    /// only set when the slider is let go.
+    /// </summary>
+    private void SizeSlider(RectangleF row, string id, string label, float value, float min, float max, string hint, Action<float> set)
+    {
+        var shown = sizeSliderId == id ? sizeSliderValue : value;
+        var dragged = (float)Math.Round(ui.Slider(id, row, label, shown, min, max, "0%", hint) * 20) / 20;
+        if (ui.IsSliding(id))
+        {
+            sizeSliderId = id;
+            sizeSliderValue = dragged;
+        }
+        else if (sizeSliderId == id)
+        {
+            sizeSliderId = null;
+            set(sizeSliderValue);
+        }
     }
 
     /// <summary>A label and a button for each choice, the chosen one marked.</summary>

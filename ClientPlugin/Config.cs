@@ -6,6 +6,7 @@ using ClientPlugin.Settings;
 using ClientPlugin.Settings.Elements;
 using ClientPlugin.Settings.Tools;
 using VRage.Input;
+using VRageMath;
 
 namespace ClientPlugin;
 
@@ -30,9 +31,13 @@ public class Config : INotifyPropertyChanged
     private bool paintSurfaceOnly = true;
     private bool selectionTint = true;
     private bool showSidePanel = true;
+    private bool showGridsPanel = true;
     private TopBarPosition topBarPosition = TopBarPosition.Top;
     private CameraScheme cameraScheme = CameraScheme.Blender;
     private float moveSpeed = 1f;
+    private float uiScale = 1f;
+    private float paletteWidth = 1f;
+    private float fieldOfView;
 
     #endregion
 
@@ -55,11 +60,40 @@ public class Config : INotifyPropertyChanged
         set => SetField(ref showSidePanel, value);
     }
 
+    [Checkbox(description: "Show the grids panel at the top right of the editor (Shift + G shows and hides it)")]
+    public bool ShowGridsPanel
+    {
+        get => showGridsPanel;
+        set => SetField(ref showGridsPanel, value);
+    }
+
     [Dropdown(description: "Where the editor's tool bar goes: centred at the top of the screen, or down the left, next to the side panel")]
     public TopBarPosition TopBarPosition
     {
         get => topBarPosition;
         set => SetField(ref topBarPosition, value);
+    }
+
+    public const float UiScaleMin = 0.5f;
+    public const float UiScaleMax = 1.5f;
+    public const string UiScaleDescription = "Size of the editor's panels, buttons and text, on top of the screen's resolution (100% is the size at 1080p scaled to the screen)";
+
+    [Slider(UiScaleMin, UiScaleMax, 0.05f, SliderAttribute.SliderType.Float, label: "UI scale", description: UiScaleDescription)]
+    public float UiScale
+    {
+        get => uiScale;
+        set => SetField(ref uiScale, MathHelper.Clamp(value, UiScaleMin, UiScaleMax));
+    }
+
+    public const float PaletteWidthMin = 0.7f;
+    public const float PaletteWidthMax = 1.6f;
+    public const string PaletteWidthDescription = "Width of the block palette and the paint panel at the left of the editor, wider gives bigger block tiles";
+
+    [Slider(PaletteWidthMin, PaletteWidthMax, 0.05f, SliderAttribute.SliderType.Float, description: PaletteWidthDescription)]
+    public float PaletteWidth
+    {
+        get => paletteWidth;
+        set => SetField(ref paletteWidth, MathHelper.Clamp(value, PaletteWidthMin, PaletteWidthMax));
     }
 
     [Separator("Camera")]
@@ -167,7 +201,7 @@ public class Config : INotifyPropertyChanged
     }
 
     [Separator("Paint tool")]
-    [Slider(0f, PaintTool.MaxRadius, 1f, SliderAttribute.SliderType.Integer, description: "How far around the cursor the Paint tool paints, in blocks")]
+    [Slider(0f, PaintTool.MaxRadius, 1f, SliderAttribute.SliderType.Integer, description: "How far around the block under the cursor the Paint tool paints, in blocks")]
     public float PaintRadius
     {
         get => paintRadius;
@@ -190,6 +224,17 @@ public class Config : INotifyPropertyChanged
     {
         get => selectionTint;
         set => SetField(ref selectionTint, value);
+    }
+
+    /// <summary>
+    /// The editor camera's vertical field of view in degrees, set with the View menu's slider. 0 follows the game's
+    /// Field of view option. Not clamped here: the widest angle depends on the screen's shape, so
+    /// <see cref="CameraFov.Degrees"/> clamps it when it is used.
+    /// </summary>
+    public float FieldOfView
+    {
+        get => fieldOfView;
+        set => SetField(ref fieldOfView, value);
     }
 
     #endregion

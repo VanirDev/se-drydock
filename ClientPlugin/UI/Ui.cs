@@ -56,8 +56,11 @@ public sealed class Ui
     /// <summary>Full screen in pixels.</summary>
     public RectangleF Screen { get; private set; }
 
-    /// <summary>Layout scale, 1 at 1080p.</summary>
+    /// <summary>Layout scale: 1 at 1080p, times <see cref="Zoom"/>.</summary>
     public float Scale { get; private set; } = 1f;
+
+    /// <summary>The user's scale on top of the screen's, which text is drawn at too.</summary>
+    public float Zoom { get; private set; } = 1f;
 
     public Vector2 Mouse { get; private set; }
     public bool HasMouse { get; private set; }
@@ -70,11 +73,18 @@ public sealed class Ui
 
     public float LineHeight => MeasureText("Ag").Y;
 
-    public void Begin()
+    /// <param name="zoom">The user's scale on top of the screen's, 1 for the size at 1080p scaled to the screen.</param>
+    public void Begin(float zoom)
     {
         var fullscreen = MyGuiManager.GetFullscreenRectangle();
         Screen = new RectangleF(fullscreen.X, fullscreen.Y, fullscreen.Width, fullscreen.Height);
-        Scale = Screen.Height / 1080f;
+        Zoom = zoom;
+        var scale = Screen.Height / 1080f * zoom;
+
+        // The icons are drawn one texel to a pixel from textures made for each size, the ones for the old sizes go
+        if (scale != Scale)
+            Icons.Release();
+        Scale = scale;
 
         HasMouse = MyScreenSpace.TryGetCursorPositionPixels(out var mouse);
         Mouse = mouse;
@@ -175,12 +185,24 @@ public sealed class Ui
 
     public void ClearFocus() => focusedId = null;
 
+    /// <summary>Gives the text box with this id the keyboard, with its text selected, so typing replaces it.</summary>
+    public void Focus(string id)
+    {
+        if (!textFields.TryGetValue(id, out var state))
+            textFields[id] = state = new TextFieldState();
+
+        // The caret is clamped to the end of the text when the box is drawn
+        state.Anchor = 0;
+        state.Caret = int.MaxValue;
+        focusedId = id;
+    }
+
     /// <summary>The text box with this id has the keyboard.</summary>
     public bool IsFocused(string id) => focusedId == id;
 
     public void Hint(string text)
     {
-        tooltip = text == null ? null : new Tooltip(text);
+        tooltip = text;
         tooltipAt = null;
     }
 
@@ -316,13 +338,13 @@ public sealed class Ui
         if (string.IsNullOrEmpty(text))
             return;
 
-        MyScreenSpaceText.DrawPixels(Theme.Font, text, position, scale, color ?? Theme.Text, align, maxWidth);
+        MyScreenSpaceText.DrawPixels(Theme.Font, text, position, scale * Zoom, color ?? Theme.Text, align, maxWidth);
     }
 
     public Vector2 MeasureText(string text, float scale = Theme.TextScale)
     {
         measureBuffer.Clear().Append(text);
-        return MyScreenSpaceText.MeasurePixels(Theme.Font, measureBuffer, scale);
+        return MyScreenSpaceText.MeasurePixels(Theme.Font, measureBuffer, scale * Zoom);
     }
 
     /// <summary>
@@ -481,7 +503,7 @@ public sealed class Ui
     /// bottom while active. Returns true on the frame it is clicked.
     /// </summary>
     public bool ToolButton(RectangleF rect, string label, bool active = false, string hint = null) =>
-        ToolButton(rect, label, null, active, hint, null, null, accent: true, accentLeft: false, faded: false);
+        ToolButton(rect, label, null, active, hint, null, accent: true, accentLeft: false, faded: false);
 
     /// <summary>
     /// A <see cref="ToolButton(RectangleF, string, bool, string)"/> with an icon, or nothing to draw something else
@@ -491,11 +513,11 @@ public sealed class Ui
     /// A <paramref name="faded"/> icon has nothing to do now (Redo with nothing to redo).
     /// </summary>
     public bool ToolButton(RectangleF rect, Icon? icon, bool active, Tooltip hint, Vector2 hintAt, bool accent = true, bool accentLeft = false, bool faded = false) =>
-        ToolButton(rect, null, icon, active, null, hint, hintAt, accent, accentLeft, faded);
+        ToolButton(rect, null, icon, active, hint, hintAt, accent, accentLeft, faded);
 
-    private bool ToolButton(RectangleF rect, string label, Icon? icon, bool active, string hint, Tooltip tooltip, Vector2? hintAt, bool accent, bool accentLeft, bool faded)
+    private bool ToolButton(RectangleF rect, string label, Icon? icon, bool active, Tooltip hint, Vector2? hintAt, bool accent, bool accentLeft, bool faded)
     {
-        var hovered = Interact(rect, hint, tooltip, hintAt);
+        var hovered = Interact(rect, hint, hintAt);
         if (active || hovered)
             Fill(rect, hovered && MyInput.Static.IsLeftMousePressed() ? Theme.ButtonPressed : active ? Theme.ButtonActive : Theme.ButtonHover);
         if (active && accent)
@@ -575,7 +597,10 @@ public sealed class Ui
         Label(new Vector2(rect.X, rect.Center.Y), label, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
         var track = new RectangleF(rect.X + labelWidth, rect.Y, rect.Width - labelWidth - valueWidth, rect.Height);
-        hovered = Interact(track, hint);
+
+        // The knob sits on the track's ends at the minimum and maximum, the area that grabs it reaches past them a little
+        var grab = Math.Max(3f, Px(6));
+        hovered = Interact(new RectangleF(track.X - grab, track.Y, track.Width + 2 * grab, track.Height), hint);
         if (hovered && MyInput.Static.IsNewLeftMousePressed())
             activeSlider = id;
 
@@ -829,15 +854,15 @@ public sealed class Ui
     #endregion
 
     /// <summary>Whether the mouse is over the widget; if it is, the mouse is over the UI and the widget's tooltip shows.</summary>
-    private bool Interact(RectangleF rect, string hint, Tooltip tooltip = null, Vector2? hintAt = null)
+    private bool Interact(RectangleF rect, Tooltip hint, Vector2? hintAt = null)
     {
         var hovered = IsHovered(rect);
         if (hovered)
         {
             overUiThisFrame = true;
-            if (tooltip != null || hint != null)
+            if (hint != null)
             {
-                this.tooltip = tooltip ?? new Tooltip(hint);
+                tooltip = hint;
                 tooltipAt = hintAt;
             }
         }

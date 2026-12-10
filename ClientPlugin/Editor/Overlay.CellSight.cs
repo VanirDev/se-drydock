@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Sandbox.Game.Entities;
 using Sandbox.Game.World;
 using VRageMath;
@@ -28,18 +29,34 @@ public static partial class Overlay
         private readonly Vector3D low;
         private readonly Vector3D high;
 
-        /// <summary>What of the grid's blocks the camera sees from where it is now.</summary>
-        public CellSight(MyCubeGrid grid)
+        // The sight of each grid's blocks, kept until the camera or the grid moves or the grid's blocks change
+        private sealed class KeptSight
         {
-            occupancy = Occupancy.Of(grid);
-            unbuilt = null;
-            worldToCells = MatrixD.Invert(WorldOf(grid)) * MatrixD.CreateScale(1.0 / grid.GridSize);
+            public Occupancy Occupancy;
+            public MatrixD World;
+            public Vector3D? Camera;
+            public CellSight Sight;
+        }
+
+        private static readonly ConditionalWeakTable<MyCubeGrid, KeptSight> KeptSights = new ConditionalWeakTable<MyCubeGrid, KeptSight>();
+
+        /// <summary>What of the grid's blocks the camera sees from where it is now.</summary>
+        public static CellSight Of(MyCubeGrid grid)
+        {
+            var occupancy = Occupancy.Of(grid);
+            var world = WorldOf(grid);
             var position = MySector.MainCamera?.Position;
-            camera = position.HasValue ? Vector3D.Transform(position.Value, worldToCells) : null;
-            min = occupancy.Min;
-            max = occupancy.Max;
-            low = (Vector3D)min - 0.5;
-            high = (Vector3D)max + 0.5;
+            var kept = KeptSights.GetOrCreateValue(grid);
+            if (kept.Occupancy == occupancy && kept.World.Equals(world) && Nullable.Equals(kept.Camera, position))
+                return kept.Sight;
+
+            var worldToCells = MatrixD.Invert(world) * MatrixD.CreateScale(1.0 / grid.GridSize);
+            Vector3D? camera = position.HasValue ? Vector3D.Transform(position.Value, worldToCells) : null;
+            kept.Occupancy = occupancy;
+            kept.World = world;
+            kept.Camera = position;
+            kept.Sight = new CellSight(occupancy, null, occupancy.Min, occupancy.Max, worldToCells, camera);
+            return kept.Sight;
         }
 
         /// <param name="unbuilt">Cells no block is in that hide what is behind them too.</param>

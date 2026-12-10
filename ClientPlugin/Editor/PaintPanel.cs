@@ -14,7 +14,7 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// The Paint tool's panel, in place of the block palette: the game colour picker's contents (colour slots, hue,
 /// saturation, value, hex, skins, apply colour and apply skin), the colours and skins in use on the focused grid and
-/// its subgrids, most used first, and painting all of them.
+/// its subgrids, most used first, and painting every block of the focused grid.
 /// <para>
 /// The picker edits the selected colour slot, or the colour in use picked in the list. Then every block with that
 /// colour and skin changes with it while the sliders move, one undo step per drag.
@@ -262,11 +262,14 @@ public sealed class PaintPanel
             "Painting changes skin. Same switch as in the colour picker");
         y += rowHeight + ui.Px(6);
 
-        var total = uses.Sum(use => use.Blocks.Count);
+        var grid = focus.Grid;
+        var total = grid?.BlocksCount ?? 0;
         var label = $"Paint all {Counts.Blocks(total)}";
-        if (ui.Button(new RectangleF(x, y, width, rowHeight), label, hint: "Paint every block of the grid you are editing and its subgrids with the colour and skin of the selected slot")
+        if (ui.Button(new RectangleF(x, y, width, rowHeight), label,
+                hint: "Paint every block of the grid you are editing, not its subgrids, with the colour and skin of the selected slot, in one undo step. "
+                      + "Ctrl + Shift + click in the world paints the grid under the cursor")
             && total > 0)
-            PaintAll();
+            PaintGrid(grid);
 
         return y + rowHeight + ui.Px(14);
     }
@@ -351,10 +354,15 @@ public sealed class PaintPanel
         if (icon != null && use.Skin != MyStringHash.NullOrEmpty)
             ui.TextureLayers(iconRect, new[] { icon }, Color.White);
 
+        // The colour and skin take the room the block count leaves
         var text = $"{ColorPalette.Hex(use.Color)}   {ColorPalette.SkinName(use.Skin)}";
+        var count = use.Blocks.Count.ToString("N0");
         var textColor = picked || isHovered ? Theme.TextBright : Theme.Text;
-        ui.Label(new Vector2(iconRect.Right + ui.Px(8), rect.Center.Y), text, textColor, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, rect.Width - ui.Px(180));
-        ui.Label(new Vector2(rect.Right - ui.Px(8), rect.Center.Y), use.Blocks.Count.ToString("N0"), textColor, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+        var textX = iconRect.Right + ui.Px(8);
+        var countRight = rect.Right - ui.Px(8);
+        ui.Label(new Vector2(textX, rect.Center.Y), text, textColor, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER,
+            Math.Max(0, countRight - ui.MeasureText(count).X - ui.Px(12) - textX));
+        ui.Label(new Vector2(countRight, rect.Center.Y), count, textColor, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
 
         if (isHovered)
             ui.Hint(picked ? "Click to stop editing it" : "Click to edit this colour with the picker: every block with it changes as you go");
@@ -524,7 +532,14 @@ public sealed class PaintPanel
         return count;
     }
 
-    private void PaintAll() => PaintBlocks(focus.Grids().SelectMany(grid => grid.GetBlocks()).ToList(), "Painted every block");
+    /// <summary>Paints every block of the grid, not its subgrids, in one undo step (Paint all, Ctrl + Shift + click).</summary>
+    public void PaintGrid(MyCubeGrid grid)
+    {
+        if (grid == null || grid.MarkedForClose)
+            return;
+
+        PaintBlocks(grid.GetBlocks().ToList(), $"Painted all of {grid.DisplayName}");
+    }
 
     private void PaintUse(ColorUse use) => PaintBlocks(use.Blocks.ToList(), null);
 

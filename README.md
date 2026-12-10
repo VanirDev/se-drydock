@@ -21,7 +21,8 @@ mouse layout? Switch to it in Settings.
 
 Pick a block from the palette or toolbar, click to place it and right click to take one off.
 Ctrl-drag lays a line, Ctrl+Shift-drag fills a rectangle, and Alt + click grabs whatever block is
-under the cursor.
+under the cursor. Enter jumps to the palette's search box: type part of a name, and Enter again puts
+the first block found in hand.
 
 ![Placing armour blocks and slopes](https://github.com/VanirDev/se-drydock/raw/media/readme/placing.gif)
 
@@ -54,8 +55,8 @@ where one won't fit.
 ## Paint by colour
 
 The paint panel lists every colour and skin on the ship, most used first. Pick one, drag the
-picker, and every block in that colour changes as you go. There's also a brush with a radius, and an
-eyedropper on Alt.
+picker, and every block in that colour changes as you go. There's also a brush with a radius, an
+eyedropper on Alt, and Paint all (or Ctrl + Shift + click, like the game) for the whole grid.
 
 ![Recolouring a ship from the paint panel](https://github.com/VanirDev/se-drydock/raw/media/readme/painting.gif)
 
@@ -63,8 +64,9 @@ eyedropper on Alt.
 
 - Undo and redo for every edit, movement, selection for 200 changes
 - Copy and paste that snaps onto grids like the game's own paste
-- A grids panel listing every grid and its subassemblies
+- A grids panel listing every grid and its subassemblies, with a filter by name, that hides with Shift+G
 - Plain grey or white backdrops and adjustable lighting for clean screenshots
+- The editor's own field of view, from a narrow, flat look to a wide one, without changing the game's
 - Grids don't split while you work. When you leave, Drydock asks before it lets loose pieces go
 
 ## Get started

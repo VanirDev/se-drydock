@@ -372,14 +372,10 @@ public static partial class Overlay
     }
 
     /// <summary>Where blocks will go: the symmetric colour.</summary>
-    public static readonly Color GhostColor = new Color(60, 255, 215);
+    private static readonly Color GhostColor = new Color(60, 255, 215);
 
     /// <summary>What will be removed, or a copy that won't fit.</summary>
     public static readonly Color RemovalColor = new Color(255, 60, 50);
-
-    /// <summary>A see-through ghost of blocks to come: the shell of their cells, with tinted faces.</summary>
-    public static void DrawGhost(ScreenLines lines, MyCubeGrid grid, ICollection<Vector3I> cells, Color color) =>
-        DrawCellShell(lines, grid, cells, color, color * 0.2f, halo: true);
 
     /// <summary>A box around cells of the grid, for more cells than a ghost is drawn for.</summary>
     public static void DrawGhostBox(ScreenLines lines, MyCubeGrid grid, ICollection<Vector3I> cells, Color color)
