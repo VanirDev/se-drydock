@@ -30,7 +30,7 @@ public static partial class Overlay
         private readonly Vector3D high;
 
         // The sight of each grid's blocks, kept until the camera or the grid moves or the grid's blocks change
-        private sealed class Kept
+        private sealed class KeptSight
         {
             public Occupancy Occupancy;
             public MatrixD World;
@@ -38,7 +38,7 @@ public static partial class Overlay
             public CellSight Sight;
         }
 
-        private static readonly ConditionalWeakTable<MyCubeGrid, Kept> KeptSights = new ConditionalWeakTable<MyCubeGrid, Kept>();
+        private static readonly ConditionalWeakTable<MyCubeGrid, KeptSight> KeptSights = new ConditionalWeakTable<MyCubeGrid, KeptSight>();
 
         /// <summary>What of the grid's blocks the camera sees from where it is now.</summary>
         public static CellSight Of(MyCubeGrid grid)
