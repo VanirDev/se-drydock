@@ -12,7 +12,7 @@ using VRageMath;
 namespace ClientPlugin.Editor;
 
 /// <summary>
-/// The Paint tool: paints the blocks where the cursor ray hits the grid, within a radius around the hit point, with
+/// The Paint tool: paints the block the cursor ray hits, and with a radius the blocks around its cell, with
 /// the colour and skin from the game's colour picker. While hovering, the blocks that would be painted already show
 /// the new colour and skin; nothing is kept until the click. Dragging keeps painting, one undo step per stroke.
 /// <para>
@@ -37,7 +37,7 @@ public sealed class PaintTool
     private SymmetrySplit targetSplit = SymmetrySplit.None;
     private readonly HashSet<MySlimBlock> stroke = new HashSet<MySlimBlock>();
     private MyCubeGrid targetGrid;
-    private Vector3D targetPoint;
+    private MySlimBlock targetBlock;
     private int targetRadius = -1;
     private bool targetSurface;
     private Vector3I targetFacing;
@@ -144,7 +144,7 @@ public sealed class PaintTool
             return;
         }
 
-        FindTargets(picker.Grid, picker.Block, picker.HitPosition, Facing(picker.Grid, picker.HitNormal));
+        FindTargets(picker.Grid, picker.Block, Facing(picker.Grid, picker.HitNormal));
         if (IsStroking)
             PaintTargets();
         else
@@ -274,19 +274,18 @@ public sealed class PaintTool
         return new Vector3I(0, 0, Math.Sign(local.Z));
     }
 
-    private void FindTargets(MyCubeGrid grid, MySlimBlock block, Vector3D point, Vector3I facing)
+    private void FindTargets(MyCubeGrid grid, MySlimBlock block, Vector3I facing)
     {
         var radius = Radius;
         var surface = SurfaceOnly;
-        var size = grid.GridSize;
 
-        // Worked out again only when the cursor moved a fair part of a cell, or the settings changed
-        if (grid == targetGrid && radius == targetRadius && surface == targetSurface && facing == targetFacing && Vector3D.DistanceSquared(point, targetPoint) < size * size * 0.04
+        // Worked out again only when the cursor is on another block or face, or the settings changed
+        if (grid == targetGrid && block == targetBlock && radius == targetRadius && surface == targetSurface && facing == targetFacing
             && targets.Count > 0 && targets.All(SlimBlocks.IsLive))
             return;
 
         targetGrid = grid;
-        targetPoint = point;
+        targetBlock = block;
         targetRadius = radius;
         targetSurface = surface;
         targetFacing = facing;
@@ -299,11 +298,12 @@ public sealed class PaintTool
             return;
         }
 
-        // Cells whose centres are within the radius (in cells, plus half a cell) of the hit point
-        var local = Vector3D.Transform(point, grid.PositionComp.WorldMatrixNormalizedInv) / size;
+        // Cells whose centres are within the radius (in cells, plus half a cell) of the block's cell, like the game's
+        // painting, which centres its brush on the block's position: the same shape wherever on the block the cursor is
+        var center = block.Position;
         var reach = radius + 0.5;
-        var min = Vector3I.Floor(local - reach);
-        var max = Vector3I.Ceiling(local + reach);
+        var min = center - new Vector3I(radius);
+        var max = center + new Vector3I(radius);
         var found = new HashSet<MySlimBlock> { block };
         targets.Add(block);
         for (var x = min.X; x <= max.X; x++)
@@ -311,7 +311,8 @@ public sealed class PaintTool
         for (var z = min.Z; z <= max.Z; z++)
         {
             var cell = new Vector3I(x, y, z);
-            if (Vector3D.DistanceSquared(cell, local) > reach * reach)
+            var offset = cell - center;
+            if (offset.X * offset.X + offset.Y * offset.Y + offset.Z * offset.Z > reach * reach)
                 continue;
 
             var other = grid.GetCubeBlock(cell);
@@ -479,7 +480,7 @@ public sealed class PaintTool
         var y = rect.Y + padding;
         var sliderWidth = ui.Px(250);
         var radius = ui.Slider("paint.radius", new RectangleF(x, y, sliderWidth, rowHeight), "Radius", Radius, 0, MaxRadius, "0",
-            "How far around the cursor blocks get painted, in blocks (Shift + wheel, [ and ])");
+            "How far around the block under the cursor blocks get painted, in blocks (Shift + wheel, [ and ])");
         Radius = (int)Math.Round(radius);
         x += sliderWidth + gap;
 
