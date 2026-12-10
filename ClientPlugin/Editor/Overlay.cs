@@ -82,9 +82,11 @@ public static partial class Overlay
     public static void DrawFindShell(ScreenLines lines, IEnumerable<MySlimBlock> blocks) =>
         DrawShell(lines, blocks.Take(MaxTargetOutlines), FindColor * FindPulse, null, 1.5f, halo: true);
 
-    // A large target (a big subassembly, a wide paint brush) is shown by its first blocks and its boxes. Selections
-    // bigger than this lose their outlines' dark edges and faint hidden edges, which would cover the blocks
-    private const int MaxTargetOutlines = 400;
+    /// <summary>
+    /// A large target (a big subassembly, a wide paint brush) is shown by its first blocks and its boxes. Selections
+    /// and ghosts bigger than this lose their outlines' dark edges and faint hidden edges, which would cover the blocks.
+    /// </summary>
+    public const int MaxTargetOutlines = 400;
 
     // The subassemblies among a target's blocks, each with the box around the members it has there
     private static readonly Dictionary<Subassembly, (Sandbox.Game.Entities.MyCubeGrid Grid, BoundingBoxI Box)> TargetBoxes =

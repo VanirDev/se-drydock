@@ -377,9 +377,12 @@ public static partial class Overlay
     /// <summary>What will be removed, or a copy that won't fit.</summary>
     public static readonly Color RemovalColor = new Color(255, 60, 50);
 
-    /// <summary>A see-through ghost of blocks to come: the shell of their cells, with tinted faces.</summary>
-    public static void DrawGhost(ScreenLines lines, MyCubeGrid grid, ICollection<Vector3I> cells, Color color) =>
-        DrawCellShell(lines, grid, cells, color, color * 0.2f, halo: true);
+    /// <summary>
+    /// A see-through ghost of blocks to come: the shell of their cells, with tinted faces, and with a
+    /// <paramref name="halo"/> (<see cref="DrawShell"/>) unless the ghost is big.
+    /// </summary>
+    public static void DrawGhost(ScreenLines lines, MyCubeGrid grid, ICollection<Vector3I> cells, Color color, bool halo) =>
+        DrawCellShell(lines, grid, cells, color, color * 0.2f, halo: halo);
 
     /// <summary>A box around cells of the grid, for more cells than a ghost is drawn for.</summary>
     public static void DrawGhostBox(ScreenLines lines, MyCubeGrid grid, ICollection<Vector3I> cells, Color color)

@@ -45,7 +45,8 @@ public sealed class CopyGhosts
         if (target == null)
             return;
 
-        if (fits.Sum(cells => cells.Count) + blocked.Count > maxShellCells)
+        var count = fits.Sum(cells => cells.Count) + blocked.Count;
+        if (count > maxShellCells)
         {
             foreach (var cells in fits)
                 Overlay.DrawGhostBox(lines, target, cells, Overlay.GhostColor);
@@ -53,9 +54,11 @@ public sealed class CopyGhosts
             return;
         }
 
+        // As for selections, big ghosts have no faint hidden edges, which would cover the blocks in a mesh of lines
+        var halo = count <= Overlay.MaxTargetOutlines;
         foreach (var cells in fits)
-            Overlay.DrawGhost(lines, target, cells, Overlay.GhostColor);
-        Overlay.DrawGhost(lines, target, blocked, Overlay.RemovalColor);
+            Overlay.DrawGhost(lines, target, cells, Overlay.GhostColor, halo);
+        Overlay.DrawGhost(lines, target, blocked, Overlay.RemovalColor, halo);
     }
 
     private void Work(MyCubeGrid grid, IReadOnlyList<SymmetricCopies.Placement> blocks)
