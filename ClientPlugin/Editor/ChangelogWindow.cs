@@ -24,7 +24,7 @@ public sealed class ChangelogWindow
     private float builtWidth;
     private float scroll;
 
-    // The newest release is tagged NEW in the window when it was unread as the window opened
+    // The newest release is tagged NEW in the window when it was unread as the window opened, or is a week old at most
     private bool tagNewest;
 
     public ChangelogWindow(Ui ui)
@@ -56,7 +56,7 @@ public sealed class ChangelogWindow
         // After the window, so the click that opens it isn't also a click outside it
         if (clicked && !IsOpen)
         {
-            tagNewest = Changelog.IsUnread;
+            tagNewest = Changelog.IsUnread || Changelog.NewestIsRecent;
             Changelog.MarkRead();
             scroll = 0;
             IsOpen = true;

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -70,8 +69,8 @@ public static class Changelog
 
     public const string OnlineUrl = Plugin.RepositoryUrl + "/blob/main/CHANGELOG.md";
 
-    /// <summary>A fresh install shows NEW only while the newest release is this recent.</summary>
-    private static readonly TimeSpan RecentForNewUsers = TimeSpan.FromDays(7);
+    /// <summary>How long a release counts as recent: see <see cref="NewestIsRecent"/>.</summary>
+    private static readonly TimeSpan Recent = TimeSpan.FromDays(7);
 
     private static readonly Regex ReleaseHeading = new Regex(@"^##\s+\[?(?<version>[^\]\s]+)\]?(?:\s*[-–—]\s*(?<date>\d{4}-\d{2}-\d{2}))?", RegexOptions.Compiled);
     private static readonly Regex ListItem = new Regex(@"^(?<indent>\s*)[-*+]\s+(?<text>.*)$", RegexOptions.Compiled);
@@ -97,14 +96,17 @@ public static class Changelog
     public static void MarkRead() => Config.Current.ChangelogSeenVersion = CurrentVersion;
 
     /// <summary>
+    /// The newest release came out in the last week: the window tags it NEW, and a fresh install shows NEW on the card.
+    /// </summary>
+    public static bool NewestIsRecent => Releases.Count > 0 && Releases[0].Date is { } date && DateTime.Now - date <= Recent;
+
+    /// <summary>
     /// On a fresh install (no Drydock.cfg yet), the changelog counts as seen unless its newest release is recent, so a
     /// new user isn't shown old news as NEW. Called as the editor opens; the editor saves the settings when it closes.
     /// </summary>
     public static void HideOldNewsOnFreshInstall()
     {
-        var newest = Releases.FirstOrDefault(release => release.Date.HasValue)?.Date;
-        var newestIsRecent = newest is { } date && DateTime.Now - date <= RecentForNewUsers;
-        if (ConfigStorage.IsNewDeployment && string.IsNullOrEmpty(Config.Current.ChangelogSeenVersion) && !newestIsRecent)
+        if (ConfigStorage.IsNewDeployment && string.IsNullOrEmpty(Config.Current.ChangelogSeenVersion) && !NewestIsRecent)
             MarkRead();
     }
 
