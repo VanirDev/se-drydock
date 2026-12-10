@@ -19,6 +19,7 @@ namespace ClientPlugin;
 public class Plugin : IPlugin
 {
     public const string Name = "Drydock";
+    public const string RepositoryUrl = "https://github.com/VanirDev/se-drydock";
     public static Plugin Instance { get; private set; }
     private SettingsGenerator settingsGenerator;
 

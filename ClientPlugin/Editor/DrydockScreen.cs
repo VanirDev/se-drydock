@@ -183,6 +183,7 @@ public sealed class DrydockScreen : MyModScreen
         side.Load(placement);
 
         toolbar.Open();
+        Changelog.HideOldNewsOnFreshInstall();
     }
 
     protected override void OnClosed(bool isUnloading)

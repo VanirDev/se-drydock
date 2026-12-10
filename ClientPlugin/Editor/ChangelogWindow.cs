@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Globalization;
 using ClientPlugin.UI;
 using Sandbox.Graphics.GUI;
@@ -11,22 +10,18 @@ namespace ClientPlugin.Editor;
 
 /// <summary>
 /// The changelog in a modal window over the editor, opened by clicking the <see cref="VersionCard"/>, which it draws
-/// too. Esc, the close buttons or a click outside the window close it. While the changelog is unread the card's band
-/// of light crosses it shortly after the editor opens, then every 10 seconds.
+/// too. Esc, the close buttons or a click outside the window close it.
 /// </summary>
 public sealed class ChangelogWindow
 {
-    private const string Url = "https://github.com/VanirDev/se-drydock";
-    private const string UrlText = "github.com/VanirDev/se-drydock";
-
-    private const double FirstSweepMs = 1500;
-    private const double SweepEveryMs = 10000;
-    private const double SweepMs = 700;
+    // The repository's address as the footer shows it
+    private static readonly string RepositoryText = Plugin.RepositoryUrl.Substring(Plugin.RepositoryUrl.IndexOf("//", StringComparison.Ordinal) + 2);
 
     private readonly Ui ui;
-    private readonly Stopwatch sinceOpened = Stopwatch.StartNew();
+    private readonly VersionCard card = new VersionCard();
     private readonly RowList rows = new RowList();
     private float builtScale;
+    private float builtWidth;
     private float scroll;
 
     // The newest release is tagged NEW in the window when it was unread as the window opened
@@ -35,10 +30,11 @@ public sealed class ChangelogWindow
     public ChangelogWindow(Ui ui)
     {
         this.ui = ui;
-        Changelog.EditorOpened();
     }
 
     public bool IsOpen { get; private set; }
+
+    private float Padding => ui.Px(14);
 
     /// <summary>Closes the window. False if it wasn't open.</summary>
     public bool Close()
@@ -53,8 +49,7 @@ public sealed class ChangelogWindow
     /// <summary>The version card, and the window over everything else when it is open.</summary>
     public void Draw(float margin)
     {
-        var sweep = (sinceOpened.Elapsed.TotalMilliseconds - FirstSweepMs) % SweepEveryMs / SweepMs;
-        var clicked = VersionCard.Draw(ui, margin, (float)sweep);
+        var clicked = card.Draw(ui, margin);
         if (IsOpen)
             DrawWindow();
 
@@ -70,12 +65,12 @@ public sealed class ChangelogWindow
 
     private void DrawWindow()
     {
-        var padding = ui.Px(14);
+        var padding = Padding;
         var headerHeight = ui.Px(40);
         var footerHeight = ui.Px(36);
         var width = Math.Min(ui.Px(560), ui.Screen.Width - 2 * padding);
-        if (builtScale != ui.Scale)
-            Build(width - 2 * padding);
+        if (builtScale != ui.Scale || builtWidth != width)
+            Build(width);
 
         // The rows, with a little room above and more below
         var contentHeight = ui.Px(4) + rows.Height + padding;
@@ -123,22 +118,9 @@ public sealed class ChangelogWindow
 
     private void DrawFooter(RectangleF footer, float padding)
     {
-        // The repository's page
-        var text = ui.MeasureText(UrlText, Theme.SmallTextScale);
-        var iconSize = ui.Px(14);
-        var link = new RectangleF(footer.X + padding, footer.Center.Y - ui.Px(10), text.X + ui.Px(4) + iconSize, ui.Px(20));
-        var hovered = ui.IsHovered(link);
-        var color = hovered ? Theme.TextBright : Theme.Accent;
-        ui.Label(new Vector2(link.X, link.Center.Y - ui.Px(1)), UrlText, color, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER,
-            scale: Theme.SmallTextScale);
-        Icons.Draw(ui, Icon.ExternalLink, new RectangleF(link.Right - iconSize, link.Center.Y - iconSize / 2 - ui.Px(1), iconSize, iconSize), color);
-        if (hovered)
-        {
-            ui.Fill(new RectangleF(link.X, link.Center.Y + text.Y / 2 - ui.Px(2), text.X, Math.Max(1f, (float)Math.Round(ui.Px(1)))), color);
-            ui.Hint("Open in the Steam overlay or your browser");
-            if (MyInput.Static.IsNewLeftMousePressed())
-                OpenUrl(Url);
-        }
+        if (ui.Link(new Vector2(footer.X + padding, footer.Center.Y - ui.Px(10)), ui.Px(20), RepositoryText, Theme.Accent,
+                "Open in the Steam overlay or your browser", Theme.SmallTextScale, Icon.ExternalLink))
+            OpenUrl(Plugin.RepositoryUrl);
 
         var label = "Close";
         var buttonWidth = ui.ButtonWidth(label);
@@ -153,11 +135,13 @@ public sealed class ChangelogWindow
     private const string Missing =
         "This install has no changelog: Pulsar 2.4 or newer brings it along with the plugin. Read it [on GitHub](" + Changelog.OnlineUrl + ").";
 
-    /// <summary>The releases as rows <paramref name="width"/> wide, again whenever the UI's scale changes.</summary>
-    private void Build(float width)
+    /// <summary>The releases as rows for a window <paramref name="windowWidth"/> wide, again whenever it or the UI's scale changes.</summary>
+    private void Build(float windowWidth)
     {
         rows.Clear();
         builtScale = ui.Scale;
+        builtWidth = windowWidth;
+        var width = windowWidth - 2 * Padding;
         var lineHeight = ui.LineHeight;
         var indent = ui.Px(14);
 
@@ -213,7 +197,7 @@ public sealed class ChangelogWindow
         rows.Add(text.Height, row => text.Draw(ui, new Vector2(row.X + left, row.Y), colors, OpenUrl));
     }
 
-    private void DrawHeading(RectangleF row, Release release, bool newest, bool tagNew)
+    private void DrawHeading(RectangleF row, ChangelogRelease release, bool newest, bool tagNew)
     {
         var version = $"v{release.Version}";
         ui.Label(new Vector2(row.X, row.Center.Y - ui.Px(1)), version, newest ? Theme.TextBright : Theme.Text,

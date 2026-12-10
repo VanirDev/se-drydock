@@ -38,8 +38,7 @@ public class Config : INotifyPropertyChanged
     private float uiScale = 1f;
     private float paletteWidth = 1f;
     private float fieldOfView;
-    private string lastOpenedVersion = "";
-    private bool changelogRead;
+    private string changelogSeenVersion = "";
 
     #endregion
 
@@ -239,18 +238,14 @@ public class Config : INotifyPropertyChanged
         set => SetField(ref fieldOfView, value);
     }
 
-    /// <summary>The plugin version the editor last opened with, empty before 1.1.0 (see <see cref="Changelog"/>).</summary>
-    public string LastOpenedVersion
+    /// <summary>
+    /// The plugin version whose changelog the user has seen, empty before 1.1.0. Any other version than the running one
+    /// shows NEW on the version card (see <see cref="Changelog"/>).
+    /// </summary>
+    public string ChangelogSeenVersion
     {
-        get => lastOpenedVersion;
-        set => SetField(ref lastOpenedVersion, value);
-    }
-
-    /// <summary>The changelog was opened since the editor first opened with <see cref="LastOpenedVersion"/>.</summary>
-    public bool ChangelogRead
-    {
-        get => changelogRead;
-        set => SetField(ref changelogRead, value);
+        get => changelogSeenVersion;
+        set => SetField(ref changelogSeenVersion, value);
     }
 
     #endregion

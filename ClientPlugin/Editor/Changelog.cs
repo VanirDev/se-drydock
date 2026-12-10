@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
 using ClientPlugin.Settings;
 using VRage.Utils;
@@ -30,17 +31,15 @@ public sealed class ChangelogBlock
     public Kind Type { get; }
 
     /// <summary>Markdown inline text (see <see cref="UI.RichText"/>), its lines joined.</summary>
-    public string Text { get; private set; }
+    public string Text { get; }
 
     public int Depth { get; }
-
-    internal void Continue(string line) => Text += " " + line;
 }
 
 /// <summary>One version's entry in the changelog.</summary>
-public sealed class Release
+public sealed class ChangelogRelease
 {
-    public Release(string version, DateTime? date)
+    public ChangelogRelease(string version, DateTime? date)
     {
         Version = version;
         Date = date;
@@ -55,9 +54,8 @@ public sealed class Release
 
 /// <summary>
 /// The changelog, read from CHANGELOG.md, which Pulsar brings along with the plugin (the Changelog asset in
-/// Drydock.xml), and whether the user has read it. Drydock.cfg keeps the version the editor last opened with and
-/// whether the changelog was opened since; a new version makes it unread again, and the version card shows NEW until
-/// it is opened.
+/// Drydock.xml), and whether the user has seen it: Drydock.cfg keeps the version whose changelog was opened, and the
+/// version card shows NEW while that isn't the running version.
 /// </summary>
 /// <remarks>
 /// The file follows Keep a Changelog: <c>## [1.1.0] - 2026-12-10</c> starts a release (an Unreleased one is left out),
@@ -70,7 +68,7 @@ public static class Changelog
     /// <summary>The asset's name in Drydock.xml.</summary>
     public const string AssetName = "Changelog";
 
-    public const string OnlineUrl = "https://github.com/VanirDev/se-drydock/blob/main/CHANGELOG.md";
+    public const string OnlineUrl = Plugin.RepositoryUrl + "/blob/main/CHANGELOG.md";
 
     /// <summary>A fresh install shows NEW only while the newest release is this recent.</summary>
     private static readonly TimeSpan RecentForNewUsers = TimeSpan.FromDays(7);
@@ -79,45 +77,43 @@ public static class Changelog
     private static readonly Regex ListItem = new Regex(@"^(?<indent>\s*)[-*+]\s+(?<text>.*)$", RegexOptions.Compiled);
     private static readonly Regex LinkDefinition = new Regex(@"^\s*\[[^\]]+\]:\s*\S+", RegexOptions.Compiled);
 
-    private static IReadOnlyList<Release> releases;
+    private static IReadOnlyList<ChangelogRelease> releases;
 
     /// <summary>Where Pulsar put CHANGELOG.md, set before the editor first opens. Null with Pulsar before 2.4.</summary>
     public static string FilePath { get; set; }
 
     /// <summary>The releases, newest first, read the first time they are asked for. Empty if there is no file.</summary>
-    public static IReadOnlyList<Release> Releases => releases ??= Load();
+    public static IReadOnlyList<ChangelogRelease> Releases => releases ??= Load();
 
     /// <summary>Major.minor.patch of the plugin's assembly (Version.Build.props, or Plugin.cs when Pulsar compiles it).</summary>
     public static readonly string CurrentVersion = VersionOfAssembly();
 
-    /// <summary>The version card shows NEW.</summary>
-    public static bool IsUnread => !Config.Current.ChangelogRead && Releases.Count > 0;
+    /// <summary>
+    /// The version card shows NEW: the changelog of the running version hasn't been seen. A Drydock.cfg from 1.0.0 has
+    /// no version in it, so an upgrade from it shows NEW too.
+    /// </summary>
+    public static bool IsUnread => Releases.Count > 0 && Config.Current.ChangelogSeenVersion != CurrentVersion;
+
+    public static void MarkRead() => Config.Current.ChangelogSeenVersion = CurrentVersion;
 
     /// <summary>
-    /// Called as the editor opens. A version the editor hasn't opened with before makes the changelog unread, except on
-    /// a fresh install (no Drydock.cfg yet), where only a recent release does. A Drydock.cfg from 1.0.0 has no version
-    /// in it, which counts as an older version, not a fresh install. The editor saves the settings when it closes.
+    /// On a fresh install (no Drydock.cfg yet), the changelog counts as seen unless its newest release is recent, so a
+    /// new user isn't shown old news as NEW. Called as the editor opens; the editor saves the settings when it closes.
     /// </summary>
-    public static void EditorOpened()
+    public static void HideOldNewsOnFreshInstall()
     {
-        var config = Config.Current;
-        if (config.LastOpenedVersion == CurrentVersion)
-            return;
-
-        var freshInstall = ConfigStorage.IsNewDeployment && string.IsNullOrEmpty(config.LastOpenedVersion);
         var newest = Releases.FirstOrDefault(release => release.Date.HasValue)?.Date;
-        config.LastOpenedVersion = CurrentVersion;
-        config.ChangelogRead = freshInstall && !(DateTime.Now - newest <= RecentForNewUsers);
+        var newestIsRecent = newest is { } date && DateTime.Now - date <= RecentForNewUsers;
+        if (ConfigStorage.IsNewDeployment && string.IsNullOrEmpty(Config.Current.ChangelogSeenVersion) && !newestIsRecent)
+            MarkRead();
     }
 
-    public static void MarkRead() => Config.Current.ChangelogRead = true;
-
-    private static IReadOnlyList<Release> Load()
+    private static IReadOnlyList<ChangelogRelease> Load()
     {
         if (string.IsNullOrEmpty(FilePath) || !File.Exists(FilePath))
         {
             MyLog.Default.WriteLine($"{Plugin.Name}: no changelog, Pulsar 2.4 or newer brings it with the plugin");
-            return Array.Empty<Release>();
+            return Array.Empty<ChangelogRelease>();
         }
 
         try
@@ -127,17 +123,37 @@ public static class Changelog
         catch (Exception e)
         {
             MyLog.Default.WriteLine($"{Plugin.Name}: could not read the changelog {FilePath}: {e}");
-            return Array.Empty<Release>();
+            return Array.Empty<ChangelogRelease>();
         }
     }
 
     /// <summary>The releases in the lines of a CHANGELOG.md, newest (first in the file) first.</summary>
-    public static List<Release> Parse(IEnumerable<string> lines)
+    public static List<ChangelogRelease> Parse(IEnumerable<string> lines)
     {
-        var result = new List<Release>();
-        Release release = null;
-        ChangelogBlock open = null;
+        var result = new List<ChangelogRelease>();
+        ChangelogRelease release = null;
         var inComment = false;
+
+        // The item or paragraph being read, which the lines after it may continue
+        ChangelogBlock.Kind? openKind = null;
+        var openDepth = 0;
+        var openText = new StringBuilder();
+
+        void Open(ChangelogBlock.Kind kind, string text, int depth = 0)
+        {
+            Close();
+            openKind = kind;
+            openDepth = depth;
+            openText.Append(text);
+        }
+
+        void Close()
+        {
+            if (openKind is { } kind)
+                release.Blocks.Add(new ChangelogBlock(kind, openText.ToString(), openDepth));
+            openKind = null;
+            openText.Clear();
+        }
 
         foreach (var raw in lines)
         {
@@ -152,7 +168,7 @@ public static class Changelog
 
             if (line.StartsWith("## ", StringComparison.Ordinal))
             {
-                open = null;
+                Close();
                 var heading = ReleaseHeading.Match(line);
                 var version = heading.Success ? heading.Groups["version"].Value : line.Substring(3).Trim();
                 if (version.Equals("Unreleased", StringComparison.OrdinalIgnoreCase))
@@ -163,7 +179,7 @@ public static class Changelog
 
                 DateTime? date = DateTime.TryParseExact(heading.Groups["date"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None,
                     out var parsed) ? parsed : null;
-                release = new Release(version, date);
+                release = new ChangelogRelease(version, date);
                 result.Add(release);
                 continue;
             }
@@ -173,13 +189,13 @@ public static class Changelog
 
             if (line.Trim().Length == 0)
             {
-                open = null;
+                Close();
                 continue;
             }
 
             if (line.StartsWith("#", StringComparison.Ordinal))
             {
-                open = null;
+                Close();
                 release.Blocks.Add(new ChangelogBlock(ChangelogBlock.Kind.Section, line.TrimStart('#').Trim()));
                 continue;
             }
@@ -188,22 +204,18 @@ public static class Changelog
             if (item.Success)
             {
                 var depth = Math.Min(2, item.Groups["indent"].Value.Replace("\t", "    ").Length / 2);
-                open = new ChangelogBlock(ChangelogBlock.Kind.Item, item.Groups["text"].Value.Trim(), depth);
-                release.Blocks.Add(open);
+                Open(ChangelogBlock.Kind.Item, item.Groups["text"].Value.Trim(), depth);
                 continue;
             }
 
             // A line under an item, or the next line of a paragraph
-            if (open != null)
-            {
-                open.Continue(line.Trim());
-                continue;
-            }
-
-            open = new ChangelogBlock(ChangelogBlock.Kind.Paragraph, line.Trim());
-            release.Blocks.Add(open);
+            if (openKind != null)
+                openText.Append(' ').Append(line.Trim());
+            else
+                Open(ChangelogBlock.Kind.Paragraph, line.Trim());
         }
 
+        Close();
         return result;
     }
 

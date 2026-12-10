@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using VRage.Input;
 using VRage.Utils;
 using VRageMath;
 
@@ -12,16 +11,13 @@ public enum TextStyle
 {
     Plain,
 
-    /// <summary>
-    /// <c>**strong**</c>: brighter, and drawn twice a pixel apart, as the game's font has no bold. It has no italic either, so
-    /// <c>*emphasis*</c> stays plain.
-    /// </summary>
+    /// <summary><c>**strong**</c>: brighter, and drawn twice a pixel apart, as the game's font has no bold.</summary>
     Strong,
 
     /// <summary><c>`code`</c>: in the accent colour on a faint box.</summary>
     Code,
 
-    /// <summary><c>[text](url)</c> or <c>&lt;url&gt;</c>: in the accent colour, underlined under the cursor, opened on click.</summary>
+    /// <summary><c>[text](url)</c>: a <see cref="Ui.Link"/>, opened on click.</summary>
     Link,
 }
 
@@ -51,9 +47,9 @@ public readonly struct TextColors
 }
 
 /// <summary>
-/// A paragraph of Markdown's inline formatting, wrapped to a width: <c>**strong**</c> (or <c>__strong__</c>),
-/// <c>*emphasis*</c> (or <c>_emphasis_</c>, drawn plain), <c>`code`</c>, <c>[links](https://…)</c>, <c>&lt;https://…&gt;</c> and
-/// backslash escapes. Anything else shows as written. Lay it out once per width and UI scale, then draw it every frame.
+/// A paragraph of the Markdown the changelog uses, wrapped to a width: <c>**strong**</c>, <c>`code`</c>,
+/// <c>[links](https://…)</c> and backslash escapes. Anything else, single stars and underscores included, shows as written.
+/// Lay it out once per width and UI scale, then draw it every frame.
 /// </summary>
 public sealed class RichText
 {
@@ -155,8 +151,8 @@ public sealed class RichText
     }
 
     /// <summary>
-    /// Draws the text with its top left corner at <paramref name="topLeft"/>. A link under the cursor is underlined and
-    /// shows its address, and a click on it calls <paramref name="openLink"/>.
+    /// Draws the text with its top left corner at <paramref name="topLeft"/>. A link shows its address under the cursor,
+    /// and a click on it calls <paramref name="openLink"/>.
     /// </summary>
     public void Draw(Ui ui, Vector2 topLeft, TextColors colors, Action<string> openLink)
     {
@@ -164,19 +160,18 @@ public sealed class RichText
         {
             var color = colors.Of(piece.Style);
             var at = topLeft + piece.Offset;
+            if (piece.Style == TextStyle.Link)
+            {
+                if (ui.Link(at, lineHeight, piece.Text, color, piece.Url))
+                    openLink?.Invoke(piece.Url);
+                continue;
+            }
+
             var box = new RectangleF(at.X, at.Y, piece.Width, lineHeight);
             if (piece.Style == TextStyle.Code)
             {
                 var padding = CodePadding(ui);
                 ui.Fill(new RectangleF(box.X - padding, box.Y + ui.Px(2), box.Width + 2 * padding, box.Height - ui.Px(3)), Theme.Pane);
-            }
-            else if (piece.Style == TextStyle.Link && ui.IsHovered(box))
-            {
-                color = Theme.TextBright;
-                ui.Fill(new RectangleF(box.X, box.Bottom - ui.Px(4), box.Width, Math.Max(1f, (float)Math.Round(ui.Px(1)))), color);
-                ui.Hint(piece.Url);
-                if (MyInput.Static.IsNewLeftMousePressed())
-                    openLink?.Invoke(piece.Url);
             }
 
             // The font's line box has more room above the letters than below, so centring it leaves them low
@@ -211,7 +206,6 @@ public sealed class RichText
         var runs = new List<Run>();
         var plain = new StringBuilder();
         var strong = false;
-        char? emphasis = null;
 
         void Flush()
         {
@@ -252,48 +246,14 @@ public sealed class RichText
                 continue;
             }
 
-            if (c == '<')
-            {
-                var end = markdown.IndexOf('>', i + 1);
-                var inside = end > i ? markdown.Substring(i + 1, end - i - 1) : "";
-                if (inside.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || inside.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                {
-                    Flush();
-                    runs.Add(new Run(inside, TextStyle.Link, inside));
-                    i = end + 1;
-                    continue;
-                }
-            }
-
-            if ((c == '*' || c == '_') && i + 1 < markdown.Length && markdown[i + 1] == c
-                && (strong || markdown.IndexOf(markdown.Substring(i, 2), i + 2, StringComparison.Ordinal) > i + 2))
+            // A pair of stars opens strong text only when another pair closes it
+            if (c == '*' && i + 1 < markdown.Length && markdown[i + 1] == '*'
+                && (strong || markdown.IndexOf("**", i + 2, StringComparison.Ordinal) > i + 2))
             {
                 Flush();
                 strong = !strong;
                 i += 2;
                 continue;
-            }
-
-            // Emphasis markers are dropped: one opens before a word and closes after it, so an underscore inside a
-            // word (snake_case) or a lone star stays
-            if (c == '*' || c == '_')
-            {
-                var afterWord = i > 0 && char.IsLetterOrDigit(markdown[i - 1]);
-                var afterSpace = i == 0 || char.IsWhiteSpace(markdown[i - 1]);
-                var beforeWord = i + 1 < markdown.Length && char.IsLetterOrDigit(markdown[i + 1]);
-                if (emphasis == c && !afterSpace && !beforeWord)
-                {
-                    emphasis = null;
-                    i++;
-                    continue;
-                }
-
-                if (emphasis == null && beforeWord && !afterWord && HasCloser(markdown, i, c))
-                {
-                    emphasis = c;
-                    i++;
-                    continue;
-                }
             }
 
             plain.Append(c);
@@ -302,18 +262,6 @@ public sealed class RichText
 
         Flush();
         return runs;
-    }
-
-    /// <summary>A marker after <paramref name="opener"/> that closes it: after a non-space, not before a word.</summary>
-    private static bool HasCloser(string text, int opener, char marker)
-    {
-        for (var i = opener + 2; i < text.Length; i++)
-        {
-            if (text[i] == marker && !char.IsWhiteSpace(text[i - 1]) && (i + 1 == text.Length || !char.IsLetterOrDigit(text[i + 1])))
-                return true;
-        }
-
-        return false;
     }
 
     private static bool IsEscapable(char c) => "\\`*_{}[]()<>#+-.!|".IndexOf(c) >= 0;

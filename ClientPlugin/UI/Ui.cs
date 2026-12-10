@@ -126,7 +126,7 @@ public sealed class Ui
     public float Px(float pixelsAt1080) => pixelsAt1080 * Scale;
 
     /// <summary>A one pixel line at 1080p, scaled and in whole pixels.</summary>
-    private float Hairline => Math.Max(1f, (float)Math.Round(Px(1)));
+    public float Hairline => Math.Max(1f, (float)Math.Round(Px(1)));
 
     /// <summary>
     /// Mouse wheel movement this frame in notches. When the game window regains focus the wheel reports
@@ -389,37 +389,6 @@ public sealed class Ui
     /// <summary>Width of a <see cref="Chip"/>.</summary>
     public float ChipWidth(string text) => CaptionWidth(text) + Px(8);
 
-    /// <summary>
-    /// One frame of a band of light crossing the rectangle from left to right, <paramref name="progress"/> from 0 to 1:
-    /// a third of its width, brightest in its middle, kept inside the rectangle. Nothing at 0 or 1.
-    /// </summary>
-    public void Sweep(RectangleF rect, float progress, Color color)
-    {
-        if (progress <= 0f || progress >= 1f)
-            return;
-
-        const int strips = 10;
-        var band = rect.Width * 0.35f;
-        var left = rect.X - band + (rect.Width + band) * progress;
-        var strip = band / strips;
-
-        // Neighbouring strips share their edge, on a pixel the renderer stores as a left edge (see PixelSnap), so
-        // none is moved over by a pixel and leaves a dark line between them
-        var right = (int)Math.Round(rect.Right);
-        int Edge(float x) => Math.Min(PixelSnap.HalfCeiling((int)Math.Round(MathHelper.Clamp(x, rect.X, rect.Right))), right);
-        var from = Edge(left);
-        for (var i = 0; i < strips; i++)
-        {
-            var to = Edge(left + (i + 1) * strip);
-            if (to <= from)
-                continue;
-
-            var alpha = 1f - Math.Abs((i + 0.5f) / strips * 2f - 1f);
-            Fill(new RectangleF(from, rect.Y, to - from, rect.Height), Theme.Fade(color, alpha));
-            from = to;
-        }
-    }
-
     #endregion
 
     #region Clipping and scrolling
@@ -602,6 +571,31 @@ public sealed class Ui
 
     /// <summary>Width a <see cref="ToolButton"/> needs for its label.</summary>
     public float ToolButtonWidth(string label) => MeasureText(label).X + Px(20);
+
+    /// <summary>
+    /// A link: the text with its top left corner at <paramref name="topLeft"/> in a line <paramref name="height"/> high,
+    /// and an icon after it if given, in <paramref name="color"/>. Under the cursor it is white and underlined and
+    /// shows <paramref name="hint"/>. Returns true on the frame it is clicked.
+    /// </summary>
+    public bool Link(Vector2 topLeft, float height, string text, Color color, Tooltip hint, float scale = Theme.TextScale, Icon? icon = null)
+    {
+        var textSize = MeasureText(text, scale);
+        var iconSize = icon.HasValue ? (float)Math.Round(height * 0.7f) : 0f;
+        var iconGap = icon.HasValue ? Px(4) : 0f;
+        var box = new RectangleF(topLeft.X, topLeft.Y, textSize.X + iconGap + iconSize, height);
+        var hovered = Interact(box, hint);
+        if (hovered)
+            color = Theme.TextBright;
+
+        // The font's line box has more room above the letters than below, so centring it leaves them low
+        Label(new Vector2(box.X, box.Center.Y - Px(1)), text, color, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, scale: scale);
+        if (icon.HasValue)
+            Icons.Draw(this, icon.Value, new RectangleF(box.Right - iconSize, box.Center.Y - iconSize / 2 - Px(1), iconSize, iconSize), color);
+        if (hovered)
+            Fill(new RectangleF(box.X, box.Center.Y + textSize.Y / 2 - Px(4 * scale / Theme.TextScale), textSize.X, Hairline), color);
+
+        return hovered && MyInput.Static.IsNewLeftMousePressed();
+    }
 
     /// <summary>
     /// A horizontal slider with its label on the left and the value on the right. Click or drag on the track to set
