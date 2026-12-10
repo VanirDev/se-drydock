@@ -152,7 +152,7 @@ public class Config : INotifyPropertyChanged
         set => SetField(ref lightFollowsCamera, value);
     }
 
-    [Slider(0f, 4f, 0.1f, SliderAttribute.SliderType.Float, description: "Brightness of the sun, or of the custom light (1 = as in the world)")]
+    [Slider(0f, 4f, 0.1f, SliderAttribute.SliderType.Float, description: "Brightness of the sun, or of the custom light. 1 matches the game")]
     public float SunIntensity
     {
         get => sunIntensity;
