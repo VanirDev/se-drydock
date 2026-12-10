@@ -549,7 +549,7 @@ public sealed class DrydockScreen : MyModScreen
 
     protected override void OnDraw(float transitionAlpha)
     {
-        ui.Begin();
+        ui.Begin(Config.Current.UiScale);
 
         // The ghost block follows the cursor, hide it while the cursor is over the editor's panels and toolbar
         var dragging = cameraControls.IsDragging;

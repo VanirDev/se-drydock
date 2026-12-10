@@ -56,8 +56,11 @@ public sealed class Ui
     /// <summary>Full screen in pixels.</summary>
     public RectangleF Screen { get; private set; }
 
-    /// <summary>Layout scale, 1 at 1080p.</summary>
+    /// <summary>Layout scale: 1 at 1080p, times <see cref="Zoom"/>.</summary>
     public float Scale { get; private set; } = 1f;
+
+    /// <summary>The user's scale on top of the screen's, which text is drawn at too.</summary>
+    public float Zoom { get; private set; } = 1f;
 
     public Vector2 Mouse { get; private set; }
     public bool HasMouse { get; private set; }
@@ -70,11 +73,18 @@ public sealed class Ui
 
     public float LineHeight => MeasureText("Ag").Y;
 
-    public void Begin()
+    /// <param name="zoom">The user's scale on top of the screen's, 1 for the size at 1080p scaled to the screen.</param>
+    public void Begin(float zoom)
     {
         var fullscreen = MyGuiManager.GetFullscreenRectangle();
         Screen = new RectangleF(fullscreen.X, fullscreen.Y, fullscreen.Width, fullscreen.Height);
-        Scale = Screen.Height / 1080f;
+        Zoom = zoom;
+        var scale = Screen.Height / 1080f * zoom;
+
+        // The icons are drawn one texel to a pixel from textures made for each size, the ones for the old sizes go
+        if (scale != Scale)
+            Icons.Release();
+        Scale = scale;
 
         HasMouse = MyScreenSpace.TryGetCursorPositionPixels(out var mouse);
         Mouse = mouse;
@@ -316,13 +326,13 @@ public sealed class Ui
         if (string.IsNullOrEmpty(text))
             return;
 
-        MyScreenSpaceText.DrawPixels(Theme.Font, text, position, scale, color ?? Theme.Text, align, maxWidth);
+        MyScreenSpaceText.DrawPixels(Theme.Font, text, position, scale * Zoom, color ?? Theme.Text, align, maxWidth);
     }
 
     public Vector2 MeasureText(string text, float scale = Theme.TextScale)
     {
         measureBuffer.Clear().Append(text);
-        return MyScreenSpaceText.MeasurePixels(Theme.Font, measureBuffer, scale);
+        return MyScreenSpaceText.MeasurePixels(Theme.Font, measureBuffer, scale * Zoom);
     }
 
     /// <summary>
@@ -575,7 +585,10 @@ public sealed class Ui
         Label(new Vector2(rect.X, rect.Center.Y), label, Theme.Text, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
         var track = new RectangleF(rect.X + labelWidth, rect.Y, rect.Width - labelWidth - valueWidth, rect.Height);
-        hovered = Interact(track, hint);
+
+        // The knob sits on the track's ends at the minimum and maximum, the area that grabs it reaches past them a little
+        var grab = Math.Max(3f, Px(6));
+        hovered = Interact(new RectangleF(track.X - grab, track.Y, track.Width + 2 * grab, track.Height), hint);
         if (hovered && MyInput.Static.IsNewLeftMousePressed())
             activeSlider = id;
 

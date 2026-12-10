@@ -351,10 +351,15 @@ public sealed class PaintPanel
         if (icon != null && use.Skin != MyStringHash.NullOrEmpty)
             ui.TextureLayers(iconRect, new[] { icon }, Color.White);
 
+        // The colour and skin take the room the block count leaves
         var text = $"{ColorPalette.Hex(use.Color)}   {ColorPalette.SkinName(use.Skin)}";
+        var count = use.Blocks.Count.ToString("N0");
         var textColor = picked || isHovered ? Theme.TextBright : Theme.Text;
-        ui.Label(new Vector2(iconRect.Right + ui.Px(8), rect.Center.Y), text, textColor, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, rect.Width - ui.Px(180));
-        ui.Label(new Vector2(rect.Right - ui.Px(8), rect.Center.Y), use.Blocks.Count.ToString("N0"), textColor, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+        var textX = iconRect.Right + ui.Px(8);
+        var countRight = rect.Right - ui.Px(8);
+        ui.Label(new Vector2(textX, rect.Center.Y), text, textColor, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER,
+            Math.Max(0, countRight - ui.MeasureText(count).X - ui.Px(12) - textX));
+        ui.Label(new Vector2(countRight, rect.Center.Y), count, textColor, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
 
         if (isHovered)
             ui.Hint(picked ? "Click to stop editing it" : "Click to edit this colour with the picker: every block with it changes as you go");
