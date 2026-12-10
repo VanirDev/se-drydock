@@ -35,6 +35,7 @@ public class Config : INotifyPropertyChanged
     private float moveSpeed = 1f;
     private float uiScale = 1f;
     private float paletteWidth = 1f;
+    private float fieldOfView;
 
     #endregion
 
@@ -207,6 +208,16 @@ public class Config : INotifyPropertyChanged
     {
         get => selectionTint;
         set => SetField(ref selectionTint, value);
+    }
+
+    /// <summary>
+    /// The editor camera's vertical field of view in degrees, set with the View menu's slider. 0 follows the game's
+    /// Field of view option (<see cref="CameraFov"/>).
+    /// </summary>
+    public float FieldOfView
+    {
+        get => fieldOfView;
+        set => SetField(ref fieldOfView, value);
     }
 
     #endregion
