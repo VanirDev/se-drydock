@@ -180,7 +180,7 @@ public sealed class Ui
 
     public void Hint(string text)
     {
-        tooltip = text == null ? null : new Tooltip(text);
+        tooltip = text;
         tooltipAt = null;
     }
 
@@ -481,7 +481,7 @@ public sealed class Ui
     /// bottom while active. Returns true on the frame it is clicked.
     /// </summary>
     public bool ToolButton(RectangleF rect, string label, bool active = false, string hint = null) =>
-        ToolButton(rect, label, null, active, hint, null, null, accent: true, accentLeft: false, faded: false);
+        ToolButton(rect, label, null, active, hint, null, accent: true, accentLeft: false, faded: false);
 
     /// <summary>
     /// A <see cref="ToolButton(RectangleF, string, bool, string)"/> with an icon, or nothing to draw something else
@@ -491,11 +491,11 @@ public sealed class Ui
     /// A <paramref name="faded"/> icon has nothing to do now (Redo with nothing to redo).
     /// </summary>
     public bool ToolButton(RectangleF rect, Icon? icon, bool active, Tooltip hint, Vector2 hintAt, bool accent = true, bool accentLeft = false, bool faded = false) =>
-        ToolButton(rect, null, icon, active, null, hint, hintAt, accent, accentLeft, faded);
+        ToolButton(rect, null, icon, active, hint, hintAt, accent, accentLeft, faded);
 
-    private bool ToolButton(RectangleF rect, string label, Icon? icon, bool active, string hint, Tooltip tooltip, Vector2? hintAt, bool accent, bool accentLeft, bool faded)
+    private bool ToolButton(RectangleF rect, string label, Icon? icon, bool active, Tooltip hint, Vector2? hintAt, bool accent, bool accentLeft, bool faded)
     {
-        var hovered = Interact(rect, hint, tooltip, hintAt);
+        var hovered = Interact(rect, hint, hintAt);
         if (active || hovered)
             Fill(rect, hovered && MyInput.Static.IsLeftMousePressed() ? Theme.ButtonPressed : active ? Theme.ButtonActive : Theme.ButtonHover);
         if (active && accent)
@@ -829,15 +829,15 @@ public sealed class Ui
     #endregion
 
     /// <summary>Whether the mouse is over the widget; if it is, the mouse is over the UI and the widget's tooltip shows.</summary>
-    private bool Interact(RectangleF rect, string hint, Tooltip tooltip = null, Vector2? hintAt = null)
+    private bool Interact(RectangleF rect, Tooltip hint, Vector2? hintAt = null)
     {
         var hovered = IsHovered(rect);
         if (hovered)
         {
             overUiThisFrame = true;
-            if (tooltip != null || hint != null)
+            if (hint != null)
             {
-                this.tooltip = tooltip ?? new Tooltip(hint);
+                tooltip = hint;
                 tooltipAt = hintAt;
             }
         }

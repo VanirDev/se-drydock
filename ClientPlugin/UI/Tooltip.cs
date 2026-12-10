@@ -18,6 +18,9 @@ public sealed class Tooltip
         Rows = rows;
     }
 
+    /// <summary>A plain tooltip of one line of text, so a string can stand for one.</summary>
+    public static implicit operator Tooltip(string title) => title == null ? null : new Tooltip(title);
+
     public string Title { get; }
 
     public string Shortcut { get; }
