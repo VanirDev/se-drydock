@@ -297,7 +297,7 @@ public sealed class ToolbarStrip
     private static void CyclePage(MyToolbar toolbar, int step)
     {
         if (toolbar.PageCount > 0)
-            SwitchToPage(toolbar, ((toolbar.CurrentPage + step) % toolbar.PageCount + toolbar.PageCount) % toolbar.PageCount);
+            SwitchToPage(toolbar, MyMath.Mod(toolbar.CurrentPage + step, toolbar.PageCount));
     }
 
     /// <summary>Slot index 9 is the 0 key: put the block away, like the game does.</summary>
