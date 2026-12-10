@@ -212,7 +212,8 @@ public class Config : INotifyPropertyChanged
 
     /// <summary>
     /// The editor camera's vertical field of view in degrees, set with the View menu's slider. 0 follows the game's
-    /// Field of view option (<see cref="CameraFov"/>).
+    /// Field of view option. Not clamped here: the widest angle depends on the screen's shape, so
+    /// <see cref="CameraFov.Degrees"/> clamps it when it is used.
     /// </summary>
     public float FieldOfView
     {
