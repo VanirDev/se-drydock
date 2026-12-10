@@ -59,7 +59,7 @@ Every key and mouse action in the Drydock editor. In game, hover an icon in the 
 | Paint (properties panel) | Paint the selection with the colour and skin from the colour picker |
 | P, or the colour swatch in the top bar | Open the game's colour picker |
 | Ctrl + C | Copy the selection, for Ctrl + V. To drag copies into place, Ctrl + drag the Move or Rotate gizmo (array mode) |
-| Ctrl + X | Copy the selection, then remove it and show the paste preview at the mouse |
+| Ctrl + X | Copy the selection, then remove it and show the paste preview at the mouse. Asks first for 100 or more blocks, or a whole grid, like Delete; No keeps the blocks, copied for Ctrl + V |
 | Ctrl + V | Paste what was copied last with the mouse. What a paste places is selected |
 | While pasting | Left click pastes (snapping to and merging into a grid like the game's paste), rotation keys rotate, Ctrl + wheel moves the preview closer or further, Esc stops |
 | Leaving the editor | Grids don't split while the editor is open. If removing or moving blocks left a grid in pieces, leaving asks first: Leave splits it (pieces with nothing that can stand alone are removed), Stay selects the loose pieces |

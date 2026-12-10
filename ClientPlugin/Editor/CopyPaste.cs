@@ -22,9 +22,6 @@ namespace ClientPlugin.Editor;
 /// </summary>
 public static class CopyPaste
 {
-    private static readonly Action<MyClipboardComponent> ActivateComponent =
-        AccessTools.MethodDelegate<Action<MyClipboardComponent>>(AccessTools.Method(typeof(MyClipboardComponent), "Activate"));
-
     private static readonly Action<MyClipboardComponent> DeactivateComponent =
         AccessTools.MethodDelegate<Action<MyClipboardComponent>>(AccessTools.Method(typeof(MyClipboardComponent), "Deactivate"));
 
@@ -92,10 +89,10 @@ public static class CopyPaste
     private static int pasteSkipped;
 
     /// <summary>
-    /// Copies the selected blocks, one grid per grid they are on, and shows the paste preview if
-    /// <paramref name="showPreview"/>. The preview hangs from <paramref name="anchor"/>, which should be a selected block.
+    /// Copies the selected blocks, one grid per grid they are on, for <see cref="StartPaste"/>. The paste preview hangs
+    /// from <paramref name="anchor"/>, which should be a selected block.
     /// </summary>
-    public static bool Copy(Selection selection, MySlimBlock anchor, Vector3D viewPosition, bool showPreview)
+    public static bool Copy(Selection selection, MySlimBlock anchor, Vector3D viewPosition)
     {
         var component = Component;
         // A subassembly is copied whole
@@ -117,14 +114,7 @@ public static class CopyPaste
         var dragDistance = (float)Vector3D.Distance(viewPosition, anchorWorld);
 
         component.DeactivateCopyPasteFloatingObject(clear: true);
-        var clipboard = component.Clipboard;
-        clipboard.SetGridFromBuilders(builders, dragPointDelta, dragDistance);
-        if (showPreview)
-        {
-            clipboard.Activate();
-            ActivateComponent(component);
-        }
-
+        component.Clipboard.SetGridFromBuilders(builders, dragPointDelta, dragDistance);
         return true;
     }
 
