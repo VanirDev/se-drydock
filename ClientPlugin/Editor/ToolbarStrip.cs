@@ -102,6 +102,20 @@ public sealed class ToolbarStrip
         if (toolbar == null)
             return;
 
+        // The next and previous page controls (. and , by default). The game only handles them while the game
+        // screen or its G menu has focus, never over the editor, so they are always handled here.
+        if (input.IsNewGameControlPressed(MyControlsSpace.TOOLBAR_UP))
+        {
+            CyclePage(toolbar, 1);
+            return;
+        }
+
+        if (input.IsNewGameControlPressed(MyControlsSpace.TOOLBAR_DOWN))
+        {
+            CyclePage(toolbar, -1);
+            return;
+        }
+
         // The game switches pages itself while its toolbar control counts as shown (the HUD's control normally
         // keeps that set), regardless of which screen has focus. Only do it here when the game doesn't.
         if (!MyToolbarComponent.IsToolbarControlShown)
@@ -277,6 +291,13 @@ public sealed class ToolbarStrip
 
         MyGuiAudio.PlaySound(MyGuiSounds.HudClick);
         toolbar.SwitchToPage(page);
+    }
+
+    /// <summary>The page after or before the current one, wrapping around at the ends like the game does.</summary>
+    private static void CyclePage(MyToolbar toolbar, int step)
+    {
+        if (toolbar.PageCount > 0)
+            SwitchToPage(toolbar, MyMath.Mod(toolbar.CurrentPage + step, toolbar.PageCount));
     }
 
     /// <summary>Slot index 9 is the 0 key: put the block away, like the game does.</summary>

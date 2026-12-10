@@ -29,7 +29,7 @@ Every key and mouse action in the Drydock editor. In game, hover an icon in the 
 | Alt + click, with a block in hand | Take the block under the cursor in hand instead (eyedropper). While Alt is held the cursor is an eyedropper and the block it takes is highlighted |
 | Alt + drag, with a block in hand | Pick up the block under the cursor like a palette tile, to drop it onto a toolbar slot |
 | Click a toolbar slot, or 1-9 | Use the block in that slot (0 puts it away) |
-| Ctrl + 1-9 | Switch toolbar page |
+| Ctrl + 1-9, or , and . | Switch toolbar page (, and . go to the previous and next page, wrapping around) |
 | Ctrl + mouse wheel | Next / previous variant of the block in hand |
 | Left click | Place the block |
 | Right click | Remove the block under the cursor |
