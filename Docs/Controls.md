@@ -14,7 +14,8 @@ Every key and mouse action in the Drydock editor. In game, hover an icon in the 
 | F, or Frame the grid in the View menu | Frame the grid you are editing |
 | Top bar | A row of icons at the top of the screen (or a column at the left, see Settings): Build, Select, Move, Rotate, Paint, Undo, Redo, the Symmetry, View and Scene menus (they open next to it), the colour swatch, Settings and Close. Hover one for its keys. Build re-equips the last block used. A tool's options open under the bar (at the top of the view with the bar at the left) |
 | G, or the panel tab (at the left panel's top right corner, or the screen's top left while the panel is hidden) | Show or hide the panel at the left (the block palette, or the paint panel while painting). Kept between sessions |
-| Grids panel (top right) | Every grid, the one you are editing (the focus) and its subgrids first. Click a grid to select it as a whole (Shift adds, Ctrl toggles), Focus (or a double click) edits it and centres the camera on it |
+| Grids panel (top right) | Every grid, the one you are editing (the focus) and its subgrids first. Click a grid to select it as a whole (Shift adds, Ctrl toggles), Focus (or a double click) edits it and centres the camera on it. The box at its top filters the list by name: a grid or subassembly whose name has the text in it is shown with what is under it, and a subgrid that matches keeps its parent. While the box has the keyboard, the editor's keys are off (Enter, Esc or a click elsewhere leaves it) |
+| Shift + G, or the grids panel tab (at the grids panel's top left corner, or the screen's top right while the panel is hidden) | Show or hide the grids panel. Kept between sessions; the properties panel moves up in its place |
 | Click a block of another grid | Selects that whole grid (Move, Delete, Copy, Paint and Focus work on it). Click one of its blocks again to select just that block, while you keep editing your grid |
 | Numpad 1 / 3 / 7 / 5 | Front / right / top / isometric view (Ctrl flips to the opposite side) |
 | View menu (top bar) | Frame the grid, the standard views, which side of the grid is up for the orbit camera, and the field of view. The field of view follows the game's option until you move the slider; Reset goes back to following it. The editor's angle is kept for next time and the game's comes back when the editor closes |
@@ -62,7 +63,7 @@ Every key and mouse action in the Drydock editor. In game, hover an icon in the 
 | Ctrl + V | Paste what was copied last with the mouse. What a paste places is selected |
 | While pasting | Left click pastes (snapping to and merging into a grid like the game's paste), rotation keys rotate, Ctrl + wheel moves the preview closer or further, Esc stops |
 | Leaving the editor | Grids don't split while the editor is open. If removing or moving blocks left a grid in pieces, leaving asks first: Leave splits it (pieces with nothing that can stand alone are removed), Stay selects the loose pieces |
-| Esc | Cancel a box or handle drag, cancel a waiting move, leave the search box, stop placing, clear the selection, close the opened subassembly one level at a time, then open the game's pause menu (over the editor, which stays open; close the editor with its hotkey or Close in the top bar) |
+| Esc | Cancel a box or handle drag, cancel a waiting move, leave the search or filter box, stop placing, clear the selection, close the opened subassembly one level at a time, then open the game's pause menu (over the editor, which stays open; close the editor with its hotkey or Close in the top bar) |
 
 Subassemblies are kept in the grid itself, so they are saved with the world and come along when the grid is
 copied, pasted or saved as a blueprint.

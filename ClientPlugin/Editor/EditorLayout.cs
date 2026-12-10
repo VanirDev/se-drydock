@@ -6,7 +6,8 @@ namespace ClientPlugin.Editor;
 
 /// <summary>
 /// Where the editor's parts go on the screen: the side panel at the left, the grids and properties panels in a
-/// column at the right, and the free area between them where the world shows.
+/// column at the right, the tabs that show and hide the side and grids panels, and the free area between them where
+/// the world shows.
 /// </summary>
 public sealed class EditorLayout
 {
@@ -36,33 +37,59 @@ public sealed class EditorLayout
 
     private float RightColumnWidth => ui.Px(380);
 
+    /// <summary>The grids panel, at the top of the right column. Not drawn while hidden (<see cref="Config.ShowGridsPanel"/>).</summary>
     public RectangleF Explorer => new RectangleF(RightColumn, ui.Screen.Y + Margin, RightColumnWidth, explorer.Height(ui));
+
+    /// <summary>The top bar's thickness, and the size of the panel tabs.</summary>
+    public float BarSize => ui.Px(46);
+
+    /// <summary>
+    /// The side panel's tab, which shows and hides it: on the outside of the panel's top right corner, or at the top
+    /// left of the screen while the panel is hidden.
+    /// </summary>
+    public RectangleF SideTab =>
+        Config.Current.ShowSidePanel
+            ? new RectangleF(Side.Right - ui.Px(1), Side.Y, BarSize, BarSize)
+            : new RectangleF(ui.Screen.X + Margin, ui.Screen.Y + Margin, BarSize, BarSize);
+
+    /// <summary>
+    /// The grids panel's tab, the side panel's mirrored: on the outside of the panel's top left corner, or at the top
+    /// right of the screen while the panel is hidden.
+    /// </summary>
+    public RectangleF GridsTab =>
+        Config.Current.ShowGridsPanel
+            ? new RectangleF(RightColumn - BarSize + ui.Px(1), ui.Screen.Y + Margin, BarSize, BarSize)
+            : new RectangleF(ui.Screen.Right - Margin - BarSize, ui.Screen.Y + Margin, BarSize, BarSize);
 
     public RectangleF Properties
     {
         get
         {
-            // Above the version card in the bottom right corner
-            var explorerArea = Explorer;
-            var top = explorerArea.Bottom + Gap;
+            // Under the grids panel, or under its tab while it is hidden, and above the version card in the bottom right corner
+            var top = (Config.Current.ShowGridsPanel ? Explorer.Bottom : GridsTab.Bottom) + Gap;
             var available = VersionCard.Area(ui, Margin).Y - Gap - top;
-            return new RectangleF(explorerArea.X, top, explorerArea.Width, Math.Max(0, Math.Min(available, properties.Height(ui, available))));
+            return new RectangleF(RightColumn, top, RightColumnWidth, Math.Max(0, Math.Min(available, properties.Height(ui, available))));
         }
     }
 
-    /// <summary>The part of the screen between the side panel and the right column, below <paramref name="top"/>, where the world shows.</summary>
+    /// <summary>
+    /// The part of the screen between the side panel and the right column, below <paramref name="top"/>, where the
+    /// world shows. While the right column holds no panel (the grids panel hidden, nothing selected) it reaches the
+    /// screen's right edge.
+    /// </summary>
     public RectangleF Free(float top)
     {
         var left = Config.Current.ShowSidePanel ? Side.Right + Gap : ui.Screen.X + Margin;
-        var right = RightColumn - Gap;
+        var right = Config.Current.ShowGridsPanel || Properties.Height > 0 ? RightColumn - Gap : ui.Screen.Right - Margin;
         return new RectangleF(left, top, Math.Max(0, right - left), Math.Max(0, ui.Screen.Bottom - Margin - top));
     }
 
-    /// <summary>The block builder's rotation cube: the top right corner of the free area.</summary>
+    /// <summary>The block builder's rotation cube: the top right corner of the free area, below the grids panel's tab.</summary>
     public RectangleF RotationCube(RectangleF free)
     {
-        var height = Math.Min(ui.Px(250), free.Height / 3);
+        var top = Math.Max(free.Y, GridsTab.Bottom + Gap);
+        var height = Math.Min(ui.Px(250), Math.Max(0, free.Bottom - top) / 3);
         var width = Math.Min(height * 1.45f, free.Width / 2);
-        return new RectangleF(free.Right - width, free.Y, width, height);
+        return new RectangleF(free.Right - width, top, width, height);
     }
 }
