@@ -24,11 +24,14 @@ public static class BuilderBlocks
 
     /// <summary>
     /// The block a variant group's palette tile put in hand, or the variant Ctrl + wheel stepped to from it. While
-    /// exactly this block is in hand, the group's tile is in hand too. Any other change of the block in hand makes it
-    /// stale: the editor's own ways clear it, and the ones outside the editor (the game's toolbar, putting the block
-    /// away, closing the editor) leave a different block in hand, or none.
+    /// exactly this block is in hand, the group's tile is in hand too. Any other change of the block in hand forgets it:
+    /// the editor's own ways here, and the builder taking a block or putting it away (<see cref="ForgetGroupPick"/>).
+    /// A variant step outside the editor leaves a different block in hand, so the pick no longer matches.
     /// </summary>
     private static MyCubeBlockDefinition groupPick;
+
+    /// <summary>The builder took a block in hand or put it away, so the block in hand no longer comes from a group tile.</summary>
+    public static void ForgetGroupPick() => groupPick = null;
 
     /// <summary>
     /// A palette tile stands for both sizes of its block. Like the size choice of the G menu's info panel, it gives
