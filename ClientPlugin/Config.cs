@@ -193,7 +193,7 @@ public class Config : INotifyPropertyChanged
     }
 
     [Separator("Paint tool")]
-    [Slider(0f, PaintTool.MaxRadius, 1f, SliderAttribute.SliderType.Integer, description: "How far around the cursor the Paint tool paints, in blocks")]
+    [Slider(0f, PaintTool.MaxRadius, 1f, SliderAttribute.SliderType.Integer, description: "How far around the block under the cursor the Paint tool paints, in blocks")]
     public float PaintRadius
     {
         get => paintRadius;
