@@ -1,6 +1,5 @@
 using System;
 using VRage.Input;
-using VRage.Utils;
 using VRageMath;
 
 namespace ClientPlugin.Editor;
@@ -31,8 +30,6 @@ public sealed class CursorDrag
     {
         start = last = input.GetRawMousePosition();
         sentTo = null;
-        // TEMP diagnostic for #47
-        MyLog.Default.WriteLine($"{Plugin.Name} drag: begin raw={start} scaled={input.GetMousePosition()} area={input.GetMouseAreaSize()}");
     }
 
     /// <summary>How far the mouse moved since the last frame, in window pixels.</summary>
@@ -44,8 +41,6 @@ public sealed class CursorDrag
         {
             // Nearer to where the cursor was sent than to where it was: the warp landed, so the step starts there
             var sinceWarp = position - sentTo.Value;
-            // TEMP diagnostic for #47
-            MyLog.Default.WriteLine($"{Plugin.Name} drag: sent {sentTo.Value}, read back {position} (scaled {input.GetMousePosition()}), last {last}");
             if (sinceWarp.LengthSquared() <= delta.LengthSquared())
             {
                 delta = sinceWarp;
