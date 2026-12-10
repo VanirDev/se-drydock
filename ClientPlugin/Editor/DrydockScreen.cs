@@ -129,6 +129,7 @@ public sealed class DrydockScreen : MyModScreen
         previousCameraMode = session.GetCameraControllerEnum();
         previousSpectatorView = MySpectator.Static.GetViewMatrix();
         DrydockController.CameraBeforeEditor = (previousCameraMode, previousSpectatorView);
+        CameraFov.Begin();
 
         // Third person movement leaves a pending "save camera settings" request that is only processed while
         // the camera is not first person. The editor's camera would process it and store third person for the
@@ -146,7 +147,7 @@ public sealed class DrydockScreen : MyModScreen
             camera.SetFrame(target.WorldMatrix);
             camera.Pivot = target.PositionComp.WorldAABB.Center;
             camera.LookFrom(cameraPosition);
-            camera.FrameBox(target.PositionComp.WorldAABB, VerticalFov);
+            camera.FrameBox(target.PositionComp.WorldAABB, CameraFov.Radians);
         }
         else
         {
@@ -200,6 +201,7 @@ public sealed class DrydockScreen : MyModScreen
         DrydockController.CameraBeforeEditor = null;
         topBar.CloseMenu();
         Scene.LightDirection = null;
+        CameraFov.End();
         MySector.ResetEyeAdaptation = true;
 
         // A paste committed by the end of recording must not select on a closing screen
@@ -421,7 +423,7 @@ public sealed class DrydockScreen : MyModScreen
     {
         if (cameraControls.IsDragging)
         {
-            cameraControls.ContinueDrag(input, ViewportHeight, VerticalFov);
+            cameraControls.ContinueDrag(input, ViewportHeight, CameraFov.Radians);
             return;
         }
 
@@ -669,7 +671,7 @@ public sealed class DrydockScreen : MyModScreen
             return;
 
         camera.SetFrame(target.WorldMatrix);
-        camera.FrameBox(target.PositionComp.WorldAABB, VerticalFov);
+        camera.FrameBox(target.PositionComp.WorldAABB, CameraFov.Radians);
     }
 
     /// <summary>Makes the grid the one being edited and centres the camera on it. Its blocks stay selected one by one.</summary>
@@ -697,8 +699,6 @@ public sealed class DrydockScreen : MyModScreen
 
     private static readonly HarmonyLib.AccessTools.FieldRef<MyThirdPersonSpectator, bool> ThirdPersonSaveSettingsPending =
         HarmonyLib.AccessTools.FieldRefAccess<MyThirdPersonSpectator, bool>("m_saveSettings");
-
-    private static float VerticalFov => MySector.MainCamera?.FieldOfView ?? MathHelper.ToRadians(70);
 
     private static float ViewportHeight => MySector.MainCamera?.Viewport.Height ?? 1080f;
 }

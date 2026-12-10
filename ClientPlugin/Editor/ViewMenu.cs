@@ -6,8 +6,8 @@ using VRageMath;
 namespace ClientPlugin.Editor;
 
 /// <summary>
-/// The top bar's View menu: framing the grid, the preset views, and which side of the grid is up for the orbit
-/// camera.
+/// The top bar's View menu: framing the grid, the preset views, which side of the grid is up for the orbit camera,
+/// and the field of view.
 /// </summary>
 public sealed class ViewMenu : IBarMenu
 {
@@ -54,6 +54,10 @@ public sealed class ViewMenu : IBarMenu
         rows.Add(ui.Px(8))
             .Add(rowHeight, row => ui.Caption(new Vector2(row.X, row.Center.Y), "Up direction (grid)"))
             .Add(2 * rowHeight + gap, area => DrawUpChoices(area, rowHeight, gap));
+
+        rows.Add(ui.Px(8))
+            .Add(rowHeight, DrawFovCaption)
+            .Add(rowHeight, DrawFovSlider);
     }
 
     private void Item(RectangleF row, string label, string shortcut, Action pick)
@@ -65,6 +69,27 @@ public sealed class ViewMenu : IBarMenu
         }
 
         ui.Label(new Vector2(row.Right - ui.Px(8), row.Center.Y), shortcut, Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+    }
+
+    /// <summary>The caption, and a button that goes back to following the game's option.</summary>
+    private void DrawFovCaption(RectangleF row)
+    {
+        ui.Caption(new Vector2(row.X, row.Center.Y), "Field of view");
+        const string label = "Reset";
+        var width = ui.ButtonWidth(label);
+        var button = new RectangleF(row.Right - width, row.Y + ui.Px(1), width, row.Height - ui.Px(2));
+        if (ui.Button(button, label, CameraFov.FollowsGame, $"Use the game's Field of view option ({CameraFov.GameDegrees:0}°), the slider follows it until moved"))
+            Config.Current.FieldOfView = 0f;
+    }
+
+    /// <summary>Moving the slider gives the editor its own angle, kept in the settings.</summary>
+    private void DrawFovSlider(RectangleF row)
+    {
+        const string id = "view.fov";
+        var degrees = ui.Slider(id, row, "Vertical", CameraFov.Degrees, CameraFov.MinDegrees, CameraFov.MaxDegrees, "0'°'",
+            "How much of the scene the camera takes in, top to bottom. Narrow flattens the perspective, wide exaggerates it");
+        if (ui.IsSliding(id))
+            Config.Current.FieldOfView = (float)Math.Round(degrees);
     }
 
     private void DrawUpChoices(RectangleF area, float rowHeight, float gap)
