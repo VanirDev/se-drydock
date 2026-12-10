@@ -132,8 +132,6 @@ public static class Subassemblies
         return chain;
     }
 
-    public static IEnumerable<Subassembly> Children(MyCubeGrid grid, Subassembly subassembly) => Of(grid).Where(other => other.Parent == subassembly.Id);
-
     /// <summary>All its blocks: its own and those of the subassemblies in it, on the grid now.</summary>
     public static List<MySlimBlock> Blocks(MyCubeGrid grid, Subassembly subassembly)
     {
