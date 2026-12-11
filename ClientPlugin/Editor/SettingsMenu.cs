@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using ClientPlugin.UI;
 using VRage.Utils;
 using VRageMath;
@@ -15,6 +14,8 @@ public sealed class SettingsMenu : IBarMenu
     private readonly Ui ui;
 
     private const string AppliesOnRelease = ". Applies when you let go";
+
+    private static readonly (string Label, CameraButton Value)[] ButtonChoices = Array.ConvertAll(CameraControls.Buttons, entry => (entry.Name, entry.Choice));
 
     // A size slider being dragged, and the value it will set when it is let go
     private string sizeSliderId;
@@ -45,7 +46,7 @@ public sealed class SettingsMenu : IBarMenu
             .Add(rowHeight, row => Choices(row, "Camera", new[] { ("Blender", CameraScheme.Blender), ("Fusion 360", CameraScheme.Fusion360) },
                 Config.Current.CameraScheme, value => Config.Current.CameraScheme = value, CameraControls.Describe))
             .Add(ui.Px(8))
-            .Add(rowHeight, row => Choices(row, "Drag with", new[] { CameraButton.Middle, CameraButton.Mouse4, CameraButton.Mouse5 }.Select(b => (CameraControls.ButtonName(b), b)).ToArray(),
+            .Add(rowHeight, row => Choices(row, "Drag with", ButtonChoices,
                 Config.Current.CameraButton, value => Config.Current.CameraButton = value, _ => Config.CameraButtonDescription))
             .Add(ui.Px(8))
             .Add(rowHeight, row => Config.Current.MoveSpeed = (float)Math.Round(ui.Slider("settings.movespeed", row, "Speed", Config.Current.MoveSpeed,

@@ -405,8 +405,8 @@ public sealed class DrydockScreen : MyModScreen
                && !CopyPaste.IsPasting
                && !ui.KeyboardCaptured
                && !eyedropper.IsActive
-               && !input.IsMousePressed(CameraControls.DragButton)
-               // The game paints with the middle button (and toggles the build planner), also when a side button drags
+               // The middle button is always kept from the builder, whichever button drags the camera: the game paints and
+               // toggles the build planner with it
                && !input.IsMiddleMousePressed()
                && !input.IsNewKeyPressed(MyKeys.Escape)
                // The wheel zooms the camera, the builder would also cycle block variants with it
