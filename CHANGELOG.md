@@ -13,7 +13,7 @@ An `## [Unreleased]` section is left out of the editor until it gets a version.
 
 ### Added
 
-- Orbit and pan with Mouse 3 or Mouse 4 (the side buttons) instead of the middle button, in Settings
+- Orbit and pan with Mouse 4 or Mouse 5 (the side buttons) instead of the middle button, in Settings
 
 ## [1.1.0] - 2026-12-10
 

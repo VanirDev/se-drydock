@@ -44,7 +44,7 @@ public sealed class SettingsMenu : IBarMenu
             .Add(rowHeight, row => Choices(row, "Camera", new[] { ("Blender", CameraScheme.Blender), ("Fusion 360", CameraScheme.Fusion360) },
                 Config.Current.CameraScheme, value => Config.Current.CameraScheme = value, CameraControls.Describe))
             .Add(ui.Px(8))
-            .Add(rowHeight, row => Choices(row, "Drag with", new[] { CameraButton.Middle, CameraButton.Mouse3, CameraButton.Mouse4 }.Select(b => (CameraControls.ButtonName(b), b)).ToArray(),
+            .Add(rowHeight, row => Choices(row, "Drag with", new[] { CameraButton.Middle, CameraButton.Mouse4, CameraButton.Mouse5 }.Select(b => (CameraControls.ButtonName(b), b)).ToArray(),
                 Config.Current.CameraButton, value => Config.Current.CameraButton = value, _ => Config.CameraButtonDescription))
             .Add(ui.Px(8))
             .Add(rowHeight, row => Config.Current.MoveSpeed = (float)Math.Round(ui.Slider("settings.movespeed", row, "Speed", Config.Current.MoveSpeed,

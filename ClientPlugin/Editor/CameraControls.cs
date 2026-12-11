@@ -21,8 +21,8 @@ public enum CameraScheme
 public enum CameraButton
 {
     Middle,
-    Mouse3,
     Mouse4,
+    Mouse5,
 }
 
 /// <summary>
@@ -84,16 +84,16 @@ public sealed class CameraControls
     /// <summary>The mouse button that orbits and pans, as the settings choose it.</summary>
     public static MyMouseButtonsEnum DragButton => Config.Current.CameraButton switch
     {
-        CameraButton.Mouse3 => MyMouseButtonsEnum.XButton1,
-        CameraButton.Mouse4 => MyMouseButtonsEnum.XButton2,
+        CameraButton.Mouse4 => MyMouseButtonsEnum.XButton1,
+        CameraButton.Mouse5 => MyMouseButtonsEnum.XButton2,
         _ => MyMouseButtonsEnum.Middle,
     };
 
     /// <summary>The button's short name, for tooltips.</summary>
     public static string ButtonName(CameraButton button) => button switch
     {
-        CameraButton.Mouse3 => "Mouse 3",
         CameraButton.Mouse4 => "Mouse 4",
+        CameraButton.Mouse5 => "Mouse 5",
         _ => "MMB",
     };
 

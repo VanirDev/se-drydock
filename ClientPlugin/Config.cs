@@ -106,7 +106,7 @@ public class Config : INotifyPropertyChanged
         set => SetField(ref cameraScheme, value);
     }
 
-    public const string CameraButtonDescription = "Mouse button that orbits and pans the camera in either scheme: the middle button, or a side button (Mouse 3 is usually back, Mouse 4 forward)";
+    public const string CameraButtonDescription = "Mouse button that orbits and pans the camera in either scheme: the middle button, or a side button (Mouse 4 is usually back, Mouse 5 forward)";
 
     [Dropdown(description: CameraButtonDescription)]
     public CameraButton CameraButton
