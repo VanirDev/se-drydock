@@ -6,14 +6,16 @@ using VRageMath;
 namespace ClientPlugin.Editor;
 
 /// <summary>
-/// The top bar's Settings menu: where the bar goes, the size of the UI and the palette, how the camera moves, and whether
-/// selected blocks are tinted.
+/// The top bar's Settings menu: where the bar goes, the size of the UI and the palette, how the camera moves and which
+/// mouse button drags it, and whether selected blocks are tinted.
 /// </summary>
 public sealed class SettingsMenu : IBarMenu
 {
     private readonly Ui ui;
 
     private const string AppliesOnRelease = ". Applies when you let go";
+
+    private static readonly (string Label, CameraButton Value)[] ButtonChoices = Array.ConvertAll(CameraControls.Buttons, entry => (entry.Name, entry.Choice));
 
     // A size slider being dragged, and the value it will set when it is let go
     private string sizeSliderId;
@@ -24,7 +26,8 @@ public sealed class SettingsMenu : IBarMenu
         this.ui = ui;
     }
 
-    public float Width => 320;
+    // Wide enough for three choice buttons of "Mouse 4" with the padding of a tool button
+    public float Width => 380;
 
     public bool Outdated => false;
 
@@ -42,6 +45,9 @@ public sealed class SettingsMenu : IBarMenu
             .Add(ui.Px(8))
             .Add(rowHeight, row => Choices(row, "Camera", new[] { ("Blender", CameraScheme.Blender), ("Fusion 360", CameraScheme.Fusion360) },
                 Config.Current.CameraScheme, value => Config.Current.CameraScheme = value, CameraControls.Describe))
+            .Add(ui.Px(8))
+            .Add(rowHeight, row => Choices(row, "Drag with", ButtonChoices,
+                Config.Current.CameraButton, value => Config.Current.CameraButton = value, _ => Config.CameraButtonDescription))
             .Add(ui.Px(8))
             .Add(rowHeight, row => Config.Current.MoveSpeed = (float)Math.Round(ui.Slider("settings.movespeed", row, "Speed", Config.Current.MoveSpeed,
                 Config.MoveSpeedMin, Config.MoveSpeedMax, "0.0", Config.MoveSpeedDescription), 1))

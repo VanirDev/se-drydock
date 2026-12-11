@@ -15,11 +15,22 @@ public enum CameraScheme
 }
 
 /// <summary>
-/// The keyboard and mouse controls of the <see cref="OrbitCamera"/>: orbiting and panning with the middle mouse button
-/// (the way the chosen <see cref="CameraScheme"/> has it), zooming with the wheel, the standard views on the numpad,
-/// and W, A, S, D, Space and C moving the pivot. The pivot moves in the plane square to the orbit's up axis, and up
-/// and down along that axis; meanwhile a grid fixed to the grid being edited shows in that plane, so how far it moved
-/// can be seen.
+/// The mouse button that orbits and pans in both <see cref="CameraScheme"/>s: the middle button, or one of the two
+/// side buttons for mice whose middle button is hard to drag with.
+/// </summary>
+public enum CameraButton
+{
+    Middle,
+    Mouse4,
+    Mouse5,
+}
+
+/// <summary>
+/// The keyboard and mouse controls of the <see cref="OrbitCamera"/>: orbiting and panning with the chosen
+/// <see cref="CameraButton"/> (the way the chosen <see cref="CameraScheme"/> has it), zooming with the wheel, the
+/// standard views on the numpad, and W, A, S, D, Space and C moving the pivot. The pivot moves in the plane square to
+/// the orbit's up axis, and up and down along that axis; meanwhile a grid fixed to the grid being edited shows in that
+/// plane, so how far it moved can be seen.
 /// </summary>
 public sealed class CameraControls
 {
@@ -38,6 +49,9 @@ public sealed class CameraControls
     private readonly CursorDrag mouse = new();
 
     private DragMode drag;
+
+    // The button that started the drag, so the drag ends when that one is let go
+    private MyMouseButtonsEnum dragButton;
 
     // When the keys last moved the pivot, and the clock at the last key update
     private double lastMoved = double.NegativeInfinity;
@@ -59,7 +73,7 @@ public sealed class CameraControls
         this.focusGrid = focusGrid;
     }
 
-    /// <summary>A middle mouse drag orbits or pans: the mouse belongs to the camera.</summary>
+    /// <summary>A drag with the camera button orbits or pans: the mouse belongs to the camera.</summary>
     public bool IsDragging => drag != DragMode.None;
 
     private double Now => clock.Elapsed.TotalSeconds;
@@ -67,10 +81,39 @@ public sealed class CameraControls
     /// <summary>How visible the motion grid is: 1 while the pivot moves, fading to 0 after it stops.</summary>
     private float GridOpacity => (float)MathHelper.Clamp(1 - (Now - lastMoved) / GridFadeSeconds, 0, 1);
 
-    /// <summary>The mouse buttons of each camera move in the scheme, for tooltips.</summary>
-    public static (string Orbit, string Pan) MouseHints(CameraScheme scheme) => scheme == CameraScheme.Fusion360
-        ? ("Shift + MMB drag", "MMB drag")
-        : ("MMB drag", "Shift + MMB drag");
+    /// <summary>
+    /// Every <see cref="CameraButton"/> with the mouse button it stands for and its short name for tooltips, in the
+    /// order the Settings menu shows them.
+    /// </summary>
+    public static readonly (CameraButton Choice, MyMouseButtonsEnum Button, string Name)[] Buttons =
+    {
+        (CameraButton.Middle, MyMouseButtonsEnum.Middle, "MMB"),
+        (CameraButton.Mouse4, MyMouseButtonsEnum.XButton1, "Mouse 4"),
+        (CameraButton.Mouse5, MyMouseButtonsEnum.XButton2, "Mouse 5"),
+    };
+
+    /// <summary>The <see cref="Buttons"/> entry of the button the settings choose.</summary>
+    private static (CameraButton Choice, MyMouseButtonsEnum Button, string Name) ChosenButton
+    {
+        get
+        {
+            var choice = Config.Current.CameraButton;
+            foreach (var entry in Buttons)
+            {
+                if (entry.Choice == choice)
+                    return entry;
+            }
+
+            throw new InvalidOperationException($"{choice} is missing from {nameof(CameraControls)}.{nameof(Buttons)}");
+        }
+    }
+
+    /// <summary>The mouse buttons of each camera move in the scheme, with the chosen button, for tooltips.</summary>
+    public static (string Orbit, string Pan) MouseHints(CameraScheme scheme)
+    {
+        var drag = ChosenButton.Name + " drag";
+        return scheme == CameraScheme.Fusion360 ? ("Shift + " + drag, drag) : (drag, "Shift + " + drag);
+    }
 
     /// <summary>The scheme's camera moves in a sentence.</summary>
     public static string Describe(CameraScheme scheme)
@@ -84,21 +127,23 @@ public sealed class CameraControls
 
     #region Mouse
 
-    /// <summary>A middle press in the world starts orbiting or panning. True if it did.</summary>
+    /// <summary>A press of the camera button in the world starts orbiting or panning. True if it did.</summary>
     public bool TryBeginDrag(IMyInput input)
     {
-        if (!input.IsNewMiddleMousePressed())
+        var button = ChosenButton.Button;
+        if (!input.IsNewMousePressed(button))
             return false;
 
+        dragButton = button;
         drag = Orbits(Config.Current.CameraScheme, input.IsAnyShiftKeyPressed()) ? DragMode.Orbit : DragMode.Pan;
         mouse.Begin(input);
         return true;
     }
 
-    /// <summary>Follows the drag while the middle button is held, and ends it when it is let go.</summary>
+    /// <summary>Follows the drag while its button is held, and ends it when it is let go.</summary>
     public void ContinueDrag(IMyInput input, float viewportHeight, float verticalFov)
     {
-        if (!input.IsMiddleMousePressed())
+        if (!input.IsMousePressed(dragButton))
         {
             EndDrag();
             return;

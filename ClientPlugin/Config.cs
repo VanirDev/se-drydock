@@ -34,6 +34,7 @@ public class Config : INotifyPropertyChanged
     private bool showGridsPanel = true;
     private TopBarPosition topBarPosition = TopBarPosition.Top;
     private CameraScheme cameraScheme = CameraScheme.Blender;
+    private CameraButton cameraButton = CameraButton.Middle;
     private float moveSpeed = 1f;
     private float uiScale = 1f;
     private float paletteWidth = 1f;
@@ -103,6 +104,15 @@ public class Config : INotifyPropertyChanged
     {
         get => cameraScheme;
         set => SetField(ref cameraScheme, value);
+    }
+
+    public const string CameraButtonDescription = "Mouse button that orbits and pans the camera in either scheme: the middle button, or a side button (Mouse 4 is usually back, Mouse 5 forward)";
+
+    [Dropdown(description: CameraButtonDescription)]
+    public CameraButton CameraButton
+    {
+        get => cameraButton;
+        set => SetField(ref cameraButton, value);
     }
 
     [Slider(0.1f, 3f, 0.1f, SliderAttribute.SliderType.Float, description: "Orbit speed when dragging the mouse")]
