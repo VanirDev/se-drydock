@@ -9,6 +9,12 @@ Markdown: `## [version] - yyyy-mm-dd` release headings, `###` section headings, 
 indenting two spaces), paragraphs, **bold**, `code` and [links](https://github.com/VanirDev/se-drydock).
 An `## [Unreleased]` section is left out of the editor until it gets a version.
 
+## [Unreleased]
+
+### Added
+
+- Orbit and pan with Mouse 3 or Mouse 4 (the side buttons) instead of the middle button, in Settings
+
 ## [1.1.0] - 2026-12-10
 
 ### Added

@@ -405,7 +405,7 @@ public sealed class DrydockScreen : MyModScreen
                && !CopyPaste.IsPasting
                && !ui.KeyboardCaptured
                && !eyedropper.IsActive
-               && !input.IsMiddleMousePressed()
+               && !input.IsMousePressed(CameraControls.DragButton)
                && !input.IsNewKeyPressed(MyKeys.Escape)
                // The wheel zooms the camera, the builder would also cycle block variants with it
                && input.DeltaMouseScrollWheelValue() == 0;

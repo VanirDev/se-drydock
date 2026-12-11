@@ -13,7 +13,7 @@ projector. Look at a grid, and press **_CTRL+SHIFT+Y_** to open the studio.
 
 Middle-drag orbits, Shift + middle-drag pans and the wheel zooms. W, A, S, D, Space and C slide the
 pivot around, and the numpad snaps to front, right, top and isometric views. Prefer Fusion 360's
-mouse layout? Switch to it in Settings.
+mouse layout, or a side button instead of the middle one? Switch in Settings.
 
 ![Orbiting, panning and zooming around a grid](https://github.com/VanirDev/se-drydock/raw/media/readme/movement.gif)
 

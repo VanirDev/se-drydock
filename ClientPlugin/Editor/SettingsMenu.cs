@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using ClientPlugin.UI;
 using VRage.Utils;
 using VRageMath;
@@ -6,8 +7,8 @@ using VRageMath;
 namespace ClientPlugin.Editor;
 
 /// <summary>
-/// The top bar's Settings menu: where the bar goes, the size of the UI and the palette, how the camera moves, and whether
-/// selected blocks are tinted.
+/// The top bar's Settings menu: where the bar goes, the size of the UI and the palette, how the camera moves and which
+/// mouse button drags it, and whether selected blocks are tinted.
 /// </summary>
 public sealed class SettingsMenu : IBarMenu
 {
@@ -42,6 +43,9 @@ public sealed class SettingsMenu : IBarMenu
             .Add(ui.Px(8))
             .Add(rowHeight, row => Choices(row, "Camera", new[] { ("Blender", CameraScheme.Blender), ("Fusion 360", CameraScheme.Fusion360) },
                 Config.Current.CameraScheme, value => Config.Current.CameraScheme = value, CameraControls.Describe))
+            .Add(ui.Px(8))
+            .Add(rowHeight, row => Choices(row, "Drag with", new[] { CameraButton.Middle, CameraButton.Mouse3, CameraButton.Mouse4 }.Select(b => (CameraControls.ButtonName(b), b)).ToArray(),
+                Config.Current.CameraButton, value => Config.Current.CameraButton = value, _ => Config.CameraButtonDescription))
             .Add(ui.Px(8))
             .Add(rowHeight, row => Config.Current.MoveSpeed = (float)Math.Round(ui.Slider("settings.movespeed", row, "Speed", Config.Current.MoveSpeed,
                 Config.MoveSpeedMin, Config.MoveSpeedMax, "0.0", Config.MoveSpeedDescription), 1))
