@@ -25,7 +25,8 @@ public sealed class SettingsMenu : IBarMenu
         this.ui = ui;
     }
 
-    public float Width => 320;
+    // Wide enough for three choice buttons of "Mouse 4" with the padding of a tool button
+    public float Width => 380;
 
     public bool Outdated => false;
 
