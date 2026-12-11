@@ -9,7 +9,7 @@ Markdown: `## [version] - yyyy-mm-dd` release headings, `###` section headings, 
 indenting two spaces), paragraphs, **bold**, `code` and [links](https://github.com/VanirDev/se-drydock).
 An `## [Unreleased]` section is left out of the editor until it gets a version.
 
-## [1.1.0] - 2026-12-10
+## [1.1.0] - 2026-12-11
 
 ### Added
 
