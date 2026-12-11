@@ -9,12 +9,6 @@ Markdown: `## [version] - yyyy-mm-dd` release headings, `###` section headings, 
 indenting two spaces), paragraphs, **bold**, `code` and [links](https://github.com/VanirDev/se-drydock).
 An `## [Unreleased]` section is left out of the editor until it gets a version.
 
-## [Unreleased]
-
-### Added
-
-- Orbit and pan with Mouse 4 or Mouse 5 (the side buttons) instead of the middle button, in Settings
-
 ## [1.1.0] - 2026-12-10
 
 ### Added
@@ -27,6 +21,7 @@ An `## [Unreleased]` section is left out of the editor until it gets a version.
 - **Paint all** for the focused grid, or `Ctrl + Shift + click` like the game
 - `,` and `.` switch toolbar pages
 - This changelog, opened from the version card
+- Orbit and pan with Mouse 4 or Mouse 5 (the side buttons) instead of the middle button, in Settings
 
 ### Fixed
 
