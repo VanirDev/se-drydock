@@ -64,26 +64,29 @@ public sealed class ScreenLines
 
     /// <summary>
     /// Makes the lines added until disposed see-through by <paramref name="opacity"/>, their dark edges too, for an
-    /// outline that fades out. Use as <c>using (lines.Fade(opacity)) { ... }</c>, do not nest.
+    /// outline that fades out. Use as <c>using (lines.Fade(opacity)) { ... }</c>. A fade inside another multiplies it.
     /// </summary>
     public FadeScope Fade(float opacity)
     {
-        this.opacity = opacity;
-        return new FadeScope(this);
+        var scope = new FadeScope(this, this.opacity);
+        this.opacity *= opacity;
+        return scope;
     }
 
     public readonly struct FadeScope : IDisposable
     {
         private readonly ScreenLines lines;
+        private readonly float previous;
 
-        internal FadeScope(ScreenLines lines)
+        internal FadeScope(ScreenLines lines, float previous)
         {
             this.lines = lines;
+            this.previous = previous;
         }
 
         public void Dispose()
         {
-            lines.opacity = 1f;
+            lines.opacity = previous;
         }
     }
 

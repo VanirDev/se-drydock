@@ -143,16 +143,13 @@ public sealed class PaintPanel
         if (outlined == null)
             return;
 
-        var shown = Now - outlinedAt;
-        var opacity = shown <= OutlineHoldMs ? 1f : 1f - (float)(shown - OutlineHoldMs) / OutlineFadeMs;
-        if (opacity <= 0)
-        {
-            outlined = null;
-            return;
-        }
-
-        Overlay.DrawFound(lines, outlined.Blocks.Where(SlimBlocks.IsLive).ToList(), opacity);
+        var opacity = OutlineOpacity(Now - outlinedAt);
+        if (opacity > 0)
+            Overlay.DrawFound(lines, outlined.Blocks.Where(SlimBlocks.IsLive).ToList(), opacity);
     }
+
+    private static float OutlineOpacity(int shownMs) =>
+        shownMs <= OutlineHoldMs ? 1f : Math.Max(0f, 1f - (float)(shownMs - OutlineHoldMs) / OutlineFadeMs);
 
     private static int Now => Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
 
@@ -360,7 +357,7 @@ public sealed class PaintPanel
         }
 
         // The list is made again now and then, a row is the same while its colour and skin are
-        if (hovered != null && (wasHovered == null || !hovered.Is(wasHovered.Color, wasHovered.Skin)))
+        if (hovered != null && (wasHovered == null || !hovered.Is(wasHovered)))
             Outline(hovered);
 
         if (editing != null)
@@ -445,7 +442,7 @@ public sealed class PaintPanel
         usesFrame = frame;
         uses = GridColors.Of(focus.Grids());
         if (outlined != null)
-            outlined = uses.FirstOrDefault(use => use.Is(outlined.Color, outlined.Skin));
+            outlined = uses.FirstOrDefault(use => use.Is(outlined));
 
         // The colour in use being edited is the one with its colour and skin now (a change may have merged it into
         // another). When that colour is gone (an undo, a redo, painting elsewhere), it is the one most of its blocks
