@@ -30,6 +30,9 @@ public sealed class ColorUse
     /// <summary>The colour and skin look the same as this one's.</summary>
     public bool Is(Vector3 color, MyStringHash skin) => skin == Skin && GridColors.Look(color) == GridColors.Look(Color);
 
+    /// <summary>The colour and skin look the same as <paramref name="other"/>'s, as a row of an older list.</summary>
+    public bool Is(ColorUse other) => Is(other.Color, other.Skin);
+
     /// <summary>Counts in a block that has this colour, give or take what doesn't show. <see cref="Settle"/> once all are in.</summary>
     public void Add(MySlimBlock block, Vector3 color)
     {

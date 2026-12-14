@@ -28,6 +28,10 @@ public sealed class PaintPanel
     private const int LargeSet = 1500;
     private const int LargeSetFrames = 4;
 
+    // A colour in use hovered or picked in the list outlines its blocks this long, then the outline fades out
+    private const int OutlineHoldMs = 1000;
+    private const int OutlineFadeMs = 500;
+
     private static readonly string[] SliderIds = { "paint.hue", "paint.saturation", "paint.value" };
 
     private readonly Selection selection;
@@ -51,6 +55,10 @@ public sealed class PaintPanel
     private int lastApplied;
 
     private ColorUse hovered;
+
+    // The colour in use whose blocks are outlined, and when it was hovered or picked
+    private ColorUse outlined;
+    private int outlinedAt;
 
     // A colour taken with Alt + click, marked in the list for a moment
     private ColorUse revealed;
@@ -90,6 +98,7 @@ public sealed class PaintPanel
         Finish();
         editing = null;
         hovered = null;
+        outlined = null;
     }
 
     public void Draw(Ui ui, RectangleF area)
@@ -117,20 +126,37 @@ public sealed class PaintPanel
         y = DrawEditor(ui, x, y, width, rowHeight);
         y = DrawSkins(ui, x, y, width);
         y = DrawPaintAll(ui, x, y, width, rowHeight);
+        var controls = new RectangleF(area.X, area.Y, area.Width, y - area.Y);
         DrawUses(ui, x, y, width, area.Bottom - padding, rowHeight);
+
+        // The outline would cover the paint being chosen
+        if (ui.IsHovered(controls) || SliderIds.Any(ui.IsSliding))
+            outlined = null;
 
         if (dragging && !SliderIds.Any(ui.IsSliding))
             Finish();
     }
 
-    /// <summary>Outlines the blocks of the colour in use under the cursor in the list.</summary>
+    /// <summary>Outlines the blocks of the colour in use last hovered or picked in the list, fading out after a moment.</summary>
     public void DrawWorld(ScreenLines lines)
     {
-        var use = hovered ?? editing;
-        if (use == null)
+        if (outlined == null)
             return;
 
-        Overlay.DrawFindShell(lines, use.Blocks.Where(SlimBlocks.IsLive));
+        var opacity = OutlineOpacity(Now - outlinedAt);
+        if (opacity > 0)
+            Overlay.DrawFound(lines, outlined.Blocks.Where(SlimBlocks.IsLive).ToList(), opacity);
+    }
+
+    private static float OutlineOpacity(int shownMs) =>
+        shownMs <= OutlineHoldMs ? 1f : Math.Max(0f, 1f - (float)(shownMs - OutlineHoldMs) / OutlineFadeMs);
+
+    private static int Now => Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds;
+
+    private void Outline(ColorUse use)
+    {
+        outlined = use;
+        outlinedAt = Now;
     }
 
     #region Picker
@@ -306,6 +332,7 @@ public sealed class PaintPanel
         }
 
         usesScroll = ui.Scroll(viewport, usesScroll, uses.Count * row, row);
+        var wasHovered = hovered;
         hovered = null;
         using (ui.Clip(viewport))
         {
@@ -323,10 +350,15 @@ public sealed class PaintPanel
                     {
                         editColor = editing.Color;
                         editSkin = editing.Skin;
+                        Outline(editing);
                     }
                 }
             }
         }
+
+        // The list is made again now and then, a row is the same while its colour and skin are
+        if (hovered != null && (wasHovered == null || !hovered.Is(wasHovered)))
+            Outline(hovered);
 
         if (editing != null)
             DrawUseActions(ui, new RectangleF(x, bottom - rowHeight, width, rowHeight));
@@ -409,6 +441,8 @@ public sealed class PaintPanel
 
         usesFrame = frame;
         uses = GridColors.Of(focus.Grids());
+        if (outlined != null)
+            outlined = uses.FirstOrDefault(use => use.Is(outlined));
 
         // The colour in use being edited is the one with its colour and skin now (a change may have merged it into
         // another). When that colour is gone (an undo, a redo, painting elsewhere), it is the one most of its blocks

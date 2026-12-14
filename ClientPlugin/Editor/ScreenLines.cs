@@ -21,8 +21,9 @@ public sealed class ScreenLines
     private readonly Ui ui;
     private readonly List<Line> faint = new List<Line>();
     private readonly List<Line> lines = new List<Line>();
+    private float opacity = 1f;
 
-    private readonly record struct Line(Vector2 From, Vector2 To, Color Color, float Width, bool Halo);
+    private readonly record struct Line(Vector2 From, Vector2 To, Color Color, float Width, Color? Halo);
 
     public ScreenLines(Ui ui)
     {
@@ -39,14 +40,14 @@ public sealed class ScreenLines
     public void Add(Vector3D from, Vector3D to, Color color, float widthScale = 1f, bool halo = false)
     {
         if (Screen3D.TryProjectSegment(from, to, out var a, out var b))
-            lines.Add(new Line(a, b, color, WidthAt(ui.Scale) * widthScale, halo));
+            lines.Add(new Line(a, b, Theme.Fade(color, opacity), WidthAt(ui.Scale) * widthScale, halo ? Theme.Fade(HaloColor, opacity) : null));
     }
 
     /// <summary>A line in the world where the camera doesn't see it, at the back of a box or behind blocks: faint.</summary>
     public void AddFaint(Vector3D from, Vector3D to, Color color, float widthScale = 1f)
     {
         if (Screen3D.TryProjectSegment(from, to, out var a, out var b))
-            faint.Add(new Line(a, b, new Color(color, color.A / 255f * FaintAlpha), WidthAt(ui.Scale) * widthScale, false));
+            faint.Add(new Line(a, b, Theme.Fade(color, FaintAlpha * opacity), WidthAt(ui.Scale) * widthScale, null));
     }
 
     public void Add(List<(Vector3D From, Vector3D To)> segments, Color color, float widthScale = 1f, bool halo = false)
@@ -61,6 +62,34 @@ public sealed class ScreenLines
             AddFaint(from, to, color, widthScale);
     }
 
+    /// <summary>
+    /// Makes the lines added until disposed see-through by <paramref name="opacity"/>, their dark edges too, for an
+    /// outline that fades out. Use as <c>using (lines.Fade(opacity)) { ... }</c>. A fade inside another multiplies it.
+    /// </summary>
+    public FadeScope Fade(float opacity)
+    {
+        var scope = new FadeScope(this, this.opacity);
+        this.opacity *= opacity;
+        return scope;
+    }
+
+    public readonly struct FadeScope : IDisposable
+    {
+        private readonly ScreenLines lines;
+        private readonly float previous;
+
+        internal FadeScope(ScreenLines lines, float previous)
+        {
+            this.lines = lines;
+            this.previous = previous;
+        }
+
+        public void Dispose()
+        {
+            lines.opacity = previous;
+        }
+    }
+
     /// <summary>Draws the lines added since the last time, and forgets them. The lines run on half their width past their ends, closing the corners.</summary>
     public void Draw()
     {
@@ -70,8 +99,8 @@ public sealed class ScreenLines
         var edge = Math.Max(1f, (float)Math.Round(ui.Px(1)));
         foreach (var line in lines)
         {
-            if (line.Halo)
-                ui.Line(line.From, line.To, HaloColor, line.Width + 2 * edge, joined: true);
+            if (line.Halo.HasValue)
+                ui.Line(line.From, line.To, line.Halo.Value, line.Width + 2 * edge, joined: true);
         }
 
         foreach (var line in lines)

@@ -36,9 +36,21 @@ public static partial class Overlay
     private static readonly Color FindColor = new Color(255, 240, 120);
 
     /// <summary>
-    /// A block to find among others (the eyedropper's block): as <see cref="DrawFindShell"/> draws blocks.
+    /// A block to find among others (the eyedropper's block): a pale yellow shell, wider than a hover's and pulsing,
+    /// with dark edges, so it reads on any paint without covering it.
     /// </summary>
-    public static void DrawFindHighlight(ScreenLines lines, MySlimBlock block) => DrawFindShell(lines, new[] { block });
+    public static void DrawFindHighlight(ScreenLines lines, MySlimBlock block) =>
+        DrawShell(lines, new[] { block }, FindColor * FindPulse, null, 1.5f, halo: true);
+
+    /// <summary>
+    /// Blocks found among others (a colour in use in the paint panel): outlined as the selection is, in pale yellow,
+    /// see-through by <paramref name="opacity"/> so the outline can fade out.
+    /// </summary>
+    public static void DrawFound(ScreenLines lines, IReadOnlyCollection<MySlimBlock> blocks, float opacity)
+    {
+        using (lines.Fade(opacity))
+            DrawSelection(lines, blocks, FindColor * 0.9f, null);
+    }
 
     private static float FindPulse => 0.8f + 0.2f * (float)Math.Sin(Sandbox.MySandboxGame.TotalGamePlayTimeInMilliseconds * 0.008);
 
@@ -74,13 +86,6 @@ public static partial class Overlay
     }
 
     private static readonly Color SymmetricColor = new Color(60, 255, 215);
-
-    /// <summary>
-    /// Blocks to find among others (a colour in use in the paint panel): a pale yellow shell, wider than a hover's and
-    /// pulsing, with dark edges, so it reads on any paint without covering it.
-    /// </summary>
-    public static void DrawFindShell(ScreenLines lines, IEnumerable<MySlimBlock> blocks) =>
-        DrawShell(lines, blocks.Take(MaxTargetOutlines), FindColor * FindPulse, null, 1.5f, halo: true);
 
     // A large target (a big subassembly, a wide paint brush) is shown by its first blocks and its boxes. Selections
     // and ghosts bigger than this lose their outlines' dark edges and faint hidden edges, which would cover the blocks

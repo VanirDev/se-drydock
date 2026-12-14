@@ -9,6 +9,12 @@ Markdown: `## [version] - yyyy-mm-dd` release headings, `###` section headings, 
 indenting two spaces), paragraphs, **bold**, `code` and [links](https://github.com/VanirDev/se-drydock).
 An `## [Unreleased]` section is left out of the editor until it gets a version.
 
+## [Unreleased]
+
+### Changed
+
+- Hovering or clicking a colour in use in the paint panel outlines its blocks like a selection in yellow, fading out after a second and gone as soon as the cursor moves onto the picker
+
 ## [1.1.0] - 2026-12-11
 
 ### Added
