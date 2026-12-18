@@ -52,6 +52,7 @@ public sealed class DrydockScreen : MyModScreen
     private readonly ScreenLines lines;
     private readonly ChangelogWindow changelog;
     private readonly ConveyorOverlay conveyors;
+    private readonly NonFunctionalFilter filter;
 
     private readonly EditFocus focus = new EditFocus();
     private readonly ExplorerPanel explorer = new ExplorerPanel();
@@ -82,13 +83,14 @@ public sealed class DrydockScreen : MyModScreen
         cameraControls = new CameraControls(camera, FrameTarget, () => focus.Grid);
         eyedropper = new BlockEyedropper(ui, picker, placement);
         toolbar = new ToolbarStrip(text => ShowMessage(text, Color.OrangeRed));
-        selectTool = new SelectTool(selection, focus);
+        filter = new NonFunctionalFilter(focus);
+        selectTool = new SelectTool(selection, focus, filter);
         properties = new PropertiesPanel(selection, focus);
-        transform = new TransformTool(selection, ui, ShowMessage);
-        paint = new PaintTool(ui, picker, () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting && topBar.OpenMenu == null,
+        transform = new TransformTool(selection, ui, ShowMessage, filter);
+        paint = new PaintTool(ui, picker, filter, () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting && topBar.OpenMenu == null,
             () => transform.SetTool(EditTool.Select), ShowMessage);
-        commands = new SelectionCommands(selection, ShowMessage, DropTransientState);
-        side = new SidePanel(ui, new PaintPanel(selection, focus, ShowMessage, DropTransientState), paint,
+        commands = new SelectionCommands(selection, ShowMessage, DropTransientState, filter);
+        side = new SidePanel(ui, new PaintPanel(selection, focus, filter, ShowMessage, DropTransientState), paint,
             () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting);
         undo = new UndoTool(selection, ShowMessage, () => transform.HasWaitingMove && transform.TryCancel(), DropTransientState);
         properties.DeleteRequested += commands.RequestDelete;
@@ -101,7 +103,9 @@ public sealed class DrydockScreen : MyModScreen
         lines = new ScreenLines(ui);
         changelog = new ChangelogWindow(ui);
         conveyors = new ConveyorOverlay(ui, focus);
-        topBar = new TopBar(ui, layout, undo, () => side.ShowsPaint, () => symmetryMenu.IsOn, () => Config.Current.GridOverlay != GridOverlay.None);
+        picker.PassesThrough = filter.Filters;
+        topBar = new TopBar(ui, layout, undo, () => side.ShowsPaint, () => symmetryMenu.IsOn,
+            () => Config.Current.GridOverlay != GridOverlay.None || Config.Current.NonFunctionalBlocks != NonFunctionalBlocks.Shown);
         topBar.BuildClicked += Build;
         topBar.ToolClicked += SwitchTool;
         topBar.CloseClicked += RequestClose;
@@ -198,6 +202,7 @@ public sealed class DrydockScreen : MyModScreen
         Icons.Release();
         OverlaySprites.Release();
         conveyors.Clear();
+        filter.Release();
         cameraControls.EndDrag();
         picker.Clear();
         DropTransientState();
@@ -282,6 +287,7 @@ public sealed class DrydockScreen : MyModScreen
         UndoHistory.Update();
         CopyPaste.Update();
         transform.Update();
+        filter.Update();
 
         // Taking a block from the toolbar ends pasting, like in the game
         if (CopyPaste.IsPasting && Builder?.IsActivated == true)

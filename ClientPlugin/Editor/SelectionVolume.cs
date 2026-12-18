@@ -9,8 +9,8 @@ namespace ClientPlugin.Editor;
 
 /// <summary>
 /// A box in grid cells around the selection, with a handle on each face. Dragging a face grows or shrinks the box one
-/// cell at a time: blocks the box grows over are selected, blocks it no longer touches are deselected, and the
-/// selection inside it stays as it was.
+/// cell at a time: blocks the box grows over are selected, except those the Overlays menu fades or hides, blocks it no
+/// longer touches are deselected, and the selection inside it stays as it was.
 /// </summary>
 public sealed class SelectionVolume
 {
@@ -19,6 +19,7 @@ public sealed class SelectionVolume
     private const float PickPixels = 12f;
 
     private readonly Selection selection;
+    private readonly NonFunctionalFilter filter;
     private int version = -1;
     private float scale = 1f;
 
@@ -30,9 +31,10 @@ public sealed class SelectionVolume
     private Vector3D dragAxis;
     private double dragStart;
 
-    public SelectionVolume(Selection selection)
+    public SelectionVolume(Selection selection, NonFunctionalFilter filter)
     {
         this.selection = selection;
+        this.filter = filter;
     }
 
     /// <summary>The grid the box is on, null when the selection is empty or on several grids.</summary>
@@ -194,7 +196,7 @@ public sealed class SelectionVolume
 
             // Kept if it was selected, added if the box grew over it
             var inside = blockBox.Intersect(Box);
-            if (dragBase.Contains(block) || dragStartBox.Contains(inside) != ContainmentType.Contains)
+            if (dragBase.Contains(block) || (dragStartBox.Contains(inside) != ContainmentType.Contains && !filter.Filters(block)))
                 result.Add(block);
         }
 

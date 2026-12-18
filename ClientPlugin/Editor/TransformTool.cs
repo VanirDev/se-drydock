@@ -46,12 +46,12 @@ public sealed class TransformTool
     // The gizmo drag going on started the move or array, so letting go where it started drops it
     private bool startedByDrag;
 
-    public TransformTool(Selection selection, Ui ui, Action<string, Color, int> showMessage)
+    public TransformTool(Selection selection, Ui ui, Action<string, Color, int> showMessage, NonFunctionalFilter filter)
     {
         this.selection = selection;
         this.ui = ui;
         this.showMessage = showMessage;
-        volume = new SelectionVolume(selection);
+        volume = new SelectionVolume(selection, filter);
         arrayBox = new ArrayBox(ui);
     }
 

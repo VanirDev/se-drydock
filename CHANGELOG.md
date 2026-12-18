@@ -14,6 +14,7 @@ An `## [Unreleased]` section is left out of the editor until it gets a version.
 ### Added
 
 - Overlays menu in the top bar. Its Conveyors overlay draws the conveyor networks of the grid and the grids attached to it, like Build Info's `/bi cn`, so breaks stand out
+- Overlays menu: Fade or Hide the blocks of the grid you are editing that aren't in the terminal (armour, conveyors, windows and the like), so its functional blocks show. Selecting and painting pass through them
 
 ### Changed
 

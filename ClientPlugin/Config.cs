@@ -40,6 +40,7 @@ public class Config : INotifyPropertyChanged
     private float paletteWidth = 1f;
     private float fieldOfView;
     private GridOverlay gridOverlay;
+    private NonFunctionalBlocks nonFunctionalBlocks;
     private string changelogSeenVersion = "";
 
     #endregion
@@ -254,6 +255,13 @@ public class Config : INotifyPropertyChanged
     {
         get => gridOverlay;
         set => SetField(ref gridOverlay, value);
+    }
+
+    /// <summary>How the editor shows the blocks with no terminal presence, set in the Overlays menu and kept for the next time it opens.</summary>
+    public NonFunctionalBlocks NonFunctionalBlocks
+    {
+        get => nonFunctionalBlocks;
+        set => SetField(ref nonFunctionalBlocks, value);
     }
 
     /// <summary>

@@ -5,6 +5,8 @@ public static class Counts
 {
     public static string Blocks(int count) => count == 1 ? "1 block" : $"{count:N0} blocks";
 
+    public static string FunctionalBlocks(int count) => count == 1 ? "1 functional block" : $"{count:N0} functional blocks";
+
     public static string Networks(int count) => count == 1 ? "1 network" : $"{count:N0} networks";
 
     public static string DisconnectedSections(int count) => count == 1 ? "1 disconnected section" : $"{count:N0} disconnected sections";

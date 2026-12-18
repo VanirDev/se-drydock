@@ -36,6 +36,7 @@ public sealed class PaintPanel
 
     private readonly Selection selection;
     private readonly EditFocus focus;
+    private readonly NonFunctionalFilter filter;
     private readonly Action<string, Color, int> showMessage;
     private readonly Action dropTransientState;
     private readonly StringBuilder hex = new StringBuilder();
@@ -68,10 +69,11 @@ public sealed class PaintPanel
     private float usesScroll;
     private float skinsScroll;
 
-    public PaintPanel(Selection selection, EditFocus focus, Action<string, Color, int> showMessage, Action dropTransientState)
+    public PaintPanel(Selection selection, EditFocus focus, NonFunctionalFilter filter, Action<string, Color, int> showMessage, Action dropTransientState)
     {
         this.selection = selection;
         this.focus = focus;
+        this.filter = filter;
         this.showMessage = showMessage;
         this.dropTransientState = dropTransientState;
     }
@@ -289,10 +291,12 @@ public sealed class PaintPanel
         y += rowHeight + ui.Px(6);
 
         var grid = focus.Grid;
-        var total = grid?.BlocksCount ?? 0;
-        var label = $"Paint all {Counts.Blocks(total)}";
+        var filtered = filter.CountOn(grid);
+        var total = (grid?.BlocksCount ?? 0) - filtered;
+        var label = filtered > 0 ? $"Paint all {Counts.FunctionalBlocks(total)}" : $"Paint all {Counts.Blocks(total)}";
+        var what = filtered > 0 ? "every functional block" : "every block";
         if (ui.Button(new RectangleF(x, y, width, rowHeight), label,
-                hint: "Paint every block of the grid you are editing, not its subgrids, with the colour and skin of the selected slot, in one undo step. "
+                hint: $"Paint {what} of the grid you are editing, not its subgrids, with the colour and skin of the selected slot, in one undo step. "
                       + "Ctrl + Shift + click in the world paints the grid under the cursor")
             && total > 0)
             PaintGrid(grid);
@@ -566,13 +570,17 @@ public sealed class PaintPanel
         return count;
     }
 
-    /// <summary>Paints every block of the grid, not its subgrids, in one undo step (Paint all, Ctrl + Shift + click).</summary>
+    /// <summary>
+    /// Paints every block of the grid, not its subgrids and not the ones the Overlays menu fades or hides, in one undo
+    /// step (Paint all, Ctrl + Shift + click).
+    /// </summary>
     public void PaintGrid(MyCubeGrid grid)
     {
         if (grid == null || grid.MarkedForClose)
             return;
 
-        PaintBlocks(grid.GetBlocks().ToList(), $"Painted all of {grid.DisplayName}");
+        var what = filter.CountOn(grid) > 0 ? $"Painted the functional blocks of {grid.DisplayName}" : $"Painted all of {grid.DisplayName}";
+        PaintBlocks(grid.GetBlocks().Where(block => !filter.Filters(block)).ToList(), what);
     }
 
     private void PaintUse(ColorUse use) => PaintBlocks(use.Blocks.ToList(), null);
