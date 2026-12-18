@@ -11,6 +11,10 @@ An `## [Unreleased]` section is left out of the editor until it gets a version.
 
 ## [Unreleased]
 
+### Added
+
+- Overlays menu in the top bar. Its Conveyors overlay draws the conveyor networks of the grid and the grids attached to it, like Build Info's `/bi cn`, so breaks stand out
+
 ### Changed
 
 - Hovering or clicking a colour in use in the paint panel outlines its blocks like a selection in yellow, fading out after a second and gone as soon as the cursor moves onto the picker

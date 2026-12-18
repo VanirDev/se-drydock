@@ -23,6 +23,9 @@ public enum Icon
     Redo,
     Symmetry,
     View,
+
+    /// <summary>Layers: a square seen from above, two more under it.</summary>
+    Overlays,
     Scene,
     Close,
     Eyedropper,
@@ -306,6 +309,12 @@ public static class Icons
                 shapes.Add(new Polygon(1f, P(10.5f, 10.5f), P(13.5f, 10.5f), P(13.5f, 13.5f), P(10.5f, 13.5f)));
                 break;
             }
+
+            case Icon.Overlays:
+                shapes.AddRange(Polyline(true, P(12, 3.5f), P(20.5f, 8), P(12, 12.5f), P(3.5f, 8)));
+                shapes.AddRange(Polyline(false, P(3.5f, 12.5f), P(12, 17), P(20.5f, 12.5f)));
+                shapes.AddRange(Polyline(false, P(3.5f, 16.5f), P(12, 21), P(20.5f, 16.5f)));
+                break;
 
             case Icon.Scene:
             {

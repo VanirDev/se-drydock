@@ -51,6 +51,7 @@ public sealed class DrydockScreen : MyModScreen
     private readonly MessageBar messages = new MessageBar();
     private readonly ScreenLines lines;
     private readonly ChangelogWindow changelog;
+    private readonly ConveyorOverlay conveyors;
 
     private readonly EditFocus focus = new EditFocus();
     private readonly ExplorerPanel explorer = new ExplorerPanel();
@@ -99,7 +100,8 @@ public sealed class DrydockScreen : MyModScreen
         layout = new EditorLayout(ui, explorer, properties);
         lines = new ScreenLines(ui);
         changelog = new ChangelogWindow(ui);
-        topBar = new TopBar(ui, layout, undo, () => side.ShowsPaint, () => symmetryMenu.IsOn);
+        conveyors = new ConveyorOverlay(ui, focus);
+        topBar = new TopBar(ui, layout, undo, () => side.ShowsPaint, () => symmetryMenu.IsOn, () => Config.Current.GridOverlay != GridOverlay.None);
         topBar.BuildClicked += Build;
         topBar.ToolClicked += SwitchTool;
         topBar.CloseClicked += RequestClose;
@@ -107,6 +109,7 @@ public sealed class DrydockScreen : MyModScreen
         {
             [TopBarItem.Symmetry] = symmetryMenu,
             [TopBarItem.View] = new ViewMenu(ui, camera, FrameTarget, () => topBar.CloseMenu()),
+            [TopBarItem.Overlays] = new OverlaysMenu(ui),
             [TopBarItem.Scene] = sceneMenu,
             [TopBarItem.Settings] = new SettingsMenu(ui),
         });
@@ -193,6 +196,8 @@ public sealed class DrydockScreen : MyModScreen
         // Clearing the selection as the editor closes is not a step
         UndoHistory.Track(null);
         Icons.Release();
+        OverlaySprites.Release();
+        conveyors.Clear();
         cameraControls.EndDrag();
         picker.Clear();
         DropTransientState();
@@ -585,6 +590,9 @@ public sealed class DrydockScreen : MyModScreen
 
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
+
+        // The overlay goes under the outlines, which show what an action would act on
+        conveyors.DrawWorld();
         cameraControls.DrawWorld(lines);
         transform.DrawUnder(lines);
         Overlay.DrawSelection(lines, selection, tint: Config.Current.SelectionTint && transform.Tool != EditTool.Paint);
@@ -621,6 +629,7 @@ public sealed class DrydockScreen : MyModScreen
         explorer.Draw(ui, layout.Explorer, focus, selection);
         properties.Draw(ui, layout.Properties);
         topBar.Draw(placing, transform.Tool);
+        conveyors.DrawLegend(topBar.Free);
 
         // Under the bar (or at the top, with the bar at the left): the opened subassembly, then the tool's options
         var options = topBar.OptionsTop;
