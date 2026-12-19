@@ -11,6 +11,11 @@ An `## [Unreleased]` section is left out of the editor until it gets a version.
 
 ## [Unreleased]
 
+### Added
+
+- Ship core panel under the grids panel, on worlds with the Ship Core Framework mod: the core's class, its block and PCU caps and its block limits for the grid you are editing, with what the block in hand adds to them
+- Blocks the Ship Core Framework would refuse are left out as you place them, with red ghosts and a message that says why
+
 ### Changed
 
 - Hovering or clicking a colour in use in the paint panel outlines its blocks like a selection in yellow, fading out after a second and gone as soon as the cursor moves onto the picker

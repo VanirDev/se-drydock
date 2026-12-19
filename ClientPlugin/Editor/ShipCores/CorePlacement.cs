@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Sandbox.Definitions;
+using Sandbox.Game.Entities;
+using Sandbox.Game.Entities.Cube;
+using VRage.Game;
+using VRageMath;
+
+namespace ClientPlugin.Editor.ShipCores;
+
+/// <summary>
+/// The block in hand checked against the core limits of the grid it goes on, with its line or plane and its
+/// symmetric copies (<see cref="BuilderEdits"/>), worked out again whenever the placement or the group's numbers
+/// change. The ghosts of what won't be placed are red.
+/// </summary>
+public static class HandCheck
+{
+    private static string shownKey;
+    private static readonly HashSet<(Vector3I, Vector3I)> RefusedCopies = new HashSet<(Vector3I, Vector3I)>();
+    private static readonly List<BoundingBoxI> RefusedOriginals = new List<BoundingBoxI>();
+
+    /// <summary>The placement under the cursor, checked; null with nothing in hand or without the mod.</summary>
+    public static CoreCheck Current { get; private set; }
+
+    /// <summary>Changes whenever <see cref="Current"/> does.</summary>
+    public static int Version { get; private set; }
+
+    public static void Clear()
+    {
+        if (shownKey == null && Current == null)
+            return;
+
+        shownKey = null;
+        Current = null;
+        RefusedCopies.Clear();
+        RefusedOriginals.Clear();
+        Version++;
+    }
+
+    public static void Update(MyCubeGrid grid, string key, Func<List<SymmetricCopies.Placement>> placements)
+    {
+        var state = CoreLimits.Of(grid);
+        if (state == null)
+        {
+            Clear();
+            return;
+        }
+
+        key = $"{grid.EntityId} {key} {Symmetry.StateOf(grid)} {state.Key}";
+        if (key == shownKey)
+            return;
+
+        shownKey = key;
+        Version++;
+        RefusedCopies.Clear();
+        RefusedOriginals.Clear();
+
+        var blocks = placements();
+        var attempts = blocks.Select(block =>
+        {
+            var min = block.Min;
+            MySlimBlock.ComputeMax(block.Definition, block.Orientation, ref min, out var max);
+            return new Attempt { Definition = block.Definition, Orientation = block.Orientation, Cells = new BoundingBoxI(block.Min, max) };
+        }).ToList();
+
+        foreach (var planned in SymmetricCopies.Plan(grid, blocks))
+        {
+            if (!planned.Fits)
+                continue;
+
+            var source = blocks[planned.Block];
+            var placed = planned.Copy.Place(source.Min, source.Orientation, source.Definition);
+            attempts.Add(new Attempt
+            {
+                Definition = placed.Definition,
+                Orientation = placed.Orientation,
+                Cells = planned.Cells,
+                Source = planned.Block,
+            });
+        }
+
+        Current = CoreCheck.Run(state, grid, attempts);
+        foreach (var attempt in attempts.Where(attempt => attempt.Result.Refused))
+        {
+            if (attempt.Source < 0)
+                RefusedOriginals.Add(attempt.Cells);
+            else
+                RefusedCopies.Add((attempt.Cells.Min, attempt.Cells.Max));
+        }
+    }
+
+    /// <summary>The copy fits but the core limits would refuse it.</summary>
+    public static bool IsRefused(SymmetricCopies.Planned planned) => RefusedCopies.Contains((planned.Cells.Min, planned.Cells.Max));
+
+    /// <summary>Red boxes over the builder's own ghost where the original block (or the line of them) would be refused.</summary>
+    public static void DrawRefusedOriginals(ScreenLines lines, MyCubeGrid grid)
+    {
+        foreach (var cells in RefusedOriginals)
+            Overlay.DrawGhostBox(lines, grid, cells, Overlay.RemovalColor);
+    }
+}
+
+/// <summary>
+/// Leaves out the blocks the mod would refuse while the editor places them, instead of letting the mod remove and
+/// refund them after: the block in hand (a block, or a line or plane of them, which is placed whole or not at all),
+/// and its symmetric copies one by one. Says what was left out and why.
+/// </summary>
+public static class CoreGate
+{
+    /// <summary>Shows a message in the editor; set while the editor is open.</summary>
+    public static Action<string> Notify;
+
+    public static bool AllowLocations(MyCubeGrid grid, HashSet<MyCubeGrid.MyBlockLocation> locations)
+    {
+        var state = Gated(grid);
+        if (state == null || locations == null || locations.Count == 0)
+            return true;
+
+        var budget = new CoreBudget(state);
+        var refused = new List<MyCubeGrid.MyBlockLocation>();
+        var first = Refusal.None;
+        foreach (var location in locations)
+        {
+            var result = budget.Take(MyDefinitionManager.Static.GetCubeBlockDefinition(location.BlockDefinition), location.Orientation, grid);
+            if (!result.Refused)
+                continue;
+
+            refused.Add(location);
+            if (!first.Refused)
+                first = result;
+        }
+
+        if (refused.Count == 0)
+            return true;
+
+        var total = locations.Count;
+        foreach (var location in refused)
+            locations.Remove(location);
+        Tell(state, refused.Count, total, first);
+        return locations.Count > 0;
+    }
+
+    public static bool AllowArea(MyCubeGrid grid, MyCubeGrid.MyBlockBuildArea area)
+    {
+        var state = Gated(grid);
+        if (state == null)
+            return true;
+
+        var definition = MyDefinitionManager.Static.GetCubeBlockDefinition(area.DefinitionId);
+        var orientation = new MyBlockOrientation(area.OrientationForward, area.OrientationUp);
+        var count = area.BuildAreaSize.X * area.BuildAreaSize.Y * area.BuildAreaSize.Z;
+        var budget = new CoreBudget(state);
+        for (var i = 0; i < count; i++)
+        {
+            var result = budget.Take(definition, orientation, grid);
+            if (result.Refused)
+            {
+                Tell(state, count, count, result);
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Takes the copies the mod would refuse out of the sets, in the order they are added.</summary>
+    public static void FilterCopies(MyCubeGrid grid, List<SymmetricCopies.Set> sets, int originals)
+    {
+        var state = Gated(grid);
+        if (state == null)
+            return;
+
+        var budget = new CoreBudget(state);
+        var total = originals;
+        var refused = 0;
+        var first = Refusal.None;
+        foreach (var set in sets)
+        {
+            for (var i = 0; i < set.Builders.Count; i++)
+            {
+                total++;
+                var builder = set.Builders[i];
+                var result = budget.Take(MyDefinitionManager.Static.GetCubeBlockDefinition(builder.GetId()), (MyBlockOrientation)builder.BlockOrientation, grid);
+                if (!result.Refused)
+                    continue;
+
+                refused++;
+                if (!first.Refused)
+                    first = result;
+                set.Builders.RemoveAt(i);
+                set.Sources.RemoveAt(i);
+                i--;
+            }
+        }
+
+        if (refused > 0)
+            Tell(state, refused, total, first);
+    }
+
+    /// <summary>The group's state when its limits apply to what the editor places now, else null.</summary>
+    private static CoreState Gated(MyCubeGrid grid)
+    {
+        if (!DrydockController.IsOpen || !ScfApi.IsLoaded)
+            return null;
+
+        var state = CoreLimits.Fresh(grid);
+        return state is { Enforced: true } ? state : null;
+    }
+
+    private static void Tell(CoreState state, int refused, int total, Refusal reason)
+    {
+        var head = refused == total ? "Not placed." : $"{refused} of {total} not placed.";
+        Notify?.Invoke($"{head} {reason.Text(state)}");
+    }
+}

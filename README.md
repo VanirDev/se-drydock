@@ -65,6 +65,7 @@ eyedropper on Alt, and Paint all (or Ctrl + Shift + click, like the game) for th
 - Undo and redo for every edit, movement, selection for 200 changes
 - Copy and paste that snaps onto grids like the game's own paste
 - A grids panel listing every grid and its subassemblies, with a filter by name, that hides with Shift+G
+- On worlds with the Ship Core Framework mod, a panel with the ship core's limits and what the block in hand adds to them
 - Plain grey or white backdrops and adjustable lighting for clean screenshots
 - The editor's own field of view, from a narrow, flat look to a wide one, without changing the game's
 - Grids don't split while you work. When you leave, Drydock asks before it lets loose pieces go

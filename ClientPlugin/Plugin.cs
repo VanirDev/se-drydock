@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Reflection;
 using ClientPlugin.Editor;
+using ClientPlugin.Editor.ShipCores;
 using ClientPlugin.Settings;
 using ClientPlugin.Settings.Layouts;
 using HarmonyLib;
@@ -37,7 +38,13 @@ public class Plugin : IPlugin
             UndoHistory.Clear();
             Patches.DeferSplitsPatch.Forget();
             ColorPalette.Forget();
+            ScfApi.Forget();
+            CoreLimits.Forget();
+            HandCheck.Clear();
         };
+
+        // The Ship Core Framework mod offers its API from each session it runs in
+        ScfApi.Register();
 
         // The grid storage entries the editor keeps, saved with grids
         GridStorage.Register(Subassemblies.Key);

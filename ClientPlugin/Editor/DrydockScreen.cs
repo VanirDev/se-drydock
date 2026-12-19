@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ClientPlugin.Editor.ShipCores;
 using ClientPlugin.UI;
 using Sandbox;
 using Sandbox.Definitions;
@@ -51,6 +52,7 @@ public sealed class DrydockScreen : MyModScreen
     private readonly MessageBar messages = new MessageBar();
     private readonly ScreenLines lines;
     private readonly ChangelogWindow changelog;
+    private readonly CorePanel corePanel;
 
     private readonly EditFocus focus = new EditFocus();
     private readonly ExplorerPanel explorer = new ExplorerPanel();
@@ -97,6 +99,8 @@ public sealed class DrydockScreen : MyModScreen
         symmetryMenu = new SymmetryMenu(ui, focus, selection, ShowMessage);
         sceneMenu = new SceneMenu(ui, camera);
         layout = new EditorLayout(ui, explorer, properties);
+        corePanel = new CorePanel(ui, selection, ShowMessage);
+        layout.CorePanelHeight = corePanel.Height;
         lines = new ScreenLines(ui);
         changelog = new ChangelogWindow(ui);
         topBar = new TopBar(ui, layout, undo, () => side.ShowsPaint, () => symmetryMenu.IsOn);
@@ -184,11 +188,14 @@ public sealed class DrydockScreen : MyModScreen
 
         toolbar.Open();
         Changelog.HideOldNewsOnFreshInstall();
+        CoreGate.Notify = text => ShowMessage(text, Color.OrangeRed, 4000);
     }
 
     protected override void OnClosed(bool isUnloading)
     {
         DrydockController.Forget(this);
+        CoreGate.Notify = null;
+        HandCheck.Clear();
 
         // Clearing the selection as the editor closes is not a step
         UndoHistory.Track(null);
@@ -573,6 +580,7 @@ public sealed class DrydockScreen : MyModScreen
     protected override void OnDraw(float transitionAlpha)
     {
         ui.Begin(Config.Current.UiScale);
+        CoreLimits.Tick();
 
         // The ghost block follows the cursor, hide it while the cursor is over the editor's panels and toolbar
         var dragging = cameraControls.IsDragging;
@@ -607,6 +615,9 @@ public sealed class DrydockScreen : MyModScreen
         sceneMenu.DrawWorld(topBar.OpenMenu == TopBarItem.Scene);
         lines.Draw();
 
+        // After BuilderEdits, which checks the block in hand against the core limits
+        corePanel.Update(focus.Grid);
+
         // On top of everything in the world, under the editor's panels
         cameraControls.DrawPivot(ui);
 
@@ -619,6 +630,7 @@ public sealed class DrydockScreen : MyModScreen
 
         side.Draw(layout.Side);
         explorer.Draw(ui, layout.Explorer, focus, selection);
+        corePanel.Draw(layout.CorePanel);
         properties.Draw(ui, layout.Properties);
         topBar.Draw(placing, transform.Tool);
 

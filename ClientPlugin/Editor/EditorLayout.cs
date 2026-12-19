@@ -61,12 +61,19 @@ public sealed class EditorLayout
             ? new RectangleF(RightColumn - BarSize + ui.Px(1), ui.Screen.Y + Margin, BarSize, BarSize)
             : new RectangleF(ui.Screen.Right - Margin - BarSize, ui.Screen.Y + Margin, BarSize, BarSize);
 
+    /// <summary>The height of the core panel under the grids panel; 0 while it doesn't show (<see cref="ShipCores.CorePanel"/>).</summary>
+    public Func<float, float> CorePanelHeight { get; set; } = _ => 0;
+
+    /// <summary>The core panel: under the grids panel, or under its tab while it is hidden.</summary>
+    public RectangleF CorePanel => new RectangleF(RightColumn, (Config.Current.ShowGridsPanel ? Explorer.Bottom : GridsTab.Bottom) + Gap, RightColumnWidth, CorePanelHeight(RightColumnWidth));
+
     public RectangleF Properties
     {
         get
         {
-            // Under the grids panel, or under its tab while it is hidden, and above the version card in the bottom right corner
-            var top = (Config.Current.ShowGridsPanel ? Explorer.Bottom : GridsTab.Bottom) + Gap;
+            // Under the grids panel (and the core panel), or under its tab while it is hidden, and above the version card in the bottom right corner
+            var core = CorePanel;
+            var top = core.Height > 0 ? core.Bottom + Gap : core.Y;
             var available = VersionCard.Area(ui, Margin).Y - Gap - top;
             return new RectangleF(RightColumn, top, RightColumnWidth, Math.Max(0, Math.Min(available, properties.Height(ui, available))));
         }
@@ -80,7 +87,7 @@ public sealed class EditorLayout
     public RectangleF Free(float top)
     {
         var left = Config.Current.ShowSidePanel ? Side.Right + Gap : ui.Screen.X + Margin;
-        var right = Config.Current.ShowGridsPanel || Properties.Height > 0 ? RightColumn - Gap : ui.Screen.Right - Margin;
+        var right = Config.Current.ShowGridsPanel || Properties.Height > 0 || CorePanel.Height > 0 ? RightColumn - Gap : ui.Screen.Right - Margin;
         return new RectangleF(left, top, Math.Max(0, right - left), Math.Max(0, ui.Screen.Bottom - Margin - top));
     }
 
