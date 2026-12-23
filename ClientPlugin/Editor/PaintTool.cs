@@ -271,8 +271,7 @@ public sealed class PaintTool
     {
         IsStroking = true;
         stroke.Clear();
-        UndoHistory.Label("Paint {p}");
-        UndoHistory.Hold();
+        Painter.BeginStroke("Paint {p}");
         PaintTargets();
     }
 
@@ -280,8 +279,7 @@ public sealed class PaintTool
     {
         IsStroking = false;
         stroke.Clear();
-        UndoHistory.Release();
-        UndoHistory.Commit();
+        Painter.EndStroke();
     }
 
     /// <summary>Takes the colour and skin of the block as the ones to paint and build with.</summary>

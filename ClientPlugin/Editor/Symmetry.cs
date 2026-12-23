@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using ClientPlugin.Multiplayer;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
 using VRageMath;
@@ -182,6 +183,8 @@ public static class Symmetry
                 grid.ZSymmetryOdd = odd;
                 break;
         }
+
+        GridSync.SettingsChanged(grid);
     }
 
     #endregion

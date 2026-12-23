@@ -5,8 +5,8 @@ panels like in Blender or Fusion360, instead of jetpacking or spectating around 
 
 ![The Drydock editor with a subassembly of a ship selected](https://github.com/VanirDev/se-drydock/raw/media/readme/editor.png)
 
-Drydock is a [Pulsar](https://github.com/SpaceGT/Pulsar) plugin for _**offline single player creative
-worlds**_. Design the ship there, save it as a blueprint with Ctrl+B, then build it in survival with a
+Drydock is a [Pulsar](https://github.com/SpaceGT/Pulsar) plugin for _**creative worlds, offline or
+hosted from your game**_. Design the ship there, save it as a blueprint with Ctrl+B, then build it in survival with a
 projector. Look at a grid, and press **_CTRL+SHIFT+Y_** to open the studio.
 
 ## Orbit controls
@@ -59,6 +59,16 @@ picker, and every block in that colour changes as you go. There's also a brush w
 eyedropper on Alt, and Paint all (or Ctrl + Shift + click, like the game) for the whole grid.
 
 ![Recolouring a ship from the paint panel](https://github.com/VanirDev/se-drydock/raw/media/readme/painting.gif)
+
+## Build together
+
+Host the world from your game, and friends who join can open the editor too and work on the same ship.
+You see each other's cursors, selections and waiting moves, each player in their own colour. Click a
+name in the top bar to follow that player's camera. Selections and moves stay your own, and undo takes
+back only your own changes.
+
+Everyone in the world needs Drydock, in the same version, or nobody can open the editor. It doesn't
+work on dedicated servers.
 
 ## Also
 

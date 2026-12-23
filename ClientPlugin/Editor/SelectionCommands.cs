@@ -44,7 +44,7 @@ public sealed class SelectionCommands
         var wholeGrids = byGrid.Where(pair => pair.Value.Count >= pair.Key.BlocksCount).Select(pair => pair.Key.DisplayName).ToList();
         if (total < 100 && wholeGrids.Count == 0)
         {
-            Delete(byGrid, verb, removed);
+            Delete(byGrid.Values.SelectMany(blocks => blocks).ToList(), verb, removed);
             return;
         }
 
@@ -57,7 +57,7 @@ public sealed class SelectionCommands
             new StringBuilder("Remove blocks"), callback: result =>
             {
                 if (result == MyGuiScreenMessageBox.ResultEnum.YES)
-                    Delete(ByGrid(), verb, removed);
+                    Delete(ByGrid().Values.SelectMany(blocks => blocks).ToList(), verb, removed);
             }, focusedResult: MyGuiScreenMessageBox.ResultEnum.NO));
     }
 
@@ -65,29 +65,22 @@ public sealed class SelectionCommands
     /// Removes the blocks as one undo step. Not through the block builder's removal, which drops inventories into
     /// space: an undo brings the blocks back with what they held.
     /// </summary>
-    private void Delete(Dictionary<MyCubeGrid, List<MySlimBlock>> byGrid, string verb, Action<int> onRemoved)
+    private void Delete(List<MySlimBlock> blocks, string verb, Action<int> onRemoved)
     {
         dropTransientState();
-        UndoHistory.Label($"{verb} {Counts.Blocks(byGrid.Sum(pair => pair.Value.Count))}");
-        var removed = 0;
-        foreach (var pair in byGrid)
+        Edits.Do(new RemoveEdit(blocks, verb), result =>
         {
-            var grid = pair.Key;
-            foreach (var block in pair.Value)
+            if (!result.Ok)
             {
-                if (grid.MarkedForClose || grid.GetCubeBlock(block.Min) != block)
-                    continue;
-
-                grid.RemoveBlock(block, updatePhysics: true);
-                removed++;
+                showMessage(result.Message, Color.OrangeRed, 2500);
+                return;
             }
-        }
 
-        // The removed blocks leave the selection in the same step
-        using (UndoHistory.OperationSelection())
-            selection.Clear();
-        UndoHistory.Commit();
-        onRemoved(removed);
+            // The removed blocks leave the selection in the same step
+            using (UndoHistory.OperationSelection())
+                selection.Clear();
+            onRemoved(result.Count);
+        });
     }
 
     /// <summary>The selected blocks with their symmetric copies (symmetry mode), per grid.</summary>
@@ -101,9 +94,7 @@ public sealed class SelectionCommands
             return;
 
         dropTransientState();
-        UndoHistory.Label($"Paint {Counts.Blocks(selection.Count)}");
-        var painted = Painter.Paint(selection.Symmetric().All);
-        UndoHistory.Commit();
+        var painted = Painter.Paint(selection.Symmetric().All, $"Paint {Counts.Blocks(selection.Count)}");
         if (painted < 0)
             showMessage("The colour picker applies neither colour nor skin", Color.OrangeRed, 2500);
         else if (painted == 0)

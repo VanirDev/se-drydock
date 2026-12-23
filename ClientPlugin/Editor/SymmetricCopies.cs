@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
+using Sandbox.Common.ObjectBuilders;
 using Sandbox.Definitions;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
 using VRage.Game;
-using VRage.Game.ModAPI;
 using VRage.ObjectBuilders;
 using VRageMath;
 
@@ -42,6 +42,16 @@ public static class SymmetricCopies
     public readonly record struct Placement(Vector3I Min, MyBlockOrientation Orientation, MyCubeBlockDefinition Definition)
     {
         public static Placement Of(MySlimBlock block) => new Placement(block.Min, block.Orientation, block.BlockDefinition);
+
+        public BoundingBoxI Cells
+        {
+            get
+            {
+                var min = Min;
+                MySlimBlock.ComputeMax(Definition, Orientation, ref min, out var max);
+                return new BoundingBoxI(min, max);
+            }
+        }
     }
 
     /// <summary>One symmetric copy of one of the blocks <see cref="Plan"/> was given (by its index), and whether it fits.</summary>
@@ -56,12 +66,7 @@ public static class SymmetricCopies
     public static List<Planned> Plan(MyCubeGrid grid, IReadOnlyList<Placement> blocks)
     {
         var result = new List<Planned>();
-        var boxes = blocks.Select(block =>
-        {
-            var min = block.Min;
-            MySlimBlock.ComputeMax(block.Definition, block.Orientation, ref min, out var max);
-            return new BoundingBoxI(block.Min, max);
-        }).ToList();
+        var boxes = blocks.Select(block => block.Cells).ToList();
         var taken = new HashSet<(Vector3I, Vector3I)>(boxes.Select(box => (box.Min, box.Max)));
         var used = new HashSet<Vector3I>(boxes.SelectMany(CellBox.Cells));
         foreach (var copy in Symmetry.Of(grid))
@@ -128,7 +133,12 @@ public static class SymmetricCopies
             var orientation = (MyBlockOrientation)builder.BlockOrientation;
             builder.BlockOrientation = MatrixI.Transform(ref orientation, ref transform);
             builder.Min = cells.Min;
-            if (CellBox.Cells(cells).Any(grid.CubeExists) || ((IMyCubeGrid)grid).AddBlock(builder, false) is not MySlimBlock block)
+
+            // A number of its own, which its default name is made from
+            if (builder is MyObjectBuilder_TerminalBlock terminal)
+                terminal.NumberInGrid = 0;
+
+            if (CellBox.Cells(cells).Any(grid.CubeExists) || GridWrites.Add(grid, builder) is not { } block)
             {
                 skipped++;
                 continue;

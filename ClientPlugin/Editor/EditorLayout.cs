@@ -61,6 +61,17 @@ public sealed class EditorLayout
             ? new RectangleF(RightColumn - BarSize + ui.Px(1), ui.Screen.Y + Margin, BarSize, BarSize)
             : new RectangleF(ui.Screen.Right - Margin - BarSize, ui.Screen.Y + Margin, BarSize, BarSize);
 
+    /// <summary>The other players of a shared world, at the left of the grids panel's tab. Without any it has no width.</summary>
+    public RectangleF Peers
+    {
+        get
+        {
+            var width = PeerBar.Width(ui);
+            var right = GridsTab.X - (width > 0 ? Gap : 0);
+            return new RectangleF(right - width, GridsTab.Y, width, BarSize);
+        }
+    }
+
     public RectangleF Properties
     {
         get

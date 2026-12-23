@@ -68,20 +68,21 @@ public sealed class PendingMove : PendingTransform
         return LostBlocks > 0 ? MoveOutcome.LosesBlocks : Disconnected > 0 ? MoveOutcome.Splits : MoveOutcome.Free;
     }
 
-    protected override List<MySlimBlock> ApplyTo(MyCubeGrid grid, out string message)
+    protected override void ApplyTo(MyCubeGrid grid, Action<EditResult> done)
     {
-        var transform = Transform;
-        var moves = Parts.SelectMany(part => part.Blocks.Select(block => (block, part.TransformFor(transform)))).ToList();
-        var note = ClosingNote;
-        SetOriginalsFaded(false);
+        var turns = CellTransform.IsTurn(Transform);
+        var moves = Parts.SelectMany(part => part.Blocks.Select(block => (block, part.TransformFor(Transform)))).ToList();
+        Edits.Do(new MoveEdit(grid, moves, turns ? "Turn" : "Move"), result =>
+        {
+            if (result.Ok)
+            {
+                var symmetric = SymmetricCount > 0 ? $" (+{SymmetricCount} symmetric)" : "";
+                result.Blocks = Blocks.Where(SlimBlocks.IsLive).ToList();
+                result.Message = $"{(turns ? "Turned" : "Moved")} {Counts.Blocks(Blocks.Count)}{symmetric}";
+            }
 
-        var verb = CellTransform.IsTurn(transform) ? "Turn" : "Move";
-        UndoHistory.MoveBlocks(grid, moves, $"{verb} {Counts.Blocks(moves.Count)}");
-
-        var symmetric = SymmetricCount > 0 ? $" (+{SymmetricCount} symmetric)" : "";
-        var done = $"{(CellTransform.IsTurn(transform) ? "Turned" : "Moved")} {Counts.Blocks(Blocks.Count)}{symmetric}";
-        message = note != null ? $"{done}. {note}" : done;
-        return Blocks;
+            done(result);
+        });
     }
 
     public override void Dispose()

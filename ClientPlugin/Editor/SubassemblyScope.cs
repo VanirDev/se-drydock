@@ -58,6 +58,24 @@ public static class SubassemblyScope
         return true;
     }
 
+    /// <summary>The grid and id of the opened subassembly as they are kept, null and <see cref="Guid.Empty"/> without one.</summary>
+    internal static (MyCubeGrid Grid, Guid Id) State => (openGrid, openId);
+
+    /// <summary>Works inside another player's opened subassembly while their edits are made, until <see cref="Restore"/>.</summary>
+    internal static void Swap(long grid, Guid id)
+    {
+        openGrid = grid != 0 && MyEntities.TryGetEntityById(grid, out MyCubeGrid found) ? found : null;
+        openId = openGrid == null ? Guid.Empty : id;
+    }
+
+    /// <summary>Goes back to what <see cref="State"/> gave, unless it went away meanwhile.</summary>
+    internal static void Restore((MyCubeGrid Grid, Guid Id) state)
+    {
+        (openGrid, openId) = state;
+        if (openGrid != null && Opened == null)
+            CloseAll();
+    }
+
     public static void CloseAll()
     {
         if (openGrid == null && openId == Guid.Empty)

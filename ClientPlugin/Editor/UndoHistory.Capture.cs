@@ -32,7 +32,6 @@ public static partial class UndoHistory
     /// </summary>
     private sealed class Capture
     {
-        private readonly string label;
         private readonly Dictionary<long, GridLog> grids = new Dictionary<long, GridLog>();
         private readonly Dictionary<long, MyCubeGrid> created = new Dictionary<long, MyCubeGrid>();
         private readonly List<long> order = new List<long>();
@@ -47,12 +46,15 @@ public static partial class UndoHistory
         /// <param name="committed">Gets the blocks the step added once it is done.</param>
         public Capture(string label, int waitFrames, Action<List<MySlimBlock>> committed, Action<List<MySlimBlock>> landed)
         {
-            this.label = label;
+            Label = label;
             this.waitFrames = waitFrames;
             Committed = committed;
             this.landed = landed;
             SelectionBefore = CurrentSelection();
         }
+
+        /// <summary>The step's name with its placeholders, null to describe what it did.</summary>
+        public string Label { get; }
 
         /// <summary>The selection when the step started.</summary>
         public List<(long Grid, Vector3I Min, string Subtype)> SelectionBefore { get; }
@@ -98,6 +100,16 @@ public static partial class UndoHistory
         }
 
         public bool HasChanges => order.Count > 0;
+
+        /// <summary>A step that waits for a paste to land.</summary>
+        public bool IsAwaiting => !HasChanges && waitFrames > QuietFrames;
+
+        /// <summary>The step changed the grid.</summary>
+        public bool Changes(MyCubeGrid grid) => grids.ContainsKey(grid.EntityId) || created.ContainsKey(grid.EntityId);
+
+        /// <summary>The step changed what was at the position.</summary>
+        public bool Touches(MyCubeGrid grid, Vector3I min) =>
+            grids.TryGetValue(grid.EntityId, out var log) && (log.Painted.ContainsKey(min) || log.Start.ContainsKey(min)) || created.ContainsKey(grid.EntityId);
 
         /// <summary>Counts a frame; true once the step is over (no change for a while).</summary>
         public bool Tick() => ++quietFrames > waitFrames;
@@ -199,7 +211,7 @@ public static partial class UndoHistory
                         continue;
 
                     var builder = (MyObjectBuilder_CubeGrid)newGrid.GetObjectBuilder(copy: true);
-                    records.Add(new GridRecord { Builder = builder, Appeared = true });
+                    records.Add(new GridRecord(builder, appeared: true));
                     added.AddRange(newGrid.GetBlocks().Select(block => (id, block.Min, block.BlockDefinition.Id.SubtypeName)));
                     placed += newGrid.BlocksCount;
                     gridsAdded++;
@@ -225,7 +237,7 @@ public static partial class UndoHistory
                     if (subassembliesBefore.TryGetValue(log.Grid, out var subassemblies))
                         GridStorage.Write(start, Subassemblies.Key, subassemblies);
 
-                    records.Add(new GridRecord { Builder = start, Appeared = false });
+                    records.Add(new GridRecord(start, appeared: false));
                     gridsRemoved++;
                     removed += start.CubeBlocks.Count;
                     continue;
@@ -254,7 +266,7 @@ public static partial class UndoHistory
                     records.Add(new SubassemblyRecord(grid.EntityId, pair.Value, after));
             }
 
-            var name = label?.Replace("{n}", Counts.Blocks(placed)).Replace("{p}", Counts.Blocks(painted)) ?? Describe(placed, removed, painted, gridsAdded, gridsRemoved);
+            var name = Label?.Replace("{n}", Counts.Blocks(placed)).Replace("{p}", Counts.Blocks(painted)) ?? Describe(placed, removed, painted, gridsAdded, gridsRemoved);
             return new Step(name, records);
         }
 
@@ -262,7 +274,7 @@ public static partial class UndoHistory
         private static BlockRecord BlockChanges(long id, GridLog log)
         {
             var grid = log.Grid;
-            var record = new BlockRecord { GridId = id };
+            var record = new BlockRecord(id);
             foreach (var pair in log.Start)
             {
                 if (pair.Value != null)
@@ -278,12 +290,19 @@ public static partial class UndoHistory
                 var now = grid.GetCubeBlock(pair.Key);
                 if (now == null || now.Min != pair.Key)
                     continue;
-                if (Painter.SameColor(now.ColorMaskHSV, pair.Value.Color) && now.SkinSubtypeId == pair.Value.Skin)
+
+                var recolored = !Painter.SameColor(now.ColorMaskHSV, pair.Value.Color);
+                var reskinned = now.SkinSubtypeId != pair.Value.Skin;
+                if (!recolored && !reskinned)
                     continue;
 
                 record.Paints.Add(new Paint
                 {
-                    Min = pair.Key, OldColor = pair.Value.Color, OldSkin = pair.Value.Skin, NewColor = now.ColorMaskHSV, NewSkin = now.SkinSubtypeId,
+                    Min = pair.Key,
+                    OldColor = recolored ? pair.Value.Color : null,
+                    NewColor = recolored ? now.ColorMaskHSV : null,
+                    OldSkin = reskinned ? pair.Value.Skin : null,
+                    NewSkin = reskinned ? now.SkinSubtypeId : null,
                 });
             }
 
@@ -309,6 +328,18 @@ public static partial class UndoHistory
                 {
                     block.ColorMaskHSV = pair.Value.Color;
                     block.SkinSubtypeId = pair.Value.Skin.String;
+                }
+            }
+
+            // Blocks taken out before the grid closed were taken out of its terminal groups too
+            foreach (var pair in log.Start.Where(pair => pair.Value?.Groups != null))
+            {
+                foreach (var name in pair.Value.Groups)
+                {
+                    var group = builder.BlockGroups.Find(existing => existing.Name == name);
+                    if (group == null)
+                        builder.BlockGroups.Add(group = new MyObjectBuilder_BlockGroup { Name = name });
+                    group.Blocks.Add(pair.Key);
                 }
             }
 

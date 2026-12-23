@@ -44,9 +44,15 @@ public static class CopyPaste
     // can be found. Both are checked for loose pieces once the pasted blocks are in.
     private const int MergeCheckDelayFrames = 10;
     private const int NewGridWatchFrames = 120;
-    private static readonly List<MyCubeGrid> PastedInto = new List<MyCubeGrid>();
-    private static readonly HashSet<long> GridsBeforePaste = new HashSet<long>();
-    private static int framesSincePaste = -1;
+
+    private sealed class Landing
+    {
+        public List<MyCubeGrid> Into;
+        public HashSet<long> GridsBefore;
+        public int Frames;
+    }
+
+    private static readonly List<Landing> Landings = new List<Landing>();
 
     private static MyClipboardComponent Component => MyClipboardComponent.Static;
 
@@ -84,9 +90,6 @@ public static class CopyPaste
 
     /// <summary>A paste landed.</summary>
     public static event Action<PasteResult> Pasted;
-
-    private static int pasteSymmetric;
-    private static int pasteSkipped;
 
     /// <summary>
     /// Copies the selected blocks, one grid per grid they are on, for <see cref="StartPaste"/>. The paste preview hangs
@@ -165,25 +168,49 @@ public static class CopyPaste
                 targets.Add(hit);
             targets.AddRange(TouchingGrids(clipboard) ?? new List<MyCubeGrid>());
 
-            var before = ExistingGridIds();
-            // A paste into empty space shows up as a new grid some frames later
-            pasteSymmetric = pasteSkipped = 0;
-            UndoHistory.Label("Paste {n}", NewGridWatchFrames, pasted => Pasted?.Invoke(new PasteResult(pasted, pasteSymmetric, pasteSkipped)), Landed);
+            // Asked for before the game's paste, so that it goes into the step
+            Edits.Do(new PasteEdit(targets.Distinct().ToList()), result =>
+            {
+                if (result.Ok)
+                    Pasted?.Invoke(new PasteResult(result.Blocks, result.Symmetric, result.Skipped));
+            });
             if (!HandleLeftMouseButton(component, context))
             {
-                // Nothing is coming: the step's name must not go to the next change
-                UndoHistory.Commit();
+                Edits.Do(new PasteEdit(null));
                 return false;
             }
-
-            PastedInto.Clear();
-            PastedInto.AddRange(targets.Distinct());
-            GridsBeforePaste.Clear();
-            GridsBeforePaste.UnionWith(before);
-            framesSincePaste = 0;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The game's paste comes next, for the player whose edits are being made: it becomes one undo step, joins the
+    /// opened subassembly and gets its symmetric copies. <paramref name="done"/> gets the blocks once they are there.
+    /// A paste into empty space shows up as a new grid some frames later.
+    /// </summary>
+    public static void Expect(List<MyCubeGrid> targets, Action<EditResult> done)
+    {
+        var result = new EditResult();
+        UndoHistory.Label("Paste {n}", NewGridWatchFrames, pasted =>
+        {
+            result.Blocks = pasted;
+            result.Count = pasted.Count;
+            done(result);
+        }, pasted =>
+        {
+            SubassemblyScope.JoinPasted(pasted);
+            AddSymmetricCopies(pasted, result);
+        });
+        Landings.Add(new Landing { Into = targets, GridsBefore = new HashSet<long>(ExistingGridIds()) });
+    }
+
+    /// <summary>The paste that was expected isn't coming: its step's name must not go to the next change.</summary>
+    public static void NotComing()
+    {
+        UndoHistory.Commit();
+        if (Landings.Count > 0)
+            Landings.RemoveAt(Landings.Count - 1);
     }
 
     /// <summary>
@@ -194,42 +221,36 @@ public static class CopyPaste
     /// </summary>
     public static void Update()
     {
-        if (framesSincePaste < 0)
+        if (Landings.Count == 0)
             return;
 
-        framesSincePaste++;
-
-        if (framesSincePaste == MergeCheckDelayFrames)
+        foreach (var landing in Landings)
         {
-            foreach (var grid in PastedInto)
+            if (++landing.Frames == MergeCheckDelayFrames)
             {
-                if (!grid.MarkedForClose && !grid.Closed)
-                    grid.DetectDisconnectsAfterFrame();
+                foreach (var grid in landing.Into)
+                {
+                    if (!grid.MarkedForClose && !grid.Closed)
+                        grid.DetectDisconnectsAfterFrame();
+                }
             }
 
-            PastedInto.Clear();
+            // New grids are created over a few frames, each is checked once when it shows up
+            foreach (var entity in MyEntities.GetEntities())
+            {
+                if (entity is MyCubeGrid grid && !grid.IsPreview && !grid.MarkedForClose && grid.Physics != null && landing.GridsBefore.Add(grid.EntityId))
+                    grid.DetectDisconnectsAfterFrame();
+            }
         }
 
-        // New grids are created over a few frames, each is checked once when it shows up
-        foreach (var entity in MyEntities.GetEntities())
-        {
-            if (entity is MyCubeGrid grid && !grid.IsPreview && !grid.MarkedForClose && grid.Physics != null && GridsBeforePaste.Add(grid.EntityId))
-                grid.DetectDisconnectsAfterFrame();
-        }
-
-        if (framesSincePaste >= NewGridWatchFrames)
-        {
-            framesSincePaste = -1;
-            GridsBeforePaste.Clear();
-        }
+        Landings.RemoveAll(landing => landing.Frames >= NewGridWatchFrames);
     }
 
-    /// <summary>Stops following the last paste, when the editor closes.</summary>
+    /// <summary>Stops following the last pastes, when the editor closes and nobody else edits the world.</summary>
     public static void Close()
     {
-        framesSincePaste = -1;
-        PastedInto.Clear();
-        GridsBeforePaste.Clear();
+        if (!EditSession.OthersEdit)
+            Landings.Clear();
     }
 
     private static List<long> ExistingGridIds()
@@ -244,29 +265,25 @@ public static class CopyPaste
         return ids;
     }
 
-    /// <summary>Once the paste has landed, in its undo step: it joins the opened subassembly, then gets its symmetric copies.</summary>
-    private static void Landed(List<MySlimBlock> pasted)
-    {
-        SubassemblyScope.JoinPasted(pasted);
-        AddSymmetricCopies(pasted);
-    }
-
     /// <summary>
     /// In symmetry mode, a paste onto a grid gets its symmetric copies, in the paste's undo step. Copies that don't
     /// fit (the paste has landed already) are left out and counted.
     /// </summary>
-    private static void AddSymmetricCopies(List<MySlimBlock> pasted)
+    private static void AddSymmetricCopies(List<MySlimBlock> pasted, EditResult result)
     {
         var grid = pasted.FirstOrDefault()?.CubeGrid;
         if (grid == null || pasted.Any(block => block.CubeGrid != grid))
             return;
 
+        var skipped = 0;
         foreach (var set in SymmetricCopies.Symmetric(grid, pasted))
         {
             var newMins = new Dictionary<Vector3I, Vector3I>();
-            pasteSymmetric += SymmetricCopies.Add(grid, set, CellTransform.Identity, newMins, ref pasteSkipped).Count;
+            result.Symmetric += SymmetricCopies.Add(grid, set, CellTransform.Identity, newMins, ref skipped).Count;
             SymmetricCopies.CopySubassemblies(grid, newMins);
         }
+
+        result.Skipped = skipped;
     }
 
     /// <summary>The grid's object builder with only the selected blocks.</summary>

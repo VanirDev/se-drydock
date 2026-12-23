@@ -63,10 +63,11 @@ public sealed class UndoTool
             return;
 
         dropTransientState();
-        var done = undo ? UndoHistory.Undo(out var text) : UndoHistory.Redo(out text);
-        showMessage(text, done ? Theme.Accent : Color.OrangeRed, done ? 2500 : 5000);
-
-        selection.Prune();
-        selection.Touch();
+        UndoHistory.Apply(undo, (done, text) =>
+        {
+            showMessage(text, done ? Theme.Accent : Color.OrangeRed, done ? 2500 : 5000);
+            selection.Prune();
+            selection.Touch();
+        });
     }
 }

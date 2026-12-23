@@ -11,9 +11,20 @@ An `## [Unreleased]` section is left out of the editor until it gets a version.
 
 ## [Unreleased]
 
+### Added
+
+- Build together in a world hosted from the game. Everyone in it needs this version of Drydock, and dedicated servers are not supported
+  - The others' cursors, selections, waiting moves, arrays and pastes show in their colours
+  - Click a player in the top bar to follow their camera
+  - Selections stay your own, and undo and redo only take back your own changes. Blocks someone else changed since are left as they are
+
 ### Changed
 
 - Hovering or clicking a colour in use in the paint panel outlines its blocks like a selection in yellow, fading out after a second and gone as soon as the cursor moves onto the picker
+
+### Fixed
+
+- Undoing the removal of a whole grid brings its terminal groups back too
 
 ## [1.1.0] - 2026-12-11
 

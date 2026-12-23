@@ -51,6 +51,7 @@ public sealed class DrydockScreen : MyModScreen
     private readonly MessageBar messages = new MessageBar();
     private readonly ScreenLines lines;
     private readonly ChangelogWindow changelog;
+    private readonly SharedView shared;
 
     private readonly EditFocus focus = new EditFocus();
     private readonly ExplorerPanel explorer = new ExplorerPanel();
@@ -97,11 +98,12 @@ public sealed class DrydockScreen : MyModScreen
         symmetryMenu = new SymmetryMenu(ui, focus, selection, ShowMessage);
         sceneMenu = new SceneMenu(ui, camera);
         layout = new EditorLayout(ui, explorer, properties);
+        shared = new SharedView(ui, layout, camera, selection, transform, picker, placement, ShowMessage);
         lines = new ScreenLines(ui);
         changelog = new ChangelogWindow(ui);
         topBar = new TopBar(ui, layout, undo, () => side.ShowsPaint, () => symmetryMenu.IsOn);
         topBar.BuildClicked += Build;
-        topBar.ToolClicked += SwitchTool;
+        topBar.ToolClicked += transform.SetTool;
         topBar.CloseClicked += RequestClose;
         menus = new MenuHost(ui, topBar, new Dictionary<TopBarItem, IBarMenu>
         {
@@ -171,11 +173,8 @@ public sealed class DrydockScreen : MyModScreen
         UpdateRay();
         MyBlockBuilderBase.PlacementProvider = placement;
 
-        // Grids stay in one piece while editing, they split when the editor closes
-        HeldSplits.Begin();
-
-        // Everything done to grids from here on can be undone
-        UndoHistory.Recording = true;
+        // Everything done to grids from here on can be undone, and grids stay in one piece until the editor closes
+        EditSession.Open();
         UndoHistory.Track(selection);
         BuilderEdits.Open();
         clipboard.Open();
@@ -207,17 +206,16 @@ public sealed class DrydockScreen : MyModScreen
         CameraFov.End();
         MySector.ResetEyeAdaptation = true;
 
-        // A paste committed by the end of recording must not select on a closing screen
+        // A paste committed by the end of recording must not select on a closing screen. The grids that are in pieces
+        // split now, the editor asked before closing
         clipboard.Close();
-        UndoHistory.Recording = false;
+        shared.Close();
+        EditSession.Close(isUnloading);
         BuilderEdits.Close();
         PasteGhosts.Reset();
         lines.Clear();
         Overlay.ForgetShells();
         DrydockController.RotationCubeArea = null;
-
-        // The grids that are in pieces split now, the editor asked before closing
-        HeldSplits.End(isUnloading);
 
         // Scene and camera choices made in the editor are kept
         try
@@ -283,6 +281,7 @@ public sealed class DrydockScreen : MyModScreen
             CopyPaste.Cancel();
 
         // Write the camera every frame, nothing else moves the spectator while the editor is open
+        shared.Update(cameraControls.IsDragging);
         camera.Apply(MySpectator.Static);
 
         // The light of the scene settings follows the camera's frame (and its yaw when set to follow the camera)
@@ -586,6 +585,7 @@ public sealed class DrydockScreen : MyModScreen
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
         cameraControls.DrawWorld(lines);
+        shared.DrawWorld(lines);
         transform.DrawUnder(lines);
         Overlay.DrawSelection(lines, selection, tint: Config.Current.SelectionTint && transform.Tool != EditTool.Paint);
         subassemblies.Draw(lines);
@@ -609,6 +609,7 @@ public sealed class DrydockScreen : MyModScreen
 
         // On top of everything in the world, under the editor's panels
         cameraControls.DrawPivot(ui);
+        shared.DrawCursors();
 
         // The handles over the outlines
         transform.Draw();
@@ -621,6 +622,7 @@ public sealed class DrydockScreen : MyModScreen
         explorer.Draw(ui, layout.Explorer, focus, selection);
         properties.Draw(ui, layout.Properties);
         topBar.Draw(placing, transform.Tool);
+        shared.Draw();
 
         // Under the bar (or at the top, with the bar at the left): the opened subassembly, then the tool's options
         var options = topBar.OptionsTop;
@@ -652,15 +654,6 @@ public sealed class DrydockScreen : MyModScreen
         DrawMouseCursor = !dragging && !eyedropping;
         if (eyedropping)
             Icons.DrawCursor(ui, Icon.Eyedropper, ui.Mouse);
-    }
-
-    /// <summary>Another tool puts the block in hand away and ends a paste.</summary>
-    private void SwitchTool(EditTool tool)
-    {
-        if (Builder?.IsActivated == true)
-            BlockInHand.PutAway();
-        CopyPaste.Cancel();
-        transform.SetTool(tool);
     }
 
     /// <summary>The Build tool takes the last block used again; before any, it shows the palette to pick one from.</summary>

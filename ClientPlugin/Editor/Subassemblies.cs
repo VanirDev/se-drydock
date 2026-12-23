@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using ClientPlugin.Multiplayer;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
 using VRageMath;
@@ -81,6 +82,10 @@ public static class Subassemblies
 
     private static void DropMissing(MyCubeGrid grid, List<Subassembly> list)
     {
+        // A guest gets the host's list, and may get it before the blocks
+        if (SharedWorld.IsGuest)
+            return;
+
         var box = Checked.GetOrCreateValue(grid);
         if (box.Value == grid.BlocksCount)
             return;
@@ -95,6 +100,13 @@ public static class Subassemblies
 
         Prune(list);
         Store(grid, list);
+    }
+
+    /// <summary>Drops members without a block now, also when others were added and the grid has as many as before.</summary>
+    internal static void DropMissing(MyCubeGrid grid)
+    {
+        Checked.Remove(grid);
+        Of(grid);
     }
 
     public static Subassembly ById(MyCubeGrid grid, Guid id)
@@ -237,12 +249,7 @@ public static class Subassemblies
         Step(subassemblies.Count == 1 ? "Break up subassembly" : $"Break up {subassemblies.Count} subassemblies", () => Edit(grid, list =>
         {
             foreach (var target in list.Where(subassembly => ids.Contains(subassembly.Id)).ToList())
-            {
-                list.FirstOrDefault(other => other.Id == target.Parent)?.Members.UnionWith(target.Members);
-                foreach (var child in list.Where(other => other.Parent == target.Id))
-                    child.Parent = target.Parent;
-                list.Remove(target);
-            }
+                Dissolve(list, target);
 
             Prune(list);
         }));
@@ -417,6 +424,97 @@ public static class Subassemblies
     /// <summary>Puts the grid's subassemblies back as they were in a <see cref="Snapshot(MyCubeGrid)"/>.</summary>
     internal static void Restore(MyCubeGrid grid, string text) => Store(grid, Parse(text));
 
+    /// <summary>Two snapshots have the same subassemblies, in whatever order.</summary>
+    internal static bool AreSame(string a, string b)
+    {
+        if (a == b)
+            return true;
+
+        var first = Parse(a);
+        var second = Parse(b);
+        return first.Count == second.Count && first.All(one =>
+            second.Any(other => other.Id == one.Id && other.Parent == one.Parent && other.Name == one.Name && other.Members.SetEquals(one.Members)));
+    }
+
+    /// <summary>The snapshot with each member at the cell <paramref name="place"/> gives for it.</summary>
+    internal static string Follow(string text, Func<Vector3I, Vector3I> place)
+    {
+        var list = Parse(text);
+        list.ForEach(subassembly => subassembly.Members = new HashSet<Vector3I>(subassembly.Members.Select(place)));
+        return Serialize(list);
+    }
+
+    /// <summary>
+    /// Changes the grid's subassemblies the way the snapshot <paramref name="from"/> differs from <paramref name="to"/>,
+    /// except for what is no longer as <paramref name="from"/> has it: that was changed by someone else.
+    /// </summary>
+    internal static void Merge(MyCubeGrid grid, string from, string to)
+    {
+        var list = Entry.Get(grid);
+        var before = Parse(from);
+        var after = Parse(to);
+        Subassembly In(List<Subassembly> all, Guid id) => all.Find(subassembly => subassembly.Id == id);
+
+        foreach (var made in after.Where(subassembly => In(before, subassembly.Id) == null && In(list, subassembly.Id) == null))
+            list.Add(new Subassembly { Id = made.Id, Parent = made.Parent, Name = made.Name });
+
+        foreach (var subassembly in list)
+        {
+            if (In(before, subassembly.Id) is not { } old || In(after, subassembly.Id) is not { } changed)
+                continue;
+
+            if (subassembly.Name == old.Name)
+                subassembly.Name = changed.Name;
+            if (subassembly.Parent == old.Parent)
+                subassembly.Parent = changed.Parent;
+        }
+
+        var ownerBefore = Owners(before);
+        var ownerAfter = Owners(after);
+        var owner = Owners(list);
+        Guid Of(Dictionary<Vector3I, Guid> owners, Vector3I min) => owners.TryGetValue(min, out var id) ? id : Guid.Empty;
+        foreach (var min in ownerBefore.Keys.Union(ownerAfter.Keys))
+        {
+            var old = Of(ownerBefore, min);
+            var changed = Of(ownerAfter, min);
+            if (changed == old || Of(owner, min) != old || grid.GetCubeBlock(min)?.Min != min)
+                continue;
+
+            In(list, old)?.Members.Remove(min);
+            In(list, changed)?.Members.Add(min);
+        }
+
+        foreach (var gone in before.Where(subassembly => In(after, subassembly.Id) == null))
+        {
+            if (In(list, gone.Id) is { } subassembly)
+                Dissolve(list, subassembly);
+        }
+
+        Prune(list);
+        Store(grid, list);
+    }
+
+    private static Dictionary<Vector3I, Guid> Owners(List<Subassembly> list)
+    {
+        var owners = new Dictionary<Vector3I, Guid>();
+        foreach (var subassembly in list)
+        {
+            foreach (var min in subassembly.Members)
+                owners[min] = subassembly.Id;
+        }
+
+        return owners;
+    }
+
+    /// <summary>Its blocks and the subassemblies in it go to the subassembly it is in, or the top level.</summary>
+    private static void Dissolve(List<Subassembly> list, Subassembly target)
+    {
+        list.Find(other => other.Id == target.Parent)?.Members.UnionWith(target.Members);
+        foreach (var child in list.Where(other => other.Parent == target.Id))
+            child.Parent = target.Parent;
+        list.Remove(target);
+    }
+
     /// <summary>Changes the grid's subassemblies; the undo history notes them first if a step is being recorded.</summary>
     private static void Edit(MyCubeGrid grid, Action<List<Subassembly>> change)
     {
@@ -499,6 +597,7 @@ public static class Subassemblies
         Entry.Set(grid, list);
         Version++;
         Stored?.Invoke(grid);
+        GridSync.SettingsChanged(grid);
     }
 
     #endregion

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using ClientPlugin.Multiplayer;
 using ClientPlugin.UI;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
@@ -27,6 +28,9 @@ public sealed class PaintPanel
     // Recolouring many blocks every frame is slow, so a large set follows the slider every few frames
     private const int LargeSet = 1500;
     private const int LargeSetFrames = 4;
+
+    // In a shared world every change goes to the other players
+    private const int SharedFrames = 6;
 
     // A colour in use hovered or picked in the list outlines its blocks this long, then the outline fades out
     private const int OutlineHoldMs = 1000;
@@ -492,13 +496,13 @@ public sealed class PaintPanel
         if (!dragging)
         {
             dropTransientState();
-            UndoHistory.Label("Recolour {p}");
-            UndoHistory.Hold();
+            Painter.BeginStroke("Recolour {p}");
             dragging = true;
         }
 
         editColor = color;
-        if (final || editing.Blocks.Count < LargeSet || frame - lastApplied >= LargeSetFrames)
+        var pause = SharedWorld.IsShared ? SharedFrames : editing.Blocks.Count < LargeSet ? 1 : LargeSetFrames;
+        if (final || frame - lastApplied >= pause)
         {
             Recolor(editing.Blocks, color, null);
             lastApplied = frame;
@@ -522,8 +526,7 @@ public sealed class PaintPanel
         }
 
         var count = Recolor(editing.Blocks, editColor, null);
-        UndoHistory.Release();
-        UndoHistory.Commit();
+        Painter.EndStroke();
         Refresh(force: true);
         if (count > 0)
             showMessage($"Recoloured {Counts.Blocks(count)}", Theme.Accent, 2000);
@@ -542,9 +545,9 @@ public sealed class PaintPanel
             return;
 
         dropTransientState();
-        UndoHistory.Label("Change the skin of {p}");
+        Painter.BeginStroke("Change the skin of {p}");
         Recolor(editing.Blocks, null, skin);
-        UndoHistory.Commit();
+        Painter.EndStroke();
         editSkin = skin;
         Refresh(force: true);
         showMessage($"{ColorPalette.SkinName(skin)} on {Counts.Blocks(editing?.Blocks.Count ?? 0)}", Theme.Accent, 2000);
@@ -553,17 +556,9 @@ public sealed class PaintPanel
     /// <summary>Changes the blocks' colour or skin as they are; returns how many are on their grid.</summary>
     private static int Recolor(List<MySlimBlock> blocks, Vector3? color, MyStringHash? skin)
     {
-        var count = 0;
-        foreach (var block in blocks)
-        {
-            if (!SlimBlocks.IsLive(block))
-                continue;
-
-            block.CubeGrid.ChangeColorAndSkin(block, color, skin);
-            count++;
-        }
-
-        return count;
+        var live = blocks.Where(SlimBlocks.IsLive).ToList();
+        Edits.Do(new PaintEdit(live, color, skin));
+        return live.Count;
     }
 
     /// <summary>Paints every block of the grid, not its subgrids, in one undo step (Paint all, Ctrl + Shift + click).</summary>
@@ -581,9 +576,7 @@ public sealed class PaintPanel
     {
         Finish();
         dropTransientState();
-        UndoHistory.Label("Paint {p}");
-        var painted = Painter.Paint(blocks.Where(SlimBlocks.IsLive));
-        UndoHistory.Commit();
+        var painted = Painter.Paint(blocks.Where(SlimBlocks.IsLive), "Paint {p}");
         editing = null;
         Refresh(force: true);
         if (painted < 0)

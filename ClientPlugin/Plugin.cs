@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Reflection;
 using ClientPlugin.Editor;
+using ClientPlugin.Multiplayer;
 using ClientPlugin.Settings;
 using ClientPlugin.Settings.Layouts;
 using HarmonyLib;
@@ -34,6 +35,7 @@ public class Plugin : IPlugin
         // History, held back splits and the listed skins belong to the world they were made in
         Sandbox.Game.World.MySession.OnUnloading += () =>
         {
+            SharedWorld.Leave();
             UndoHistory.Clear();
             Patches.DeferSplitsPatch.Forget();
             ColorPalette.Forget();
@@ -42,6 +44,7 @@ public class Plugin : IPlugin
         // The grid storage entries the editor keeps, saved with grids
         GridStorage.Register(Subassemblies.Key);
         GridStorage.Register(RotationalSymmetry.Key);
+        GridStorage.Register(GridSync.RevisionKey);
 
         var harmony = new Harmony(Name);
         harmony.PatchAll(Assembly.GetExecutingAssembly());
@@ -67,6 +70,8 @@ public class Plugin : IPlugin
 
     public void Update()
     {
+        SharedWorld.Update();
+        EditSession.Update();
         DrydockController.Update();
     }
 

@@ -1,4 +1,5 @@
 using ClientPlugin.Editor;
+using ClientPlugin.Multiplayer;
 using HarmonyLib;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
@@ -61,11 +62,17 @@ public static class UndoHooksPatch
     [HarmonyPrefix]
     [HarmonyPatch(typeof(MyCubeGrid), "MergeGridInternal")]
     // ReSharper disable once UnusedMember.Local
-    private static void MergeGridInternalPrefix(MyCubeGrid gridToMerge)
+    private static void MergeGridInternalPrefix(MyCubeGrid gridToMerge, out Acting.Scope __state)
     {
+        __state = UndoHistory.AsAuthorOf(gridToMerge);
         if (gridToMerge != null)
             UndoHistory.OnGridClosing(gridToMerge);
     }
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(MyCubeGrid), "MergeGridInternal")]
+    // ReSharper disable once UnusedMember.Local
+    private static void MergeGridInternalFinalizer(Acting.Scope __state) => __state.Dispose();
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(MyEntity), nameof(MyEntity.Close))]

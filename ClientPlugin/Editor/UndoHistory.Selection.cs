@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ClientPlugin.Multiplayer;
 using Sandbox.Game.Entities.Cube;
 using VRageMath;
 
@@ -35,12 +36,13 @@ public static partial class UndoHistory
             trackedSelection.Changed -= OnSelectionChanged;
 
         trackedSelection = selection;
+        resuming = null;
         EndSelectionGesture();
         if (selection == null)
             return;
 
         selection.Changed += OnSelectionChanged;
-        if (UndoSteps.Count > 0 && UndoSteps[UndoSteps.Count - 1].SelectionAfter is { } after)
+        if (Own.Undo.LastOrDefault()?.SelectionAfter is { } after)
         {
             using (Suppress())
                 RestoreSelection(Live(after));
@@ -80,9 +82,9 @@ public static partial class UndoHistory
     private static List<(long Grid, Vector3I Min, string Subtype)> Snapshot(IEnumerable<MySlimBlock> blocks) =>
         blocks.Where(block => block?.CubeGrid != null).Select(block => (block.CubeGrid.EntityId, block.Min, block.BlockDefinition.Id.SubtypeName)).ToList();
 
-    /// <summary>The tracked selection now, null without one.</summary>
+    /// <summary>The tracked selection now, null without one and for changes made for another player, whose selection is their own.</summary>
     private static List<(long Grid, Vector3I Min, string Subtype)> CurrentSelection() =>
-        trackedSelection == null ? null : Snapshot(trackedSelection.Blocks);
+        trackedSelection == null || !Acting.IsLocal ? null : Snapshot(trackedSelection.Blocks);
 
     private static void OnSelectionChanged(IReadOnlyCollection<MySlimBlock> before, IReadOnlyCollection<MySlimBlock> after)
     {
@@ -90,32 +92,35 @@ public static partial class UndoHistory
         if (!IsRecording)
             return;
 
-        var last = UndoSteps.Count > 0 ? UndoSteps[UndoSteps.Count - 1] : null;
+        resuming = null;
+        var last = Own.Undo.LastOrDefault();
         if (operationSelections > 0)
         {
-            if (capture != null)
-                capture.SelectionAfter = Snapshot(after);
-            else if (last != null)
-                last.SelectionAfter = Snapshot(after);
+            // A guest may have selected something else before the host answered
+            var step = SharedWorld.IsGuest ? Own.Undo.FindLast(other => other.ChangesGrids) : last;
+            if (Now.Capture != null)
+                Now.Capture.SelectionAfter = Snapshot(after);
+            else if (step != null)
+                step.SelectionAfter = Snapshot(after);
             return;
         }
 
         // More of the same gesture, while its step is still the last one
-        if (gestureStep != null && gestureStep == last && RedoSteps.Count == 0)
+        if (gestureStep != null && gestureStep == last && Own.Redo.Count == 0)
         {
             last.SelectionAfter = Snapshot(after);
             last.Name = SelectionName(after.Count);
             return;
         }
 
-        var step = new Step(SelectionName(after.Count), new List<Record>())
+        var selected = new Step(SelectionName(after.Count), new List<Record>())
         {
             SelectionBefore = Snapshot(before),
             SelectionAfter = Snapshot(after),
         };
-        Push(step);
+        Push(selected);
         if (gestureOpen)
-            gestureStep = step;
+            gestureStep = selected;
     }
 
     private static string SelectionName(int count) => count == 0 ? "Deselect all" : $"Select {Counts.Blocks(count)}";
@@ -130,8 +135,37 @@ public static partial class UndoHistory
         if (saved == null || trackedSelection == null)
             return false;
 
-        RestoreSelection(Live(saved));
+        var live = Live(saved);
+        RestoreSelection(live);
+
+        // A grid the step brought back takes a moment to reach a guest
+        if (SharedWorld.IsGuest && live.Count < saved.Count)
+            resuming = (saved, live.Count, ResumeFrames);
         return true;
+    }
+
+    private const int ResumeFrames = 10 * 60;
+
+    // A selection some of whose blocks aren't there yet, how many are, and for how many frames more to look for them
+    private static (List<(long Grid, Vector3I Min, string Subtype)> Saved, int Found, int Frames)? resuming;
+
+    /// <summary>Once per frame: selects more of a restored selection as its blocks come, until the user selects something else.</summary>
+    private static void ResumeSelection()
+    {
+        if (resuming is not { } waiting)
+            return;
+
+        resuming = waiting.Frames > 0 ? (waiting.Saved, waiting.Found, waiting.Frames - 1) : null;
+        if (waiting.Frames % 10 != 0)
+            return;
+
+        var live = Live(waiting.Saved);
+        if (live.Count <= waiting.Found)
+            return;
+
+        using (Suppress())
+            RestoreSelection(live);
+        resuming = live.Count < waiting.Saved.Count ? (waiting.Saved, live.Count, waiting.Frames) : null;
     }
 
     /// <summary>Selects the blocks. Call it while recording is suppressed, so it isn't a step of its own.</summary>

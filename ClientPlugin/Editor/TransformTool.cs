@@ -121,9 +121,14 @@ public sealed class TransformTool
 
         if (move != null)
         {
-            if (!move.IsAlive)
+            if (move.IsApplying)
             {
-                DropMove($"The blocks being {(Array != null ? "copied" : "moved")} were changed.", Color.OrangeRed);
+                move.Update();
+            }
+            else if (!move.IsAlive)
+            {
+                var blocks = $"the blocks being {(Array != null ? "copied" : "moved")}";
+                DropMove(UndoHistory.LastOther is { } name ? $"{name} changed {blocks}." : $"T{blocks.Substring(1)} were changed.", Color.OrangeRed);
             }
             else if (IsMouseTaken)
             {
@@ -173,7 +178,8 @@ public sealed class TransformTool
 
         if (move != null)
         {
-            DropMove();
+            if (!move.IsApplying)
+                DropMove();
             return true;
         }
 
@@ -207,6 +213,9 @@ public sealed class TransformTool
     /// </summary>
     public bool TryPress()
     {
+        if (move is { IsApplying: true })
+            return true;
+
         var hasRay = TryGetCursorRay(out var ray);
         if (hasRay && IsGizmoShown && !gizmo.Hovered.IsNone)
         {
@@ -252,7 +261,7 @@ public sealed class TransformTool
         if (!input.IsAnyCtrlKeyPressed() && !input.IsAnyAltKeyPressed() && ToolOfKey(input) is { } tool)
             SetTool(tool);
 
-        if (Array is { } array && !gizmo.IsDragging)
+        if (Array is { IsApplying: false } array && !gizmo.IsDragging)
         {
             if (input.IsNewKeyPressed(MyKeys.Enter))
                 ConfirmArray();
@@ -271,7 +280,10 @@ public sealed class TransformTool
     }
 
     /// <summary>A move waits to be moved on or cancelled.</summary>
-    public bool HasWaitingMove => move != null && !gizmo.IsDragging;
+    public bool HasWaitingMove => move is { IsApplying: false } && !gizmo.IsDragging;
+
+    /// <summary>The move or copy that is not applied yet, for showing it to the other players.</summary>
+    public PendingTransform Pending => move;
 
     /// <summary>Leaves everything as it is on the grid: drags end and a waiting move is dropped.</summary>
     public void Close()
@@ -393,20 +405,23 @@ public sealed class TransformTool
         }
 
         var warn = move.Outcome is MoveOutcome.Splits or MoveOutcome.LosesBlocks;
-        var blocks = move.Apply(out var message);
-        move = null;
-
-        // The selection box and the gizmo follow the blocks, or go to the copy
-        if (blocks == null)
+        var pending = move;
+        pending.Apply(result =>
         {
-            selection.Touch();
-            ShowMessage(message ?? "The blocks could not be moved", Color.OrangeRed);
-            return;
-        }
+            // The selection box and the gizmo follow the blocks, or go to the copy
+            if (move == pending)
+                move = null;
+            if (!result.Ok)
+            {
+                selection.Touch();
+                ShowMessage(result.Message, Color.OrangeRed);
+                return;
+            }
 
-        using (UndoHistory.OperationSelection())
-            selection.Set(blocks);
-        ShowMessage(message, warn ? Theme.Warning : Theme.Accent, warn ? 4000 : 2500);
+            using (UndoHistory.OperationSelection())
+                selection.Set(result.Blocks);
+            ShowMessage(result.Message, warn ? Theme.Warning : Theme.Accent, warn ? 4000 : 2500);
+        });
     }
 
     /// <summary>
@@ -417,6 +432,12 @@ public sealed class TransformTool
     {
         if (move == null)
             return;
+
+        if (move.IsApplying)
+        {
+            CancelMove();
+            return;
+        }
 
         var cancelled = move.CancelledMessage;
         gizmo.EndDrag();
@@ -478,7 +499,7 @@ public sealed class TransformTool
     public float DrawWaitingBox(Vector2 bottomCenter, float gap)
     {
         var pending = move;
-        if (pending == null || (Array == null && gizmo.IsDragging))
+        if (pending == null || pending.IsApplying || (Array == null && gizmo.IsDragging))
             return bottomCenter.Y;
 
         var top = pending is PendingCopy array

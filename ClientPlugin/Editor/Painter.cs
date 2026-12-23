@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using ClientPlugin.Multiplayer;
 using HarmonyLib;
 using Sandbox.Game.Entities.Cube;
 using Sandbox.Game.GUI;
@@ -56,7 +58,8 @@ public static class Painter
     /// Paints the blocks. Returns how many changed (blocks that already have the colour and skin are left alone),
     /// -1 if the colour picker applies neither colour nor skin.
     /// </summary>
-    public static int Paint(IEnumerable<MySlimBlock> blocks)
+    /// <param name="step">Names the undo step it makes, null when it goes into the stroke that is going on.</param>
+    public static int Paint(IEnumerable<MySlimBlock> blocks, string step = null)
     {
         var applyColor = ApplyColor;
         var applySkin = ApplySkin;
@@ -65,24 +68,33 @@ public static class Painter
 
         Vector3? color = applyColor ? MyPlayer.SelectedColor : null;
         MyStringHash? skin = applySkin ? MyStringHash.GetOrCompute(MyPlayer.SelectedArmorSkin) : null;
+        var changing = blocks.Where(block => block.CubeGrid is { MarkedForClose: false }
+            && !((!color.HasValue || SameColor(block.ColorMaskHSV, color.Value)) && (!skin.HasValue || block.SkinSubtypeId == skin.Value))).ToList();
+        if (changing.Count == 0)
+            return 0;
 
-        var count = 0;
-        foreach (var block in blocks)
+        if (step != null)
+            BeginStroke(step);
+        if (SharedWorld.IsShared)
         {
-            var grid = block.CubeGrid;
-            if (grid == null || grid.MarkedForClose)
-                continue;
-
-            if ((!color.HasValue || SameColor(block.ColorMaskHSV, color.Value)) && (!skin.HasValue || block.SkinSubtypeId == skin.Value))
-                continue;
-
-            var position = block.Position;
-            grid.SkinBlocks(position, position, color, skin, playSound: count == 0);
-            count++;
+            Edits.Do(new PaintEdit(changing, color.HasValue ? ColorPalette.Packed(color.Value) : null, skin));
+            MyGuiAudio.PlaySound(MyGuiSounds.HudColorBlock);
+        }
+        else
+        {
+            for (var i = 0; i < changing.Count; i++)
+                changing[i].CubeGrid.SkinBlocks(changing[i].Position, changing[i].Position, color, skin, playSound: i == 0);
         }
 
-        return count;
+        if (step != null)
+            EndStroke();
+        return changing.Count;
     }
+
+    /// <summary>What is painted from here to <see cref="EndStroke"/> is one undo step. "{p}" in its name stands for the number of blocks.</summary>
+    public static void BeginStroke(string name) => Edits.Do(new StrokeEdit(name));
+
+    public static void EndStroke() => Edits.Do(new StrokeEdit(null));
 
     /// <summary>Colours compared loosely: blocks keep them converted (a hue of 0.3333333 is stored as exactly 1/3).</summary>
     public static bool SameColor(Vector3 a, Vector3 b) => Vector3.DistanceSquared(a, b) < 1e-6f;

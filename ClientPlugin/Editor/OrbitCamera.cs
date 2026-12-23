@@ -1,4 +1,5 @@
 using System;
+using ClientPlugin.Multiplayer;
 using VRage;
 using VRageMath;
 
@@ -184,6 +185,36 @@ public sealed class OrbitCamera
 
         spectator.Position = Position;
         spectator.SetTarget(Pivot, Up);
+    }
+
+    /// <summary>The camera as another player's camera can show it (<see cref="Approach"/>).</summary>
+    public CameraView View => new CameraView(Pivot, Distance, Yaw, Pitch, Quaternion.CreateFromRotationMatrix(Frame));
+
+    /// <summary>
+    /// Goes the given <paramref name="part"/> of the way (0 to 1) to another player's view, with their up direction
+    /// until <see cref="ReturnToFrame"/>.
+    /// </summary>
+    public void Approach(CameraView view, double part)
+    {
+        if (Math.Abs(Quaternion.Dot(Quaternion.CreateFromRotationMatrix(Frame), view.Frame)) < 0.99999f)
+        {
+            var position = Position;
+            Frame = MatrixD.CreateFromQuaternion(view.Frame);
+            LookFrom(position);
+        }
+
+        Pivot = Vector3D.Lerp(Pivot, view.Pivot, part);
+        Distance = MathHelper.Clamp(Distance * Math.Pow(Math.Max(view.Distance, MinDistance) / Distance, part), MinDistance, MaxDistance);
+        Yaw = MathHelper.WrapAngle((float)(Yaw + MathHelper.WrapAngle((float)(view.Yaw - Yaw)) * part));
+        Pitch = MathHelper.Clamp(Pitch + (view.Pitch - Pitch) * part, -MaxPitch, MaxPitch);
+    }
+
+    /// <summary>Goes back to this player's own up direction, staying where the camera is.</summary>
+    public void ReturnToFrame()
+    {
+        var position = Position;
+        Frame = UpRotation(UpAxis) * GridFrame;
+        LookFrom(position);
     }
 
     private Vector3D LocalOffset()

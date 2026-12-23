@@ -132,7 +132,8 @@ public sealed class ClipboardTool
         if (result.Blocks.Count == 0)
             return;
 
-        selection.Set(result.Blocks);
+        using (UndoHistory.OperationSelection())
+            selection.Set(result.Blocks);
         var text = $"Pasted and selected {Counts.Blocks(result.Blocks.Count - result.Symmetric)}";
         if (result.Symmetric > 0)
             text += $", and {result.Symmetric} symmetric";

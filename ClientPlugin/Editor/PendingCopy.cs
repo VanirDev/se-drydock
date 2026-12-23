@@ -78,38 +78,22 @@ public sealed class PendingCopy : PendingTransform
     }
 
     /// <summary>Adds every copy and their symmetric copies, with their subassemblies, as one step.</summary>
-    protected override List<MySlimBlock> ApplyTo(MyCubeGrid grid, out string message)
+    protected override void ApplyTo(MyCubeGrid grid, Action<EditResult> done)
     {
-        var note = ClosingNote;
-        UndoHistory.Label("Copy {n}");
-        var copied = new List<MySlimBlock>();
-        var symmetric = 0;
-        var skipped = 0;
-        foreach (var transform in RepeatTransforms)
+        var sets = Parts.Select(part => new SymmetricCopies.Set { Copy = part.Copy, Builders = part.Builders, Sources = part.Sources }).ToList();
+        Edits.Do(new CopyEdit(grid, Blocks, sets, Transform, Repeats), result =>
         {
-            foreach (var part in Parts)
+            if (result.Ok)
             {
-                var set = new SymmetricCopies.Set { Copy = part.Copy, Builders = part.Builders, Sources = part.Sources };
-                var partMins = new Dictionary<Vector3I, Vector3I>();
-                var added = SymmetricCopies.Add(grid, set, part.TransformFor(transform), partMins, ref skipped);
-                SymmetricCopies.CopySubassemblies(grid, partMins);
-                if (part.Copy == null)
-                    copied.AddRange(added);
-                else
-                    symmetric += added.Count;
+                var copies = Repeats == 1 ? "1 copy" : $"{Repeats} copies";
+                result.Message = $"Added {copies} ({Counts.Blocks(result.Count)}{(result.Symmetric > 0 ? $", +{result.Symmetric} symmetric" : "")})";
             }
-        }
+            else
+            {
+                result.Message ??= "The copy could not be added";
+            }
 
-        UndoHistory.Commit();
-        if (copied.Count == 0)
-        {
-            message = "The copy could not be added";
-            return null;
-        }
-
-        var copies = Repeats == 1 ? "1 copy" : $"{Repeats} copies";
-        var done = $"Added {copies} ({Counts.Blocks(copied.Count)}{(symmetric > 0 ? $", +{symmetric} symmetric" : "")})";
-        message = note != null ? $"{done}. {note}" : done;
-        return copied;
+            done(result);
+        });
     }
 }

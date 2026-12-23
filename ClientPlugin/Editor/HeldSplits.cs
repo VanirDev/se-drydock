@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
+using ClientPlugin.Multiplayer;
 using ClientPlugin.Patches;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
@@ -58,6 +60,9 @@ public sealed record SplitReport(List<GridSplit> Splits)
 /// </summary>
 public static class HeldSplits
 {
+    /// <summary>Split checks are held back now.</summary>
+    public static bool AreHeld => DeferSplitsPatch.Active;
+
     /// <summary>The editor opened: hold split checks back from now on.</summary>
     public static void Begin() => DeferSplitsPatch.Active = true;
 
@@ -91,23 +96,36 @@ public static class HeldSplits
     private static bool asking;
 
     /// <summary>
-    /// Calls <paramref name="close"/> right away when no grid would split. Otherwise asks first: Leave closes, Stay
-    /// hands the loose pieces to <paramref name="stay"/>. Stay has the focus, so Enter doesn't split a ship.
+    /// Calls <paramref name="close"/> right away when no grid would split, or others still edit the shared world.
+    /// Otherwise asks first: Leave closes, Stay hands the loose pieces to <paramref name="stay"/>. Stay has the focus,
+    /// so Enter doesn't split a ship.
     /// </summary>
     public static void ConfirmClose(Action close, Action<List<MySlimBlock>> stay)
     {
         if (asking)
             return;
 
-        var report = Check();
-        if (report.IsEmpty)
+        if (SharedWorld.Others.Any(peer => peer.State.EditorOpen))
         {
             close();
             return;
         }
 
         asking = true;
-        MyGuiSandbox.AddScreen(MyGuiSandbox.CreateMessageBox(MyMessageBoxStyleEnum.Info, MyMessageBoxButtonsType.YES_NO, new StringBuilder(report.Describe()),
+        Edits.Do(new CheckSplitsEdit(), report =>
+        {
+            asking = false;
+            if (report.Blocks == null)
+                close();
+            else
+                Ask(report, close, stay);
+        });
+    }
+
+    private static void Ask(EditResult report, Action close, Action<List<MySlimBlock>> stay)
+    {
+        asking = true;
+        MyGuiSandbox.AddScreen(MyGuiSandbox.CreateMessageBox(MyMessageBoxStyleEnum.Info, MyMessageBoxButtonsType.YES_NO, new StringBuilder(report.Message),
             new StringBuilder("Grids will split"), yesButtonText: MyStringId.GetOrCompute("Leave"), noButtonText: MyStringId.GetOrCompute("Stay"),
             callback: result =>
             {
@@ -115,7 +133,25 @@ public static class HeldSplits
                 if (result == MyGuiScreenMessageBox.ResultEnum.YES)
                     close();
                 else
-                    stay(report.LooseBlocks);
+                    stay(report.Blocks);
             }, focusedResult: MyGuiScreenMessageBox.ResultEnum.NO));
+    }
+}
+
+/// <summary>Asks what splits when the last editor closes: a message and the loose blocks, or no blocks when nothing does.</summary>
+public sealed class CheckSplitsEdit : Edit
+{
+    public override void Run(Action<EditResult> done)
+    {
+        var report = HeldSplits.Check();
+        done(report.IsEmpty ? new EditResult() : new EditResult { Message = report.Describe(), Blocks = report.LooseBlocks });
+    }
+
+    public override void Write(BinaryWriter writer)
+    {
+    }
+
+    public override void Read(BinaryReader reader)
+    {
     }
 }

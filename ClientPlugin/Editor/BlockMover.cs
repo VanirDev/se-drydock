@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ClientPlugin.Multiplayer;
 using HarmonyLib;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
@@ -89,7 +90,10 @@ public static class BlockMover
 
         // Subassemblies keep their moved members
         Subassemblies.Moved(grid, before, blocks.Select(block => block.Min).ToList());
-        grid.DetectDisconnectsAfterFrame();
+
+        // A guest's grids split when the host's do
+        if (!SharedWorld.IsGuest)
+            grid.DetectDisconnectsAfterFrame();
     }
 
     /// <summary>

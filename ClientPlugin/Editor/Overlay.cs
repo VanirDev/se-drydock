@@ -78,11 +78,14 @@ public static partial class Overlay
     private static readonly Color GridHoverColor = new Color(90, 220, 110) * 0.8f;
 
     /// <summary>A box around a whole grid: in the selection colour, or the hover colour.</summary>
-    public static void DrawGridBox(ScreenLines lines, Sandbox.Game.Entities.MyCubeGrid grid, bool hovered)
+    public static void DrawGridBox(ScreenLines lines, Sandbox.Game.Entities.MyCubeGrid grid, bool hovered) =>
+        DrawGridBox(lines, grid, hovered ? GridHoverColor : SelectionColor);
+
+    public static void DrawGridBox(ScreenLines lines, Sandbox.Game.Entities.MyCubeGrid grid, Color color)
     {
         var size = grid.GridSize;
         var box = new BoundingBoxD((Vector3D)grid.Min * size - size / 2, (Vector3D)grid.Max * size + size / 2);
-        DrawBox(lines, grid, grid.PositionComp.WorldMatrixRef, box, hovered ? GridHoverColor : SelectionColor);
+        DrawBox(lines, grid, grid.PositionComp.WorldMatrixRef, box, color);
     }
 
     private static readonly Color SymmetricColor = new Color(60, 255, 215);
@@ -311,6 +314,21 @@ public static partial class Overlay
                     lines.AddFaint(Corner(i), Corner(i | bit), color);
             }
         }
+    }
+
+    /// <summary>The edges of a box in the world that isn't on a grid.</summary>
+    public static void DrawLooseBox(ScreenLines lines, MatrixD world, BoundingBoxD box, Color color)
+    {
+        for (var i = 0; i < 8; i++)
+        {
+            for (var bit = 1; bit < 8; bit <<= 1)
+            {
+                if ((i & bit) == 0)
+                    lines.Add(Vector3D.Transform(Corner(i), world), Vector3D.Transform(Corner(i | bit), world), color);
+            }
+        }
+
+        Vector3D Corner(int i) => new Vector3D((i & 1) == 0 ? box.Min.X : box.Max.X, (i & 2) == 0 ? box.Min.Y : box.Max.Y, (i & 4) == 0 ? box.Min.Z : box.Max.Z);
     }
 
     /// <summary>

@@ -155,7 +155,7 @@ public sealed class TopBar
             }
 
             var left = layout.SideTab.Right + layout.Gap;
-            var right = layout.GridsTab.X - layout.Gap;
+            var right = layout.Peers.X - layout.Gap;
             var barX = right - left >= length ? MathHelper.Clamp(ui.Screen.Center.X - length / 2, left, right - length) : (left + right - length) / 2;
             return new RectangleF(barX, ui.Screen.Y + layout.Margin, length, Height);
         }

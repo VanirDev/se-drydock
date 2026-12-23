@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using ClientPlugin.Multiplayer;
 using Sandbox.Game.Entities;
 using VRageMath;
 
@@ -31,6 +32,29 @@ public static class PasteGhosts
 
         var preview = previews[0];
         Ghosts.Draw(lines, grid, $"{mapping.Translation} {mapping.Forward} {mapping.Up} {preview.BlocksCount}", () => Landed(preview, mapping));
+    }
+
+    private static readonly GridCache<List<BoundingBoxI>> Boxes = new GridCache<List<BoundingBoxI>>(grid => grid.GetBlocks().Select(CellBox.Of).ToList(), GridRevisions.Of);
+
+    /// <summary>What a paste would do now, for the other players to see: the cells it lands on, or boxes where it makes new grids.</summary>
+    public static PendingShape Shape()
+    {
+        var target = CopyPaste.Target;
+        var parts = new List<PendingShape.Part>();
+        var loose = new List<(MatrixD, BoundingBoxD)>();
+        foreach (var preview in CopyPaste.PreviewGrids)
+        {
+            if (target is { MarkedForClose: false } && TryCellMapping(preview, target, out var mapping))
+            {
+                parts.Add(new PendingShape.Part(Boxes.Of(preview), new[] { mapping }));
+                continue;
+            }
+
+            var size = preview.GridSize;
+            loose.Add((preview.WorldMatrix, new BoundingBoxD((Vector3D)preview.Min * size - size / 2, (Vector3D)preview.Max * size + size / 2)));
+        }
+
+        return new PendingShape { Grid = parts.Count > 0 ? target.EntityId : 0, Parts = parts, Loose = loose };
     }
 
     /// <summary>The preview's blocks as they will land on the grid.</summary>

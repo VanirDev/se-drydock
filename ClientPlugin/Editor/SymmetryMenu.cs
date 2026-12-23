@@ -127,7 +127,7 @@ public sealed class SymmetryMenu : IBarMenu
         var enabled = ui.Checkbox(row, "Rotational symmetry", settings.Enabled,
             "Repeat placing and removing around an axis. Selecting, moving, copying and pasting include the turned copies");
         if (enabled != settings.Enabled)
-            RotationalSymmetry.Change(grid, enabled ? "Rotational symmetry on" : "Rotational symmetry off", settings with { Enabled = enabled, Center = settings.Center ?? Center(grid) });
+            ChangeRotation(grid, enabled ? "Rotational symmetry on" : "Rotational symmetry off", settings with { Enabled = enabled, Center = settings.Center ?? Center(grid) });
     }
 
     private void DrawRotationAxis(RectangleF row)
@@ -143,7 +143,7 @@ public sealed class SymmetryMenu : IBarMenu
         {
             var width = ui.ButtonWidth("X") + ui.Px(10);
             if (ui.Button(new RectangleF(x, row.Y, width, row.Height), AxisNames[axis], settings.Axis == axis, $"Turn around the grid's {AxisNames[axis]} axis"))
-                RotationalSymmetry.Change(grid, $"Rotational symmetry around {AxisNames[axis]}", settings with { Axis = axis });
+                ChangeRotation(grid, $"Rotational symmetry around {AxisNames[axis]}", settings with { Axis = axis });
             x += width + gap;
         }
 
@@ -154,7 +154,7 @@ public sealed class SymmetryMenu : IBarMenu
             var width = ui.ButtonWidth(label);
             if (ui.Button(new RectangleF(x, row.Y, width, row.Height), label, settings.Order == order,
                     order == 2 ? "Half turns: each block has one turned copy" : "Quarter turns: each block has three turned copies"))
-                RotationalSymmetry.Change(grid, $"Rotational symmetry, {label}", settings with { Order = order });
+                ChangeRotation(grid, $"Rotational symmetry, {label}", settings with { Order = order });
             x += width + gap;
         }
     }
@@ -166,7 +166,7 @@ public sealed class SymmetryMenu : IBarMenu
 
         const string label = "Axis to selection";
         if (ui.Button(new RectangleF(row.X, row.Y, ui.ButtonWidth(label), row.Height), label, hint: "Put the axis through the middle of the selection, or of the grid"))
-            RotationalSymmetry.Change(grid, "Move the rotation axis", settings with { Center = Center(grid) });
+            ChangeRotation(grid, "Move the rotation axis", settings with { Center = Center(grid) });
     }
 
     /// <summary>Twice the middle of the selection, or of the grid without a selection on it.</summary>
@@ -212,10 +212,12 @@ public sealed class SymmetryMenu : IBarMenu
         if (before == doubled)
             return;
 
-        Symmetry.SetPlane(grid, axis, doubled);
         var name = !doubled.HasValue ? $"Remove mirror plane {AxisNames[axis]}" : $"{verb ?? "Add"} mirror plane {AxisNames[axis]}";
-        UndoHistory.RecordChange(grid, name, found => Symmetry.SetPlane(found, axis, before), found => Symmetry.SetPlane(found, axis, doubled));
+        Edits.Do(new PlaneEdit(grid, axis, doubled, name));
     }
+
+    /// <summary>Changes the grid's rotational symmetry, as an undo step.</summary>
+    private static void ChangeRotation(MyCubeGrid grid, string name, RotationSettings after) => Edits.Do(new RotationEdit(grid, name, after));
 
     /// <summary>The focused grid's planes while mirror mode is on and its rotation axis while that is on (always while the menu is open).</summary>
     public void DrawPlanes(ScreenLines lines, bool menuOpen)

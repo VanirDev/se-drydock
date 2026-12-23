@@ -12,8 +12,9 @@ public static partial class Overlay
     /// </summary>
     private sealed class ShellCache<T>
     {
-        // Enough for everything drawn in a frame: the selection, the hovered blocks and their copies, ghosts
-        private const int Capacity = 16;
+        // Enough for everything drawn in a frame: the selection, the hovered blocks and their copies, ghosts, and what
+        // the other players of a shared world have selected and are about to do
+        private const int Capacity = 48;
 
         private sealed class Entry
         {

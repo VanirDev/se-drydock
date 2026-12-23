@@ -65,5 +65,22 @@ Every key and mouse action in the Drydock editor. In game, hover an icon in the 
 | Leaving the editor | Grids don't split while the editor is open. If removing or moving blocks left a grid in pieces, leaving asks first: Leave splits it (pieces with nothing that can stand alone are removed), Stay selects the loose pieces |
 | Esc | Cancel a box or handle drag, cancel a waiting move, leave the search or filter box, stop placing, clear the selection, close the opened subassembly one level at a time, then open the game's pause menu (over the editor, which stays open; close the editor with its hotkey or Close in the top bar) |
 
+## Building together
+
+In a world hosted from the game, everyone can have the editor open at once. Everyone in the world needs the same
+version of Drydock: the editor doesn't open while someone lacks it, and closes when someone without it joins. It
+doesn't open on dedicated servers.
+
+| What | How it works |
+|---|---|
+| Players in the top bar | Everyone else with Drydock, by initial and colour, dimmed while their editor is closed. Hover for the name |
+| Click a player | Follow their camera. Moving yours, or another click on them, stops |
+| The others' cursors | An arrow with their name where they point, in their colour |
+| The others' selections and waiting changes | Outlined in their colour: what they selected, and where a move, an array, a paste or the block in hand would put blocks |
+| Your own selection, camera and waiting changes | Yours alone: nobody else moves them. If someone changes the blocks you are moving, the move is dropped and a message says who did it |
+| Ctrl + Z / Ctrl + Y | Undo and redo only your own changes. Blocks another player removed or painted over since are left as they are, and the message says how many. If another player moved your blocks, undo finds them where they are now and the move stays. A change of which nothing is left to undo is skipped with a message, and the next Ctrl + Z goes on with the one before it. A move is not undone while something is in its way. Your history is still there when you leave the world and join again, until the host closes it |
+| Mirror planes and rotational symmetry | Kept with the grid, so everyone sees and moves the same ones. Mirror mode itself is on or off for each player |
+| Leaving the editor | Loose pieces split off when the last player leaves the editor |
+
 Subassemblies are kept in the grid itself, so they are saved with the world and come along when the grid is
 copied, pasted or saved as a blueprint.

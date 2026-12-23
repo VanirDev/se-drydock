@@ -60,15 +60,23 @@ public sealed class SubassemblyTool
     public void Make()
     {
         var grid = SelectionGrid;
-        var created = grid == null ? null : Subassemblies.Create(grid, selection.Blocks, SubassemblyScope.OpenIn(grid));
-        if (created == null)
+        if (grid == null)
         {
             showMessage("Select blocks of one grid to make a subassembly", Color.OrangeRed, 2500);
             return;
         }
 
-        selection.Touch();
-        showMessage($"Made {created.Name} of {Counts.Blocks(Subassemblies.Blocks(grid, created).Count)}: it acts as one block (double click opens it)", Theme.Accent, 4000);
+        Edits.Do(new MakeSubassemblyEdit(grid, selection.Blocks.ToList(), SubassemblyScope.OpenIn(grid)), result =>
+        {
+            if (!result.Ok)
+            {
+                showMessage(result.Message, Color.OrangeRed, 2500);
+                return;
+            }
+
+            selection.Touch();
+            showMessage($"Made {result.Message} of {Counts.Blocks(result.Count)}: it acts as one block (double click opens it)", Theme.Accent, 4000);
+        });
     }
 
     /// <summary>Breaks up the subassemblies the selection holds completely.</summary>
@@ -82,9 +90,14 @@ public sealed class SubassemblyTool
             return;
         }
 
-        Subassemblies.Dissolve(grid, whole);
-        selection.Touch();
-        showMessage(whole.Count == 1 ? $"Broke up {whole[0].Name}" : $"Broke up {whole.Count} subassemblies", Theme.Accent, 2500);
+        Edits.Do(new ChangeSubassembliesEdit(grid, whole), result =>
+        {
+            selection.Touch();
+            if (result.Ok)
+                showMessage(whole.Count == 1 ? $"Broke up {whole[0].Name}" : $"Broke up {whole.Count} subassemblies", Theme.Accent, 2500);
+            else
+                showMessage(result.Message, Color.OrangeRed, 2500);
+        });
     }
 
     /// <summary>

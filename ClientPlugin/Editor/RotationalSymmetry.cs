@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using ClientPlugin.Multiplayer;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
 using VRage.Game.ModAPI;
@@ -69,9 +70,31 @@ public static class RotationalSymmetry
         if (after == before)
             return;
 
-        Entry.Set(grid, new StrongBox(after));
-        UndoHistory.RecordChange(grid, name, found => Entry.Set(found, new StrongBox(before)), found => Entry.Set(found, new StrongBox(after)));
+        Set(grid, after);
+        UndoHistory.RecordChange(grid, name, found => Change(found, after, before), found => Change(found, before, after));
     }
+
+    /// <summary>Undoes or redoes a change, false if another player changed it since.</summary>
+    private static bool Change(MyCubeGrid grid, RotationSettings from, RotationSettings to)
+    {
+        if (SharedWorld.IsShared && Of(grid) != from)
+            return false;
+
+        Set(grid, to);
+        return true;
+    }
+
+    private static void Set(MyCubeGrid grid, RotationSettings settings)
+    {
+        Entry.Set(grid, new StrongBox(settings));
+        GridSync.SettingsChanged(grid);
+    }
+
+    /// <summary>The setting as text, null for the default.</summary>
+    internal static string Snapshot(MyCubeGrid grid) => Serialize(Of(grid));
+
+    /// <summary>Sets what a <see cref="Snapshot"/> has.</summary>
+    internal static void Restore(MyCubeGrid grid, string text) => Set(grid, Parse(text));
 
     /// <summary>The turns that make the copies (without the identity), for <see cref="Symmetry.Of"/>.</summary>
     public static IEnumerable<MatrixI> Turns(MyCubeGrid grid)
@@ -86,7 +109,7 @@ public static class RotationalSymmetry
     }
 
     /// <summary>"1" for the format, enabled, axis, order and the doubled centre ("-" when not set).</summary>
-    private static string Serialize(RotationSettings settings)
+    internal static string Serialize(RotationSettings settings)
     {
         if (settings == RotationSettings.Default)
             return null;
@@ -96,7 +119,7 @@ public static class RotationalSymmetry
         return string.Join(" ", "1", settings.Enabled ? "1" : "0", settings.Axis.ToString(CultureInfo.InvariantCulture), settings.Order.ToString(CultureInfo.InvariantCulture), center);
     }
 
-    private static RotationSettings Parse(string text)
+    internal static RotationSettings Parse(string text)
     {
         var parts = text?.Split(' ');
         if (parts == null || parts.Length < 5 || parts[0] != "1")

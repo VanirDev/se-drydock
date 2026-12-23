@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ClientPlugin.Multiplayer;
 using HarmonyLib;
 using Sandbox;
 using Sandbox.Definitions;
@@ -32,9 +33,9 @@ public static class BuilderEdits
 
     private static readonly CopyGhosts Ghosts = new CopyGhosts(maxShellCells: 400);
 
-    // Blocks the builder placed, to copy, and blocks to remove along with those it removed, on the next update
-    private static readonly List<MySlimBlock> Placed = new List<MySlimBlock>();
-    private static readonly List<MySlimBlock> Removing = new List<MySlimBlock>();
+    // Blocks a player's builder placed, to copy, and blocks to remove along with those it removed, on the next update
+    private static readonly List<(ulong Player, MySlimBlock Block)> Placed = new List<(ulong, MySlimBlock)>();
+    private static readonly List<(ulong Player, MySlimBlock Block)> Removing = new List<(ulong, MySlimBlock)>();
     private static bool applying;
 
     // The builder whose mirror mode the editor has, while it is open
@@ -85,14 +86,33 @@ public static class BuilderEdits
     public static void HandleInput(IMyInput input, bool forward)
     {
         var builder = MyCubeBuilder.Static;
-        if (forward && !input.IsNewGameControlPressed(MyControlsSpace.USE_SYMMETRY))
-            builder?.HandleGameInput();
+        if (forward && builder != null && !input.IsNewGameControlPressed(MyControlsSpace.USE_SYMMETRY))
+        {
+            var grid = SharedWorld.IsShared ? CurrentGrid(builder) : null;
+            var planes = grid == null ? null : Planes(grid);
+            builder.HandleGameInput();
+            if (grid != null)
+                SharePlanes(grid, planes);
+        }
 
         if (owner == null || owner != builder || !BuilderUseSymmetry(owner))
             return;
 
         BuilderUseSymmetry(owner) = false;
         Symmetry.MirrorMode = true;
+    }
+
+    private static int?[] Planes(MyCubeGrid grid) => new[] { Symmetry.PlaneDoubled(grid, 0), Symmetry.PlaneDoubled(grid, 1), Symmetry.PlaneDoubled(grid, 2) };
+
+    /// <summary>Planes the builder set with its keys are only set here, the other players get them too.</summary>
+    private static void SharePlanes(MyCubeGrid grid, int?[] before)
+    {
+        var after = Planes(grid);
+        for (var axis = 0; axis < 3; axis++)
+        {
+            if (after[axis] != before[axis])
+                Edits.Do(new PlaneEdit(grid, axis, after[axis], null));
+        }
     }
 
     #endregion
@@ -157,9 +177,45 @@ public static class BuilderEdits
             return;
         }
 
-        var orientation = new MyBlockOrientation(Base6Directions.GetForward(ref space.m_localMatrixAdd), Base6Directions.GetUp(ref space.m_localMatrixAdd));
-        var key = $"{definition.Id} {space.m_min} {orientation.Forward} {orientation.Up} {space.m_startBuild} {space.m_continueBuild}";
+        var key = KeyOf(definition, space, out var orientation);
         Ghosts.Draw(lines, grid, key, () => Placements(definition, space, orientation));
+    }
+
+    // The cells the block in hand would take, kept while it stays there
+    private static string shapeKey;
+    private static List<BoundingBoxI> shapeBoxes;
+
+    /// <summary>Where the block in hand would go with its symmetric copies, for the other players to see. Null when nowhere.</summary>
+    public static PendingShape Shape()
+    {
+        var builder = MyCubeBuilder.Static;
+        var definition = builder?.IsActivated == true ? builder.CurrentBlockDefinition : null;
+        var space = builder == null ? null : Gizmo(builder)?.SpaceDefault;
+        if (definition == null || space == null || !space.Enabled || DrydockController.HideBuilderGhost || space.m_startRemove.HasValue)
+            return null;
+
+        var grid = CurrentGrid(builder);
+        if (grid == null || grid.MarkedForClose)
+        {
+            var half = (Vector3D)definition.Size * (MyDefinitionManager.Static.GetCubeSize(definition.CubeSize) / 2);
+            return new PendingShape { Loose = new[] { (space.m_worldMatrixAdd, new BoundingBoxD(-half, half)) } };
+        }
+
+        var key = $"{grid.EntityId} {Symmetry.StateOf(grid)} {KeyOf(definition, space, out var orientation)}";
+        if (key != shapeKey)
+        {
+            shapeKey = key;
+            var boxes = Placements(definition, space, orientation).Select(placement => placement.Cells).ToList();
+            shapeBoxes = boxes.Concat(Symmetry.Of(grid).SelectMany(copy => boxes.Select(box => copy.Apply(box)))).ToList();
+        }
+
+        return new PendingShape { Grid = grid.EntityId, Parts = new[] { new PendingShape.Part(shapeBoxes, new[] { CellTransform.Identity }) } };
+    }
+
+    private static string KeyOf(MyCubeBlockDefinition definition, MyCubeBuilderGizmo.MyGizmoSpaceProperties space, out MyBlockOrientation orientation)
+    {
+        orientation = new MyBlockOrientation(Base6Directions.GetForward(ref space.m_localMatrixAdd), Base6Directions.GetUp(ref space.m_localMatrixAdd));
+        return $"{definition.Id} {space.m_min} {orientation.Forward} {orientation.Up} {space.m_startBuild} {space.m_continueBuild}";
     }
 
     /// <summary>The block in hand, or the line or plane of them a drag places.</summary>
@@ -185,7 +241,7 @@ public static class BuilderEdits
 
     #region Following
 
-    // Set by Patches.BuilderAddPatch around MyCubeGrid.BuildBlocks, which the builder places its blocks with
+    // Set by Patches.BuildRequestPatch around the requests the builder places its blocks with
     [ThreadStatic]
     private static bool addingByBuilder;
 
@@ -201,8 +257,8 @@ public static class BuilderEdits
     /// </summary>
     internal static void OnBlockAdded(MyCubeGrid grid, MySlimBlock block)
     {
-        if (addingByBuilder && !applying && !grid.IsBlockTrasferInProgress && Symmetry.Of(grid).Count > 0)
-            Placed.Add(block);
+        if (addingByBuilder && !applying && Acting.HasEditorOpen && !grid.IsBlockTrasferInProgress && Symmetry.Of(grid).Count > 0)
+            Placed.Add((Acting.Current, block));
     }
 
     /// <summary>
@@ -211,8 +267,8 @@ public static class BuilderEdits
     /// </summary>
     internal static void OnBlockRemoving(MyCubeGrid grid, MySlimBlock block, bool byBuilder)
     {
-        if (byBuilder && !applying && !grid.IsBlockTrasferInProgress)
-            Removing.AddRange(Targets.Of(block).All.Where(other => other != block));
+        if (byBuilder && !applying && Acting.HasEditorOpen && !grid.IsBlockTrasferInProgress)
+            Removing.AddRange(Targets.Of(block).All.Where(other => other != block).Select(other => (Acting.Current, other)));
     }
 
     /// <summary>Forgets what the builder did, when recording stops.</summary>
@@ -222,38 +278,47 @@ public static class BuilderEdits
         Removing.Clear();
     }
 
-    /// <summary>Once per frame while the editor is open, before the undo step closes: does the same to the rest.</summary>
+    /// <summary>Once per frame while the editor is open, before the undo step closes: does the same to the rest, for each player.</summary>
     public static void Update()
     {
-        if (Placed.Count == 0 && Removing.Count == 0)
+        if (applying || (Placed.Count == 0 && Removing.Count == 0))
             return;
 
         applying = true;
         try
         {
-            foreach (var block in Removing)
+            foreach (var player in Removing.Concat(Placed).Select(item => item.Player).Distinct().ToList())
             {
-                var grid = block.CubeGrid;
-                if (grid != null && !grid.MarkedForClose && grid.GetCubeBlock(block.Min) == block)
-                    grid.RemoveBlock(block, updatePhysics: true);
-            }
-
-            foreach (var group in Placed.GroupBy(block => block.CubeGrid))
-            {
-                var grid = group.Key;
-                if (grid == null || grid.MarkedForClose)
-                    continue;
-
-                var placed = group.Where(block => grid.GetCubeBlock(block.Min) == block).ToList();
-                var skipped = 0;
-                foreach (var set in SymmetricCopies.Symmetric(grid, placed))
-                    SymmetricCopies.Add(grid, set, CellTransform.Identity, new Dictionary<Vector3I, Vector3I>(), ref skipped);
+                using (Acting.As(player))
+                    Complete(Removing.Where(item => item.Player == player).Select(item => item.Block), Placed.Where(item => item.Player == player).Select(item => item.Block));
             }
         }
         finally
         {
             applying = false;
             Reset();
+            GridSync.Flush();
+        }
+    }
+
+    private static void Complete(IEnumerable<MySlimBlock> removing, IEnumerable<MySlimBlock> placed)
+    {
+        foreach (var block in removing)
+        {
+            if (SlimBlocks.IsLive(block))
+                GridWrites.Remove(block);
+        }
+
+        foreach (var group in placed.GroupBy(block => block.CubeGrid))
+        {
+            var grid = group.Key;
+            if (grid == null || grid.MarkedForClose)
+                continue;
+
+            var there = group.Where(block => grid.GetCubeBlock(block.Min) == block).ToList();
+            var skipped = 0;
+            foreach (var set in SymmetricCopies.Symmetric(grid, there))
+                SymmetricCopies.Add(grid, set, CellTransform.Identity, new Dictionary<Vector3I, Vector3I>(), ref skipped);
         }
     }
 

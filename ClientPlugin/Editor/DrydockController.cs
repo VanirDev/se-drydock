@@ -1,5 +1,5 @@
+using ClientPlugin.Multiplayer;
 using Sandbox.Game.Gui;
-using Sandbox.Game.Multiplayer;
 using Sandbox.Game.World;
 using Sandbox.Graphics.GUI;
 using Sandbox.ModAPI;
@@ -64,6 +64,13 @@ public static class DrydockController
         screen.Open();
     }
 
+    /// <summary>Closes the editor without asking, because it may no longer be open in this world, and says why.</summary>
+    public static void CloseNow(string text)
+    {
+        screen?.Close();
+        MyAPIGateway.Utilities.ShowNotification(text, 5000, MyFontEnum.Red);
+    }
+
     /// <summary>Lets go of the editor once it has closed, so it doesn't keep the world it was opened in.</summary>
     public static void Forget(DrydockScreen closed)
     {
@@ -73,11 +80,8 @@ public static class DrydockController
 
     private static bool CanOpen(out string reason)
     {
-        if (Sync.MultiplayerActive)
-        {
-            reason = "Drydock works only in offline single player worlds";
+        if (!SharedWorld.CanEdit(opening: true, out reason))
             return false;
-        }
 
         if (!MySession.Static.CreativeMode)
         {

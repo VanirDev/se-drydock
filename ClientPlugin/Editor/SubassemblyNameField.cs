@@ -50,8 +50,9 @@ public sealed class SubassemblyNameField
 
     private void Finish()
     {
-        if (editedGrid != null && !editedGrid.MarkedForClose)
-            Subassemblies.Rename(editedGrid, edited, text.ToString());
+        var name = text.ToString();
+        if (editedGrid != null && !editedGrid.MarkedForClose && name != edited.Name)
+            Edits.Do(new ChangeSubassembliesEdit(editedGrid, new[] { edited }, name));
         edited = null;
         editedGrid = null;
     }

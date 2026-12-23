@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ClientPlugin.Multiplayer;
 using ClientPlugin.UI;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
@@ -72,7 +73,27 @@ public abstract class PendingTransform : IDisposable
 
         public int Count => Builders?.Count ?? Blocks.Count;
 
-        public List<BoundingBoxI> Boxes() => Builders != null ? Builders.Select(BlockCells).ToList() : Blocks.Select(CellBox.Of).ToList();
+        private List<BoundingBoxI> boxes;
+        private HashSet<Vector3I> starts;
+
+        /// <summary>The cells of each block where it is when the move or copy starts.</summary>
+        public List<BoundingBoxI> Boxes => boxes ??= Builders != null ? Builders.Select(BlockCells).ToList() : Blocks.Select(CellBox.Of).ToList();
+
+        /// <summary>The blocks are still where they were.</summary>
+        public bool IsInPlace(MyCubeGrid grid)
+        {
+            if (Blocks == null)
+                return true;
+
+            starts ??= new HashSet<Vector3I>(Sources ?? Boxes.Select(box => box.Min).ToList());
+            foreach (var block in Blocks)
+            {
+                if (block.CubeGrid != grid || !starts.Contains(block.Min) || grid.GetCubeBlock(block.Position) != block)
+                    return false;
+            }
+
+            return true;
+        }
     }
 
     private bool disposed;
@@ -85,6 +106,7 @@ public abstract class PendingTransform : IDisposable
         Transform = CellTransform.Identity;
         repeatTransforms.Add(Transform);
         Parts.Add(new Part { Blocks = blocks });
+        gridRevision = GridRevisions.Of(grid);
     }
 
     protected List<Part> Parts { get; } = new List<Part>();
@@ -105,7 +127,7 @@ public abstract class PendingTransform : IDisposable
     {
         foreach (var part in Parts.Skip(1))
         {
-            var boxes = part.Boxes();
+            var boxes = part.Boxes;
             if (boxes.Count == 0)
                 continue;
 
@@ -135,9 +157,7 @@ public abstract class PendingTransform : IDisposable
     private void BuildRepeatTransforms(int repeats)
     {
         repeatTransforms.Clear();
-        repeatTransforms.Add(Transform);
-        while (repeatTransforms.Count < repeats)
-            repeatTransforms.Add(CellTransform.Then(repeatTransforms[repeatTransforms.Count - 1], Transform));
+        repeatTransforms.AddRange(CopyEdit.Transforms(Transform, repeats));
     }
 
     /// <summary>Makes <paramref name="repeats"/> copies, with their see-through copies.</summary>
@@ -219,7 +239,15 @@ public abstract class PendingTransform : IDisposable
     protected int LostBlocks { get; set; }
 
     public bool IsAlive => !disposed && !Grid.MarkedForClose && !Grid.Closed &&
-                           Parts.Where(part => part.Blocks != null).SelectMany(part => part.Blocks).All(block => block.CubeGrid == Grid && Grid.GetCubeBlock(block.Position) == block);
+                           Parts.All(part => part.IsInPlace(Grid));
+
+    /// <summary>What it would do, for the other players to see. Null while the blocks are where they started.</summary>
+    public PendingShape Shape() => Outcome == MoveOutcome.Unchanged ? null : new PendingShape
+    {
+        Grid = Grid.EntityId,
+        Blocked = Outcome == MoveOutcome.Blocked,
+        Parts = Parts.Select(part => new PendingShape.Part(part.Boxes, repeatTransforms.Select(part.TransformFor).ToList())).ToList(),
+    };
 
     public void SetTransform(MatrixI transform)
     {
@@ -246,7 +274,7 @@ public abstract class PendingTransform : IDisposable
         // Every part's cells must be free in every repeat, and no two may take the same cell
         var targets = Parts.SelectMany(part =>
         {
-            var boxes = part.Boxes();
+            var boxes = part.Boxes;
             return repeatTransforms.SelectMany(transform => boxes.Select(box => CellTransform.Apply(part.TransformFor(transform), box)));
         }).ToList();
         Obstructions.AddRange(BlockMover.InTheWay(Grid, targets, Leaving));
@@ -261,25 +289,35 @@ public abstract class PendingTransform : IDisposable
     /// <summary>With nothing in the way: whether the grid stays together.</summary>
     protected abstract MoveOutcome CheckPieces();
 
+    /// <summary>It was applied and the host's answer is on its way. The see-through copies stay until then.</summary>
+    public bool IsApplying { get; private set; }
+
     /// <summary>
-    /// Applies it. Returns the blocks to select afterwards (what was moved, or the copy), null if it could not be
-    /// applied. <paramref name="message"/> says what happened.
+    /// Applies it and ends it. <paramref name="done"/> gets the blocks to select afterwards (what was moved, or the copy)
+    /// and what to tell the user, or what stopped it.
     /// </summary>
-    public List<MySlimBlock> Apply(out string message)
+    public void Apply(Action<EditResult> done)
     {
-        if (disposed || !CanApply || !IsAlive)
+        if (disposed || IsApplying || !CanApply || !IsAlive)
         {
-            message = null;
-            return null;
+            done(EditResult.Failed("The blocks could not be moved"));
+            return;
         }
 
-        RemoveGhosts();
-        var result = ApplyTo(Grid, out message);
-        Dispose();
-        return result;
+        IsApplying = true;
+        if (!Edits.TakeTime)
+            Dispose();
+        var note = ClosingNote;
+        ApplyTo(Grid, result =>
+        {
+            Dispose();
+            if (result.Ok && note != null)
+                result.Message = $"{result.Message}. {note}";
+            done(result);
+        });
     }
 
-    protected abstract List<MySlimBlock> ApplyTo(MyCubeGrid grid, out string message);
+    protected abstract void ApplyTo(MyCubeGrid grid, Action<EditResult> done);
 
     public virtual void Dispose()
     {
@@ -295,9 +333,18 @@ public abstract class PendingTransform : IDisposable
     /// <summary>The world matrix the blocks' grid space has where they go, used for drawing them.</summary>
     public MatrixD TargetWorld => (MatrixD)CellTransform.ToLocalMatrix(Transform, Grid.GridSize) * Grid.WorldMatrix;
 
-    /// <summary>Call once per frame: keeps the see-through copies where the parts go.</summary>
+    private int gridRevision;
+
+    /// <summary>Call once per frame: keeps the see-through copies where the parts go, and up to date with what others build.</summary>
     public void Update()
     {
+        var revision = GridRevisions.Of(Grid);
+        if (!IsApplying && gridRevision != revision)
+        {
+            gridRevision = revision;
+            Check();
+        }
+
         foreach (var part in Parts)
         {
             for (var i = 0; i < part.Ghosts.Count && i < repeatTransforms.Count; i++)
