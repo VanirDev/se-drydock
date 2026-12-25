@@ -224,12 +224,17 @@ public sealed class ToolbarStrip
         SetMouseOverIndex(grid, hovered);
 
         control.Update();
-        control.Draw(1f, 1f);
+        var marks = new MarkKind[columns];
         for (var i = 0; i < columns && i < toolbar.SlotCount; i++)
         {
-            if (BlockOf(toolbar.GetSlotItem(i)) is { } block)
-                BlockMarks.Draw(ui, slotRects[i], BlockMarks.Of(block).Kind);
+            marks[i] = BlockOf(toolbar.GetSlotItem(i)) is { } block ? BlockMarks.Of(block).Kind : MarkKind.None;
+            if (grid.GetItemAt(i) is { } gridItem)
+                gridItem.IconColorMask = BlockMarks.IconMask(marks[i]);
         }
+
+        control.Draw(1f, 1f);
+        for (var i = 0; i < columns; i++)
+            BlockMarks.Draw(ui, slotRects[i], marks[i]);
 
         HandleMouse(ui, toolbar, hovered, pageRects);
     }

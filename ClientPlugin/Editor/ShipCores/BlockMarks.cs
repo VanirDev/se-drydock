@@ -44,10 +44,14 @@ public sealed class BlockMark
 
 /// <summary>
 /// Marks the block tiles of the palette and the toolbar by what one more of the block would do on the focused grid
-/// under the Ship Core Framework's limits: red where it would be refused, amber where it is the last that fits.
+/// under the Ship Core Framework's limits: a red icon and bar where it would be refused, an amber bar where it is the
+/// last that fits.
 /// </summary>
 public static class BlockMarks
 {
+    /// <summary>The icon tint of a refused block: the game's own, which its production screen uses for missing items.</summary>
+    public static readonly Vector4 RefusedIconMask = new Vector4(1f, 0.5f, 0.5f, 1f);
+
     private static CoreState state;
     private static readonly Dictionary<MyCubeBlockDefinition, BlockMark> Marks = new Dictionary<MyCubeBlockDefinition, BlockMark>();
 
@@ -146,16 +150,19 @@ public static class BlockMarks
             mark.Rows.Add(($"+{block.PCU:N0}", "PCU", $"{state.Pcu:N0} / {state.MaxPcu:N0}"));
     }
 
-    /// <summary>Over a tile, after it is drawn: a red wash and bar where one more would be refused, an amber bar on the last.</summary>
+    /// <summary>The mask to draw a tile's icons with.</summary>
+    public static Vector4 IconMask(MarkKind kind) => kind == MarkKind.Refused ? RefusedIconMask : Vector4.One;
+
+    /// <summary>
+    /// Over a tile, after it is drawn with <see cref="IconMask"/>: a bar along the bottom, red where one more would be
+    /// refused and amber on the last. Only the bottom edge, which the toolbar's slots keep square.
+    /// </summary>
     public static void Draw(Ui ui, RectangleF tile, MarkKind kind)
     {
         if (kind == MarkKind.None)
             return;
 
-        var color = kind == MarkKind.Refused ? Theme.Bad : Theme.Warning;
-        if (kind == MarkKind.Refused)
-            ui.Fill(tile, Theme.Fade(Theme.Bad, 0.25f));
         var bar = Math.Max(2f, (float)Math.Round(ui.Px(3)));
-        ui.Fill(new RectangleF(tile.X, tile.Bottom - bar, tile.Width, bar), color);
+        ui.Fill(new RectangleF(tile.X, tile.Bottom - bar, tile.Width, bar), kind == MarkKind.Refused ? Theme.Bad : Theme.Warning);
     }
 }

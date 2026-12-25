@@ -174,7 +174,7 @@ public sealed class PalettePanel
 
                 // Click to build with the block, or drag the tile onto a toolbar slot
                 var isNew = entry.NewContent?.IsNewContent() == true;
-                if (ui.TextureTile(rect, entry.Icons, entry.SubIcon, entry.DlcIcon, entry.Enabled, isSelected, hint, isNew))
+                if (ui.TextureTile(rect, entry.Icons, entry.SubIcon, entry.DlcIcon, entry.Enabled, isSelected, hint, isNew, BlockMarks.IconMask(mark.Kind)))
                     ui.OfferDrag(entry.Definition, entry.Icons);
                 BlockMarks.Draw(ui, rect, mark.Kind);
 

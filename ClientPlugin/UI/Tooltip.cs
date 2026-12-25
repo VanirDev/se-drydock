@@ -96,7 +96,7 @@ public sealed class Tooltip
         if (position.X + width > ui.Screen.Right)
             position.X = at.HasValue ? ui.Screen.Right - width : ui.Mouse.X - width - ui.Px(8);
         if (position.Y + height > ui.Screen.Bottom)
-            position.Y = ui.Screen.Bottom - height;
+            position.Y = at.HasValue ? ui.Screen.Bottom - height : Math.Max(ui.Screen.Y, ui.Mouse.Y - height - ui.Px(8));
 
         var rect = new RectangleF(position.X, position.Y, width, height);
         ui.Fill(rect, Theme.Tooltip);
