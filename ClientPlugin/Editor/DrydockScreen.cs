@@ -51,6 +51,8 @@ public sealed class DrydockScreen : MyModScreen
     private readonly MessageBar messages = new MessageBar();
     private readonly ScreenLines lines;
     private readonly ChangelogWindow changelog;
+    private readonly ConveyorOverlay conveyors;
+    private readonly NonFunctionalFilter filter;
 
     private readonly EditFocus focus = new EditFocus();
     private readonly ExplorerPanel explorer = new ExplorerPanel();
@@ -81,13 +83,14 @@ public sealed class DrydockScreen : MyModScreen
         cameraControls = new CameraControls(camera, FrameTarget, () => focus.Grid);
         eyedropper = new BlockEyedropper(ui, picker, placement);
         toolbar = new ToolbarStrip(text => ShowMessage(text, Color.OrangeRed));
-        selectTool = new SelectTool(selection, focus);
+        filter = new NonFunctionalFilter(focus);
+        selectTool = new SelectTool(selection, focus, filter);
         properties = new PropertiesPanel(selection, focus);
-        transform = new TransformTool(selection, ui, ShowMessage);
-        paint = new PaintTool(ui, picker, () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting && topBar.OpenMenu == null,
+        transform = new TransformTool(selection, ui, ShowMessage, filter);
+        paint = new PaintTool(ui, picker, filter, () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting && topBar.OpenMenu == null,
             () => transform.SetTool(EditTool.Select), ShowMessage);
-        commands = new SelectionCommands(selection, ShowMessage, DropTransientState);
-        side = new SidePanel(ui, new PaintPanel(selection, focus, ShowMessage, DropTransientState), paint,
+        commands = new SelectionCommands(selection, ShowMessage, DropTransientState, filter);
+        side = new SidePanel(ui, new PaintPanel(selection, focus, filter, ShowMessage, DropTransientState), paint,
             () => transform.Tool == EditTool.Paint && Builder?.IsActivated != true && !CopyPaste.IsPasting);
         undo = new UndoTool(selection, ShowMessage, () => transform.HasWaitingMove && transform.TryCancel(), DropTransientState);
         properties.DeleteRequested += commands.RequestDelete;
@@ -99,7 +102,9 @@ public sealed class DrydockScreen : MyModScreen
         layout = new EditorLayout(ui, explorer, properties);
         lines = new ScreenLines(ui);
         changelog = new ChangelogWindow(ui);
-        topBar = new TopBar(ui, layout, undo, () => side.ShowsPaint, () => symmetryMenu.IsOn);
+        conveyors = new ConveyorOverlay(ui, focus);
+        picker.PassesThrough = filter.Filters;
+        topBar = new TopBar(ui, layout, undo, () => side.ShowsPaint, () => symmetryMenu.IsOn, OverlaysMenu.AnyOn);
         topBar.BuildClicked += Build;
         topBar.ToolClicked += SwitchTool;
         topBar.CloseClicked += RequestClose;
@@ -107,6 +112,7 @@ public sealed class DrydockScreen : MyModScreen
         {
             [TopBarItem.Symmetry] = symmetryMenu,
             [TopBarItem.View] = new ViewMenu(ui, camera, FrameTarget, () => topBar.CloseMenu()),
+            [TopBarItem.Overlays] = new OverlaysMenu(ui),
             [TopBarItem.Scene] = sceneMenu,
             [TopBarItem.Settings] = new SettingsMenu(ui),
         });
@@ -193,6 +199,9 @@ public sealed class DrydockScreen : MyModScreen
         // Clearing the selection as the editor closes is not a step
         UndoHistory.Track(null);
         Icons.Release();
+        OverlaySprites.Release();
+        conveyors.Clear();
+        filter.Release();
         cameraControls.EndDrag();
         picker.Clear();
         DropTransientState();
@@ -277,6 +286,7 @@ public sealed class DrydockScreen : MyModScreen
         UndoHistory.Update();
         CopyPaste.Update();
         transform.Update();
+        filter.Update();
 
         // Taking a block from the toolbar ends pasting, like in the game
         if (CopyPaste.IsPasting && Builder?.IsActivated == true)
@@ -585,6 +595,9 @@ public sealed class DrydockScreen : MyModScreen
 
         // While placing, the builder draws its own ghost block and removal highlight
         var placing = Builder?.IsActivated == true;
+
+        // The overlay goes under the outlines, which show what an action would act on
+        conveyors.DrawWorld();
         cameraControls.DrawWorld(lines);
         transform.DrawUnder(lines);
         Overlay.DrawSelection(lines, selection, tint: Config.Current.SelectionTint && transform.Tool != EditTool.Paint);
@@ -621,6 +634,7 @@ public sealed class DrydockScreen : MyModScreen
         explorer.Draw(ui, layout.Explorer, focus, selection);
         properties.Draw(ui, layout.Properties);
         topBar.Draw(placing, transform.Tool);
+        conveyors.DrawLegend(topBar.Free);
 
         // Under the bar (or at the top, with the bar at the left): the opened subassembly, then the tool's options
         var options = topBar.OptionsTop;

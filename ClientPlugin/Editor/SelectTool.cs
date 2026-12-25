@@ -19,7 +19,8 @@ namespace ClientPlugin.Editor;
 /// blocks are picked one by one. A click outside it closes it, one level at a time until the block is inside, and
 /// Esc closes one level.</item>
 /// <item>Drag a box: left to right selects blocks entirely inside it (window), right to left also selects blocks it
-/// touches (crossing). Shift adds to the selection, Ctrl removes from it. Hidden blocks are included.</item>
+/// touches (crossing). Shift adds to the selection, Ctrl removes from it. Blocks behind others are included, the ones
+/// the Overlays menu fades or hides are not (<see cref="NonFunctionalFilter"/>).</item>
 /// </list>
 /// </summary>
 public sealed class SelectTool
@@ -28,6 +29,7 @@ public sealed class SelectTool
 
     private readonly Selection selection;
     private readonly EditFocus focus;
+    private readonly NonFunctionalFilter filter;
     private readonly List<Vector2> projected = new List<Vector2>(8);
 
     private bool pressed;
@@ -38,10 +40,11 @@ public sealed class SelectTool
     // On the subassembly a click picked
     private readonly DoubleClick doubleClick = new DoubleClick();
 
-    public SelectTool(Selection selection, EditFocus focus)
+    public SelectTool(Selection selection, EditFocus focus, NonFunctionalFilter filter)
     {
         this.selection = selection;
         this.focus = focus;
+        this.filter = filter;
     }
 
     /// <summary>The left button is down after a press in the world.</summary>
@@ -172,7 +175,7 @@ public sealed class SelectTool
             // In an opened subassembly, a box picks from inside it
             foreach (var block in grid.GetBlocks())
             {
-                if (SubassemblyScope.IsInside(block) && IsInBox(block, box, crossing))
+                if (SubassemblyScope.IsInside(block) && !filter.Filters(block) && IsInBox(block, box, crossing))
                     found.Add(block);
             }
         }

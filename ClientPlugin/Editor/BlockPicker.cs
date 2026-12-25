@@ -42,6 +42,9 @@ public sealed class BlockPicker
 
     public bool HasBlock => Block != null;
 
+    /// <summary>Blocks the ray goes through as if they weren't there.</summary>
+    public Predicate<MySlimBlock> PassesThrough { get; set; }
+
     public void Clear()
     {
         Grid = null;
@@ -165,7 +168,7 @@ public sealed class BlockPicker
             if (entry > nearest)
                 break;
 
-            if (!grid.TryGetCube(cell, out var cube) || !tested.Add(cube.CubeBlock))
+            if (!grid.TryGetCube(cell, out var cube) || !tested.Add(cube.CubeBlock) || PassesThrough?.Invoke(cube.CubeBlock) == true)
                 continue;
 
             if (!BlockModelHit.TryHit(grid, cube.CubeBlock, cube, ref line, out var distance, out var hitNormal) || distance >= nearest)
@@ -179,7 +182,7 @@ public sealed class BlockPicker
         // The blocks with parts out of their cells, which may be in cells the line passes or out of the grid's
         foreach (var (fatBlock, sphere) in reach.Overhangs)
         {
-            if (fatBlock.Closed || tested.Contains(fatBlock.SlimBlock))
+            if (fatBlock.Closed || tested.Contains(fatBlock.SlimBlock) || PassesThrough?.Invoke(fatBlock.SlimBlock) == true)
                 continue;
 
             var entry = sphere.Intersects(localRay);

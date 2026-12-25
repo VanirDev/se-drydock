@@ -21,6 +21,7 @@ public enum TopBarItem
     Redo,
     Symmetry,
     View,
+    Overlays,
     Scene,
     Color,
     Settings,
@@ -40,7 +41,7 @@ public enum TopBarPosition
 /// <summary>
 /// The tools and the editor's commands as a row of icons at the top of the screen (or a column at the left), and the
 /// side and grids panels' toggles as tabs of their own (<see cref="EditorLayout.SideTab"/>,
-/// <see cref="EditorLayout.GridsTab"/>). Symmetry, View, Scene and Settings open their menus next to the bar
+/// <see cref="EditorLayout.GridsTab"/>). Symmetry, View, Overlays, Scene and Settings open their menus next to the bar
 /// (<see cref="MenuHost"/>), one at a time.
 /// </summary>
 public sealed class TopBar
@@ -50,13 +51,14 @@ public sealed class TopBar
     private readonly UndoTool undo;
     private readonly Func<bool> showsPaint;
     private readonly Func<bool> symmetryOn;
+    private readonly Func<bool> overlayOn;
 
     // Groups of the bar, left to right
     private static readonly TopBarItem[][] Groups =
     {
         new[] { TopBarItem.Build, TopBarItem.Select, TopBarItem.Move, TopBarItem.Rotate, TopBarItem.Paint },
         new[] { TopBarItem.Undo, TopBarItem.Redo },
-        new[] { TopBarItem.Symmetry, TopBarItem.View, TopBarItem.Scene },
+        new[] { TopBarItem.Symmetry, TopBarItem.View, TopBarItem.Overlays, TopBarItem.Scene },
         new[] { TopBarItem.Color },
         new[] { TopBarItem.Settings, TopBarItem.Close },
     };
@@ -72,6 +74,7 @@ public sealed class TopBar
         [TopBarItem.Rotate] = new Tooltip("Rotate", "R", ("Drag a ring", "quarter turns"), ("Ctrl + drag", "an array of copies"), ("Enter", "confirm the array"), ("Esc", "cancel")),
         [TopBarItem.Paint] = new Tooltip("Paint", "B", ("LMB", "paint, drag to keep painting"), ("Shift + wheel, [ ]", "radius"), ("Alt + click", "take a block's colour"),
             ("Ctrl + Shift + click", "paint the whole grid"), ("Esc", "back to Select")),
+        [TopBarItem.Overlays] = new Tooltip("Overlays", null, ("", "Data about the grid drawn over it, such as its conveyor networks")),
         [TopBarItem.Scene] = new Tooltip("Scene", null, ("", "Backdrop, light direction, sun and ambient light")),
         [TopBarItem.Color] = new Tooltip("Colour and skin", "P", ("", "What blocks are built and painted with. Click to choose")),
         [TopBarItem.Settings] = new Tooltip("Settings", null, ("", "Where the bar goes, how the camera moves, and whether selected blocks are tinted")),
@@ -89,13 +92,15 @@ public sealed class TopBar
 
     /// <param name="showsPaint">The side panel shows the paint panel rather than the block palette.</param>
     /// <param name="symmetryOn">Symmetry makes copies, which the Symmetry button shows with a dot.</param>
-    public TopBar(Ui ui, EditorLayout layout, UndoTool undo, Func<bool> showsPaint, Func<bool> symmetryOn)
+    /// <param name="overlayOn">Something in the Overlays menu is on (<see cref="OverlaysMenu.AnyOn"/>), which its button shows with a dot.</param>
+    public TopBar(Ui ui, EditorLayout layout, UndoTool undo, Func<bool> showsPaint, Func<bool> symmetryOn, Func<bool> overlayOn)
     {
         this.ui = ui;
         this.layout = layout;
         this.undo = undo;
         this.showsPaint = showsPaint;
         this.symmetryOn = symmetryOn;
+        this.overlayOn = overlayOn;
     }
 
     /// <summary>The Build button: re-equip the last block used.</summary>
@@ -259,9 +264,9 @@ public sealed class TopBar
         return ui.ToolButton(button, IconOf(item), false, TooltipOf(item, button, false), new Vector2(tab.X, tab.Bottom + layout.Gap));
     }
 
-    private static bool IsMenu(TopBarItem item) => item is TopBarItem.Symmetry or TopBarItem.View or TopBarItem.Scene or TopBarItem.Settings;
+    private static bool IsMenu(TopBarItem item) => item is TopBarItem.Symmetry or TopBarItem.View or TopBarItem.Overlays or TopBarItem.Scene or TopBarItem.Settings;
 
-    /// <summary>The colour button's swatch, and the dot on the Symmetry button while symmetry is on.</summary>
+    /// <summary>The colour button's swatch, and the dot on the Symmetry button while symmetry is on and on the Overlays button while an overlay is.</summary>
     private void DrawExtras(TopBarItem item, RectangleF button)
     {
         if (item == TopBarItem.Color)
@@ -271,7 +276,7 @@ public sealed class TopBar
             ui.Fill(swatch, Painter.CurrentColor);
             ui.Outline(swatch, (ui.IsHovered(button) ? Theme.TextBright : Theme.Text) * 0.8f);
         }
-        else if (item == TopBarItem.Symmetry && symmetryOn())
+        else if ((item == TopBarItem.Symmetry && symmetryOn()) || (item == TopBarItem.Overlays && overlayOn()))
         {
             ui.Fill(new RectangleF(button.Right - ui.Px(9), button.Y + ui.Px(5), ui.Px(4), ui.Px(4)), Theme.Accent);
         }
@@ -300,6 +305,7 @@ public sealed class TopBar
         TopBarItem.Redo => Icon.Redo,
         TopBarItem.Symmetry => Icon.Symmetry,
         TopBarItem.View => Icon.View,
+        TopBarItem.Overlays => Icon.Overlays,
         TopBarItem.Scene => Icon.Scene,
         TopBarItem.Settings => Icon.Settings,
         TopBarItem.Close => Icon.Close,
@@ -371,6 +377,7 @@ public sealed class TopBar
                 break;
             case TopBarItem.Symmetry:
             case TopBarItem.View:
+            case TopBarItem.Overlays:
             case TopBarItem.Scene:
             case TopBarItem.Settings:
                 OpenMenu = OpenMenu == item ? null : item;
