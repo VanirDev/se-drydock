@@ -216,7 +216,7 @@ public sealed class CorePanel
 
     /// <summary>
     /// The messages about the whole group: no core, limits off, what the placement makes of the grid. An admin's own
-    /// bypass shows in the Ignore PCU limits box instead.
+    /// bypass shows in the Ignore limits box instead.
     /// </summary>
     private List<(string Text, Color Color)> Messages()
     {
@@ -342,9 +342,9 @@ public sealed class CorePanel
         {
             var on = IgnorePcu.On;
             var hint = IgnorePcu.Allowed
-                ? "The admin setting: the ship core limits and the game's PCU limits don't apply to you"
-                : "The admin setting, which offline worlds allow in experimental mode only";
-            var toggled = ui.Checkbox(new RectangleF(left, y, right - left, ToggleHeight - ui.Px(4)), "Ignore PCU limits", on, hint, IgnorePcu.Allowed, on ? Theme.Warning : null);
+                ? "Uses Ignore PCU limits to toggle limit enforcement"
+                : "Uses Ignore PCU limits to toggle limit enforcement. Offline worlds allow it in experimental mode only";
+            var toggled = ui.Checkbox(new RectangleF(left, y, right - left, ToggleHeight - ui.Px(4)), "Ignore limits", on, hint, IgnorePcu.Allowed, on ? Theme.Warning : null);
             if (toggled != on)
                 IgnorePcu.Set(toggled);
             y += ToggleHeight;

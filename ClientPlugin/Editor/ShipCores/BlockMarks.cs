@@ -14,8 +14,11 @@ public enum MarkKind
     /// <summary>One more fits, and then a limit is full.</summary>
     Last,
 
-    /// <summary>One more would be refused, or would go over a limit while the limits are off.</summary>
+    /// <summary>One more would be refused.</summary>
     Refused,
+
+    /// <summary>One more goes over a limit, and is placed anyway because the limits are off.</summary>
+    Over,
 }
 
 /// <summary>What one more of a block would do to the focused group's core limits, with the tooltip lines that say so.</summary>
@@ -44,8 +47,8 @@ public sealed class BlockMark
 
 /// <summary>
 /// Marks the block tiles of the palette and the toolbar by what one more of the block would do on the focused grid
-/// under the Ship Core Framework's limits: a red icon and bar where it would be refused, an amber bar where it is the
-/// last that fits.
+/// under the Ship Core Framework's limits: a red icon and bar where it would be refused, a red bar alone where it goes
+/// over a limit while the limits are off, and an amber bar where it is the last that fits.
 /// </summary>
 public static class BlockMarks
 {
@@ -106,7 +109,7 @@ public static class BlockMarks
         var refusal = budget.Peek(block, state.Grid);
         if (refusal.Refused)
         {
-            mark.Kind = MarkKind.Refused;
+            mark.Kind = state.Enforced ? MarkKind.Refused : MarkKind.Over;
             AddCap(mark, refusal, block);
             mark.Lines.Add((Verdict(refusal, counted.Count), Theme.Bad));
             return mark;
@@ -155,7 +158,7 @@ public static class BlockMarks
 
     /// <summary>
     /// Over a tile, after it is drawn with <see cref="IconMask"/>: a bar along the bottom, red where one more would be
-    /// refused and amber on the last. Only the bottom edge, which the toolbar's slots keep square.
+    /// refused or go over a limit, amber on the last. Only the bottom edge, which the toolbar's slots keep square.
     /// </summary>
     public static void Draw(Ui ui, RectangleF tile, MarkKind kind)
     {
@@ -163,6 +166,6 @@ public static class BlockMarks
             return;
 
         var bar = Math.Max(2f, (float)Math.Round(ui.Px(3)));
-        ui.Fill(new RectangleF(tile.X, tile.Bottom - bar, tile.Width, bar), kind == MarkKind.Refused ? Theme.Bad : Theme.Warning);
+        ui.Fill(new RectangleF(tile.X, tile.Bottom - bar, tile.Width, bar), kind == MarkKind.Last ? Theme.Warning : Theme.Bad);
     }
 }

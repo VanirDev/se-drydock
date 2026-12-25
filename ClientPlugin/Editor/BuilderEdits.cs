@@ -165,7 +165,7 @@ public static class BuilderEdits
         var key = $"{definition.Id} {space.m_min} {orientation.Forward} {orientation.Up} {space.m_startBuild} {space.m_continueBuild}";
         HandCheck.Update(grid, key, () => Placements(definition, space, orientation));
         Ghosts.Draw(lines, grid, $"{key} {HandCheck.Version}", () => Placements(definition, space, orientation), HandCheck.IsRefused);
-        HandCheck.DrawRefusedOriginals(lines, grid);
+        HandCheck.DrawBoxes(lines, grid);
     }
 
     /// <summary>The block in hand, or the line or plane of them a drag places.</summary>

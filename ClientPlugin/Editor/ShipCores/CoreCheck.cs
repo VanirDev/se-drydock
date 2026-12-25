@@ -86,6 +86,20 @@ public sealed class CoreBudget
     }
 
     /// <summary>
+    /// Uses up the block whatever the limits say, as while they are off, and says why the mod would refuse it if
+    /// they applied.
+    /// </summary>
+    public Refusal TakeAnyway(MyCubeBlockDefinition definition, MyBlockOrientation orientation, MyCubeGrid target)
+    {
+        if (definition == null)
+            return Refusal.None;
+
+        var refusal = Check(definition, orientation, target);
+        Add(definition);
+        return refusal;
+    }
+
+    /// <summary>
     /// Why the mod would refuse one more of the block on <paramref name="target"/>, turned to face a way it allows; also
     /// while the limits are off. Uses nothing up.
     /// </summary>
