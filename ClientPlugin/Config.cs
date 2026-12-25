@@ -39,6 +39,8 @@ public class Config : INotifyPropertyChanged
     private float uiScale = 1f;
     private float paletteWidth = 1f;
     private float fieldOfView;
+    private GridOverlay gridOverlay;
+    private NonFunctionalBlocks nonFunctionalBlocks;
     private string changelogSeenVersion = "";
 
     #endregion
@@ -246,6 +248,20 @@ public class Config : INotifyPropertyChanged
     {
         get => fieldOfView;
         set => SetField(ref fieldOfView, value);
+    }
+
+    /// <summary>What the Overlays menu draws over the grid being edited, kept for the next time the editor opens.</summary>
+    public GridOverlay GridOverlay
+    {
+        get => gridOverlay;
+        set => SetField(ref gridOverlay, value);
+    }
+
+    /// <summary>How the editor shows the blocks with no terminal presence, set in the Overlays menu and kept for the next time it opens.</summary>
+    public NonFunctionalBlocks NonFunctionalBlocks
+    {
+        get => nonFunctionalBlocks;
+        set => SetField(ref nonFunctionalBlocks, value);
     }
 
     /// <summary>

@@ -265,7 +265,7 @@ public static partial class Overlay
     }
 
     /// <summary>Where the grid is drawn this frame.</summary>
-    private static MatrixD WorldOf(Sandbox.Game.Entities.MyCubeGrid grid) => grid.Physics?.GetWorldMatrix() ?? grid.WorldMatrix;
+    internal static MatrixD WorldOf(Sandbox.Game.Entities.MyCubeGrid grid) => grid.Physics?.GetWorldMatrix() ?? grid.WorldMatrix;
 
     /// <summary>
     /// The edges of a box on the grid, in <paramref name="world"/> space: faint at the back of the box, so it reads as

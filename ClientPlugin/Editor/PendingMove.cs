@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
-using VRage.Game.Entity;
 
 namespace ClientPlugin.Editor;
 
@@ -95,28 +94,6 @@ public sealed class PendingMove : PendingTransform
     {
         var dithering = faded ? OriginalDithering : 0f;
         foreach (var block in moving)
-        {
-            if (block.CubeGrid == null || block.CubeGrid.Closed || block.Dithering == dithering)
-                continue;
-
-            block.Dithering = dithering;
-            block.UpdateVisual(updatePhysics: false);
-            if (block.FatBlock != null)
-                SetSubpartTransparency(block.FatBlock, dithering);
-        }
-    }
-
-    private static void SetSubpartTransparency(MyEntity entity, float transparency)
-    {
-        if (entity.Subparts == null)
-            return;
-
-        foreach (var subpart in entity.Subparts.Values)
-        {
-            subpart.Render.Transparency = transparency;
-            subpart.Render.RemoveRenderObjects();
-            subpart.Render.AddRenderObjects();
-            SetSubpartTransparency(subpart, transparency);
-        }
+            BlockLook.Set(block, SeeThrough.Moving, dithering);
     }
 }

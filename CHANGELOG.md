@@ -13,6 +13,8 @@ An `## [Unreleased]` section is left out of the editor until it gets a version.
 
 ### Added
 
+- Overlays menu in the top bar. Its Conveyors overlay draws the conveyor networks of the grid and the grids attached to it, like Build Info's `/bi cn`, so breaks stand out
+- Overlays menu: Fade or Hide the blocks of the grid you are editing that aren't in the terminal (armour, conveyors, windows and the like), so its functional blocks show. Selecting and painting pass through them
 - Ship core panel under the grids panel, on worlds with the Ship Core Framework mod: the core's class, its block and PCU caps and its block limits for the grid you are editing, with what the block in hand adds to them
 - Blocks the Ship Core Framework would refuse are left out as you place them, with red ghosts and a message that says why
 - Block tiles in the palette and toolbar show the ship core's limits: red where one more of the block would be refused, amber where there is room for one more, with what one block costs toward each limit in the tooltip

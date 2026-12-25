@@ -16,13 +16,15 @@ public sealed class SelectionCommands
     private readonly Selection selection;
     private readonly Action<string, Color, int> showMessage;
     private readonly Action dropTransientState;
+    private readonly NonFunctionalFilter filter;
 
     /// <param name="dropTransientState">Called right before the blocks change: drops previews that would be recorded with them.</param>
-    public SelectionCommands(Selection selection, Action<string, Color, int> showMessage, Action dropTransientState)
+    public SelectionCommands(Selection selection, Action<string, Color, int> showMessage, Action dropTransientState, NonFunctionalFilter filter)
     {
         this.selection = selection;
         this.showMessage = showMessage;
         this.dropTransientState = dropTransientState;
+        this.filter = filter;
     }
 
     /// <summary>Removes the selected blocks, after asking when that is a lot of blocks or a whole grid.</summary>
@@ -112,10 +114,13 @@ public sealed class SelectionCommands
             showMessage($"Painted {Counts.Blocks(painted)}", Theme.Accent, 2500);
     }
 
-    /// <summary>Selects all blocks of the grids, those in the opened subassembly on its grid.</summary>
+    /// <summary>
+    /// Selects all blocks of the grids, those in the opened subassembly on its grid, but not the ones the Overlays menu
+    /// fades or hides.
+    /// </summary>
     public void SelectAll(IEnumerable<MyCubeGrid> grids)
     {
-        selection.Set(grids.SelectMany(grid => grid.GetBlocks()).Where(SubassemblyScope.IsInside).ToList());
+        selection.Set(grids.SelectMany(grid => grid.GetBlocks()).Where(block => SubassemblyScope.IsInside(block) && !filter.Filters(block)).ToList());
         showMessage($"Selected {Counts.Blocks(selection.Count)}", Theme.Accent, 2500);
     }
 }

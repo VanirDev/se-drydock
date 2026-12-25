@@ -16,6 +16,7 @@ namespace ClientPlugin.Editor;
 /// the colour and skin from the game's colour picker. While hovering, the blocks that would be painted already show
 /// the new colour and skin; nothing is kept until the click. Dragging keeps painting, one undo step per stroke.
 /// Ctrl + Shift + click paints the whole grid under the cursor instead, like the game's Ctrl + Shift paint does.
+/// Blocks the Overlays menu fades or hides are treated as not there (<see cref="NonFunctionalFilter"/>).
 /// <para>
 /// The preview changes the blocks' real colour (the material must show), without recording it. It is taken off
 /// (<see cref="RestorePreview"/>) before anything else touches the blocks: the editor drops it with its other
@@ -31,6 +32,7 @@ public sealed class PaintTool
 
     private readonly Ui ui;
     private readonly BlockPicker picker;
+    private readonly NonFunctionalFilter filter;
     private readonly Func<bool> inUse;
     private readonly Action leaveTool;
     private readonly Action<string, Color, int> showMessage;
@@ -49,10 +51,11 @@ public sealed class PaintTool
 
     /// <param name="inUse">The tool is chosen and nothing else has the mouse (a block in hand, a paste, a menu).</param>
     /// <param name="leaveTool">Goes back to the Select tool (Esc).</param>
-    public PaintTool(Ui ui, BlockPicker picker, Func<bool> inUse, Action leaveTool, Action<string, Color, int> showMessage)
+    public PaintTool(Ui ui, BlockPicker picker, NonFunctionalFilter filter, Func<bool> inUse, Action leaveTool, Action<string, Color, int> showMessage)
     {
         this.ui = ui;
         this.picker = picker;
+        this.filter = filter;
         this.inUse = inUse;
         this.leaveTool = leaveTool;
         this.showMessage = showMessage;
@@ -352,7 +355,7 @@ public sealed class PaintTool
                 continue;
 
             var other = grid.GetCubeBlock(cell);
-            if (other == null || !found.Add(other))
+            if (other == null || filter.Filters(other) || !found.Add(other))
                 continue;
 
             if (!surface || IsOnSurface(grid, other, facing, block))
@@ -378,9 +381,10 @@ public sealed class PaintTool
     /// <summary>
     /// A block that can be seen from the side the surface under the cursor faces, so a radius paints that surface
     /// like a brush and not the hull behind or under it: from one of its cells, the cells towards that side are free
-    /// up to the layer of the block under the cursor. Without a known side, any open side counts.
+    /// up to the layer of the block under the cursor. Without a known side, any open side counts. A cell with a block
+    /// the Overlays menu fades or hides counts as free.
     /// </summary>
-    private static bool IsOnSurface(MyCubeGrid grid, MySlimBlock block, Vector3I facing, MySlimBlock hitBlock)
+    private bool IsOnSurface(MyCubeGrid grid, MySlimBlock block, Vector3I facing, MySlimBlock hitBlock)
     {
         var axis = facing.X != 0 ? 0 : facing.Y != 0 ? 1 : 2;
         var sign = facing.X + facing.Y + facing.Z;
@@ -390,14 +394,14 @@ public sealed class PaintTool
             if (facing != Vector3I.Zero)
             {
                 var next = cell + facing;
-                if (grid.CubeExists(next))
+                if (Occupied(grid, next))
                     continue;
 
                 // Nothing in front of it up to the surface the cursor is on
                 var clear = true;
                 for (next += facing; sign * next[axis] <= sign * layer; next += facing)
                 {
-                    if (grid.CubeExists(next))
+                    if (Occupied(grid, next))
                     {
                         clear = false;
                         break;
@@ -411,13 +415,15 @@ public sealed class PaintTool
 
             foreach (var direction in Directions)
             {
-                if (!grid.CubeExists(cell + direction))
+                if (!Occupied(grid, cell + direction))
                     return true;
             }
         }
 
         return false;
     }
+
+    private bool Occupied(MyCubeGrid grid, Vector3I cell) => grid.GetCubeBlock(cell) is { } block && !filter.Filters(block);
 
     /// <summary>Shows the colour and skin on the target blocks, and takes it off blocks that are no longer targets.</summary>
     private void ShowPreview()
@@ -531,7 +537,9 @@ public sealed class PaintTool
         if (aimAction == ClickAction.PaintGrid)
         {
             var grid = aim.CubeGrid;
-            ui.Label(new Vector2(left, y + rowHeight / 2), $"Click paints all {Counts.Blocks(grid.BlocksCount)} of {grid.DisplayName}", Theme.Text,
+            var filtered = filter.CountOn(grid);
+            var painted = filtered > 0 ? Counts.FunctionalBlocks(grid.BlocksCount - filtered) : Counts.Blocks(grid.BlocksCount);
+            ui.Label(new Vector2(left, y + rowHeight / 2), $"Click paints all {painted} of {grid.DisplayName}", Theme.Text,
                 MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER, width - 2 * padding - ui.Px(16));
             return;
         }

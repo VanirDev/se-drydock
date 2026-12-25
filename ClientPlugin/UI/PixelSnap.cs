@@ -30,7 +30,7 @@ internal static class PixelSnap
     public static int HalfCeiling(int value) => (int)Math.Ceiling(value / (double)HalfStep(value)) * HalfStep(value);
 
     /// <summary>The spacing of the whole numbers a half-precision float stores around the value: 1 below 2048, doubling at each power of two above.</summary>
-    private static int HalfStep(int value)
+    public static int HalfStep(int value)
     {
         var step = 1;
         for (var magnitude = Math.Abs(value); magnitude >= 2048; magnitude /= 2)
