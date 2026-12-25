@@ -7,7 +7,8 @@ namespace ClientPlugin.Editor;
 
 /// <summary>
 /// See-through ghosts of where the symmetric copies of blocks about to be added will go
-/// (<see cref="SymmetricCopies.Plan"/>): in the symmetric colour, red where one won't fit and will be left out.
+/// (<see cref="SymmetricCopies.Plan"/>): in the symmetric colour, red where one won't fit or is refused, and will be
+/// left out.
 /// </summary>
 public sealed class CopyGhosts
 {
@@ -32,27 +33,29 @@ public sealed class CopyGhosts
     /// Once per frame: the ghosts of the copies of the blocks about to be added to the grid. <paramref name="key"/>
     /// stands for the blocks, which are asked for again only when it changed, or the grid's blocks or symmetry did.
     /// </summary>
-    public void Draw(ScreenLines lines, MyCubeGrid grid, string key, Func<IReadOnlyList<SymmetricCopies.Placement>> blocks)
+    /// <param name="refused">Copies that fit but won't be added; part of what <paramref name="key"/> stands for.</param>
+    public void Draw(ScreenLines lines, MyCubeGrid grid, string key, Func<IReadOnlyList<SymmetricCopies.Placement>> blocks,
+        Func<SymmetricCopies.Planned, bool> refused = null)
     {
         key = $"{grid.EntityId} {key} {Symmetry.StateOf(grid)} {grid.BlocksCount}";
         if (key != shown)
         {
             shown = key;
-            Work(grid, blocks());
+            Work(grid, blocks(), refused);
         }
 
         if (target != null)
             Overlay.DrawGhosts(lines, target, fits, blocked, maxShellCells);
     }
 
-    private void Work(MyCubeGrid grid, IReadOnlyList<SymmetricCopies.Placement> blocks)
+    private void Work(MyCubeGrid grid, IReadOnlyList<SymmetricCopies.Placement> blocks, Func<SymmetricCopies.Planned, bool> refused)
     {
         fits.Clear();
         blocked.Clear();
         var byCopy = new Dictionary<SymmetryCopy, HashSet<Vector3I>>();
         foreach (var planned in SymmetricCopies.Plan(grid, blocks))
         {
-            if (!planned.Fits)
+            if (!planned.Fits || refused?.Invoke(planned) == true)
             {
                 blocked.UnionWith(CellBox.Cells(planned.Cells));
                 continue;

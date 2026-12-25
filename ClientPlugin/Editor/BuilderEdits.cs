@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ClientPlugin.Editor.ShipCores;
 using HarmonyLib;
 using Sandbox;
 using Sandbox.Definitions;
@@ -124,6 +125,7 @@ public static class BuilderEdits
         if (builder?.IsActivated != true || DrydockController.HideBuilderGhost)
         {
             Ghosts.Reset();
+            HandCheck.Clear();
             return;
         }
 
@@ -145,12 +147,14 @@ public static class BuilderEdits
         if (grid == null || grid.MarkedForClose || definition == null || space == null || !space.Enabled)
         {
             Ghosts.Reset();
+            HandCheck.Clear();
             return;
         }
 
         if (space.m_startRemove.HasValue && space.m_continueBuild.HasValue)
         {
             Ghosts.Reset();
+            HandCheck.Clear();
             var area = new BoundingBoxI(Vector3I.Min(space.m_startRemove.Value, space.m_continueBuild.Value), Vector3I.Max(space.m_startRemove.Value, space.m_continueBuild.Value));
             foreach (var copy in Symmetry.Of(grid))
                 Overlay.DrawGhostBox(lines, grid, copy.Apply(area), Overlay.RemovalColor);
@@ -159,7 +163,9 @@ public static class BuilderEdits
 
         var orientation = new MyBlockOrientation(Base6Directions.GetForward(ref space.m_localMatrixAdd), Base6Directions.GetUp(ref space.m_localMatrixAdd));
         var key = $"{definition.Id} {space.m_min} {orientation.Forward} {orientation.Up} {space.m_startBuild} {space.m_continueBuild}";
-        Ghosts.Draw(lines, grid, key, () => Placements(definition, space, orientation));
+        HandCheck.Update(grid, key, () => Placements(definition, space, orientation));
+        Ghosts.Draw(lines, grid, $"{key} {HandCheck.Version}", () => Placements(definition, space, orientation), HandCheck.IsRefused);
+        HandCheck.DrawBoxes(lines, grid);
     }
 
     /// <summary>The block in hand, or the line or plane of them a drag places.</summary>
@@ -246,7 +252,9 @@ public static class BuilderEdits
 
                 var placed = group.Where(block => grid.GetCubeBlock(block.Min) == block).ToList();
                 var skipped = 0;
-                foreach (var set in SymmetricCopies.Symmetric(grid, placed))
+                var sets = SymmetricCopies.Symmetric(grid, placed);
+                CoreGate.FilterCopies(grid, sets, placed.Count);
+                foreach (var set in sets)
                     SymmetricCopies.Add(grid, set, CellTransform.Identity, new Dictionary<Vector3I, Vector3I>(), ref skipped);
             }
         }
