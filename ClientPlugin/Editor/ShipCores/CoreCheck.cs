@@ -80,17 +80,27 @@ public sealed class CoreBudget
             return Refusal.None;
 
         var refusal = state.Enforced ? Check(definition, orientation, target) : Refusal.None;
-        if (refusal.Refused)
-            return refusal;
+        if (!refusal.Refused)
+            Add(definition);
+        return refusal;
+    }
 
+    /// <summary>
+    /// Why the mod would refuse one more of the block on <paramref name="target"/>, turned to face a way it allows; also
+    /// while the limits are off. Uses nothing up.
+    /// </summary>
+    public Refusal Peek(MyCubeBlockDefinition definition, MyCubeGrid target) => definition == null ? Refusal.None : Check(definition, null, target);
+
+    /// <summary>Uses up what one of the block counts, without a check.</summary>
+    public void Add(MyCubeBlockDefinition definition)
+    {
         foreach (var limit in state.Limits)
             used[limit] += limit.WeightOf(definition.Id);
         blocks++;
         pcu += definition.PCU;
-        return Refusal.None;
     }
 
-    private Refusal Check(MyCubeBlockDefinition definition, MyBlockOrientation orientation, MyCubeGrid target)
+    private Refusal Check(MyCubeBlockDefinition definition, MyBlockOrientation? orientation, MyCubeGrid target)
     {
         if (CoreLimits.ClassOf(definition) == null)
         {
@@ -117,7 +127,10 @@ public sealed class CoreBudget
                 continue;
             }
 
-            var facing = CoreLimits.FacingOf(reference.Orientation, orientation, match.PrimaryDirection);
+            if (orientation == null)
+                continue;
+
+            var facing = CoreLimits.FacingOf(reference.Orientation, orientation.Value, match.PrimaryDirection);
             if (!limit.Directions.Contains(facing))
                 return new Refusal(RefusalKind.Facing, limit, facing);
         }

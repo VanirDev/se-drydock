@@ -78,7 +78,7 @@ public static class BuilderBlocks
     }
 
     /// <summary>The block of the same pair in the given size, if it exists and can be used.</summary>
-    private static MyCubeBlockDefinition InSize(MyCubeBlockDefinition block, MyCubeSize size)
+    public static MyCubeBlockDefinition InSize(MyCubeBlockDefinition block, MyCubeSize size)
     {
         if (block.CubeSize == size)
             return block;

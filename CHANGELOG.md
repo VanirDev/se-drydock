@@ -15,6 +15,8 @@ An `## [Unreleased]` section is left out of the editor until it gets a version.
 
 - Ship core panel under the grids panel, on worlds with the Ship Core Framework mod: the core's class, its block and PCU caps and its block limits for the grid you are editing, with what the block in hand adds to them
 - Blocks the Ship Core Framework would refuse are left out as you place them, with red ghosts and a message that says why
+- Block tiles in the palette and toolbar show the ship core's limits: red where one more of the block would be refused, amber where there is room for one more, with what one block costs toward each limit in the tooltip
+- Ignore PCU limits box in the ship core panel for admins: the game's admin setting, which the Ship Core Framework also takes to turn its limits off
 
 ### Changed
 

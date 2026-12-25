@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ClientPlugin.Editor.ShipCores;
 using ClientPlugin.UI;
 using HarmonyLib;
 using Sandbox.Definitions;
@@ -21,7 +22,8 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// The character's own toolbar, drawn by the game's own toolbar control with the HUD's toolbar style, at the
 /// HUD's position. The control is only used for drawing: clicks, drops and keys are handled here, so a click can
-/// never equip a tool while the editor is open. Only block items can be used, the others are shown disabled.
+/// never equip a tool while the editor is open. Only block items can be used, the others are shown disabled. With
+/// the Ship Core Framework, block slots show what one more of their block does to the core limits (<see cref="BlockMarks"/>).
 /// </summary>
 public sealed class ToolbarStrip
 {
@@ -214,7 +216,7 @@ public sealed class ToolbarStrip
             if (ui.IsHovered(slotRects[i]))
             {
                 hovered = i;
-                ui.Hint(i < toolbar.SlotCount ? Describe(item, i) : "Put the block away (0)");
+                ui.Hint(i < toolbar.SlotCount ? Describe(item, i) : (Tooltip)"Put the block away (0)");
             }
         }
 
@@ -223,6 +225,11 @@ public sealed class ToolbarStrip
 
         control.Update();
         control.Draw(1f, 1f);
+        for (var i = 0; i < columns && i < toolbar.SlotCount; i++)
+        {
+            if (BlockOf(toolbar.GetSlotItem(i)) is { } block)
+                BlockMarks.Draw(ui, slotRects[i], BlockMarks.Of(block).Kind);
+        }
 
         HandleMouse(ui, toolbar, hovered, pageRects);
     }
@@ -263,13 +270,15 @@ public sealed class ToolbarStrip
         }
     }
 
-    private static string Describe(MyToolbarItem item, int slot)
+    private static MyCubeBlockDefinition BlockOf(MyToolbarItem item) => item is MyToolbarItemCubeBlock ? (item as MyToolbarItemDefinition)?.Definition as MyCubeBlockDefinition : null;
+
+    private static Tooltip Describe(MyToolbarItem item, int slot)
     {
         if (item == null)
             return $"Empty slot {slot + 1}";
 
         var name = (item as MyToolbarItemDefinition)?.Definition?.DisplayNameText ?? item.DisplayName?.ToString();
-        return item is MyToolbarItemCubeBlock ? name : $"{name} (not usable in Drydock)";
+        return item is MyToolbarItemCubeBlock ? BlockMarks.Of(BlockOf(item)).Tooltip(name) : $"{name} (not usable in Drydock)";
     }
 
     private static RectangleF Union(RectangleF a, RectangleF b)

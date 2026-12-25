@@ -12,6 +12,7 @@ namespace ClientPlugin.Editor.ShipCores;
 /// <summary>
 /// The Ship Core Framework's core and limits of the focused grid's group, in a panel under the grids panel while the
 /// editor is open on a world that runs the mod, with what the block in hand would add (<see cref="HandCheck"/>).
+/// Admins can turn the limits off for themselves with the game's Ignore PCU limits setting (<see cref="IgnorePcu"/>).
 /// Nothing shows without the mod.
 /// </summary>
 public sealed class CorePanel
@@ -73,6 +74,7 @@ public sealed class CorePanel
     public void Update(MyCubeGrid focus)
     {
         state = CoreLimits.Of(focus);
+        BlockMarks.Update(state);
         check = HandCheck.Current;
         if (state == null || check == null || !state.GroupGrids.Contains(check.Grid))
             check = null;
@@ -212,7 +214,10 @@ public sealed class CorePanel
 
     private float SmallLine => ui.MeasureText("Ag", Theme.SmallTextScale).Y + ui.Px(4);
 
-    /// <summary>The messages about the whole group: no core, limits off, what the placement makes of the grid.</summary>
+    /// <summary>
+    /// The messages about the whole group: no core, limits off, what the placement makes of the grid. An admin's own
+    /// bypass shows in the Ignore PCU limits box instead.
+    /// </summary>
     private List<(string Text, Color Color)> Messages()
     {
         var messages = new List<(string, Color)>();
@@ -220,8 +225,6 @@ public sealed class CorePanel
             messages.Add(($"Grids without a core get the {state.ClassName} limits.", Theme.TextDim));
         if (state.Deactivated)
             messages.Add(("Limits are off: the group is deactivated.", Theme.Warning));
-        else if (state.AdminBypass)
-            messages.Add(("Limits are off: you are an admin who ignores PCU limits.", Theme.Warning));
         if (check?.MakesClass != null && state.Enforced)
             messages.Add(($"Placing it makes this grid {CoreText.Article(check.MakesClass)}.", Theme.Accent));
         return messages;
@@ -281,6 +284,7 @@ public sealed class CorePanel
     private static bool Clicked => MyInput.Static.IsNewLeftMousePressed();
 
     private float RowHeight => ui.Px(24);
+    private float ToggleHeight => ui.Px(26);
     private float NoteHeight => SmallLine;
     private const int MaxListRows = 12;
 
@@ -291,7 +295,7 @@ public sealed class CorePanel
             return 0;
 
         var pad = ui.Px(10);
-        var height = ui.Px(30) + ui.Px(34) + Messages().Count * SmallLine + 2 * ui.Px(26) + CapNotes() * SmallLine + ui.Px(30);
+        var height = ui.Px(30) + ui.Px(34) + (IgnorePcu.Shown ? ToggleHeight : 0) + Messages().Count * SmallLine + 2 * ui.Px(26) + CapNotes() * SmallLine + ui.Px(30);
         height += Math.Min(ListHeight(), MaxListRows * RowHeight);
         if (BannedText != null)
             height += ui.Px(6) + Wrap(BannedText, width - 2 * pad, Theme.SmallTextScale).Count * SmallLine;
@@ -333,6 +337,18 @@ public sealed class CorePanel
             classBox.Width * 0.6f, Theme.TextScale * 1.15f);
         ui.Label(new Vector2(classBox.Right - ui.Px(8), classBox.Center.Y), state.CoreText, Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
         y += ui.Px(34);
+
+        if (IgnorePcu.Shown)
+        {
+            var on = IgnorePcu.On;
+            var hint = IgnorePcu.Allowed
+                ? "The admin setting: the ship core limits and the game's PCU limits don't apply to you"
+                : "The admin setting, which offline worlds allow in experimental mode only";
+            var toggled = ui.Checkbox(new RectangleF(left, y, right - left, ToggleHeight - ui.Px(4)), "Ignore PCU limits", on, hint, IgnorePcu.Allowed, on ? Theme.Warning : null);
+            if (toggled != on)
+                IgnorePcu.Set(toggled);
+            y += ToggleHeight;
+        }
 
         foreach (var (text, color) in Messages())
         {

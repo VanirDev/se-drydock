@@ -196,6 +196,7 @@ public sealed class DrydockScreen : MyModScreen
         DrydockController.Forget(this);
         CoreGate.Notify = null;
         HandCheck.Clear();
+        BlockMarks.Clear();
 
         // Clearing the selection as the editor closes is not a step
         UndoHistory.Track(null);
