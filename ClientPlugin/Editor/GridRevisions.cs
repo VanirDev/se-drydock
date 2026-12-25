@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
@@ -49,6 +50,18 @@ public static class GridRevisions
     /// block is built or ground to another stage (a turret gets its barrels once it is complete).
     /// </summary>
     public static int ModelsOf(MyCubeGrid grid) => Kept.GetValue(grid, WatchGrid).Models;
+
+    /// <summary>
+    /// A number for a group of grids that changes when a grid joins or leaves the group, or when one of them gets a new
+    /// revision from <paramref name="revisionOf"/> (<see cref="Of"/> or <see cref="ModelsOf"/>).
+    /// </summary>
+    public static long Fingerprint(List<MyCubeGrid> grids, Func<MyCubeGrid, int> revisionOf)
+    {
+        long key = grids.Count;
+        foreach (var grid in grids)
+            key += unchecked(grid.EntityId * 31 + revisionOf(grid));
+        return key;
+    }
 
     private static Counters Watch(MyCubeGrid grid)
     {

@@ -94,6 +94,6 @@ public sealed class PendingMove : PendingTransform
     {
         var dithering = faded ? OriginalDithering : 0f;
         foreach (var block in moving)
-            BlockLook.SetDithering(block, dithering);
+            BlockLook.Set(block, SeeThrough.Moving, dithering);
     }
 }

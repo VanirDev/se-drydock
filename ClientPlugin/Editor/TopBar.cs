@@ -92,7 +92,7 @@ public sealed class TopBar
 
     /// <param name="showsPaint">The side panel shows the paint panel rather than the block palette.</param>
     /// <param name="symmetryOn">Symmetry makes copies, which the Symmetry button shows with a dot.</param>
-    /// <param name="overlayOn">An overlay is drawn over the grid, which the Overlays button shows with a dot.</param>
+    /// <param name="overlayOn">Something in the Overlays menu is on (<see cref="OverlaysMenu.AnyOn"/>), which its button shows with a dot.</param>
     public TopBar(Ui ui, EditorLayout layout, UndoTool undo, Func<bool> showsPaint, Func<bool> symmetryOn, Func<bool> overlayOn)
     {
         this.ui = ui;

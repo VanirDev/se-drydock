@@ -61,7 +61,8 @@ public sealed class ConveyorGridMarks
 /// does it, for the same picture: each block that takes conveyors has a line from its middle to each port that meets
 /// a matching port of the next block. Blocks reached from one another through working blocks are a network, drawn in
 /// one colour; the colours repeat after seven networks. A block that is not working (unfinished, damaged, a sorter
-/// that is off or has no power) is drawn red and ends the network there, a block with no connection dark red.
+/// that is off or has no power) is drawn red and ends the network there, a block with no connection dark red. Only
+/// working blocks make networks, so a broken block never counts as one or moves the colours of the others.
 /// Connectors, rotors, pistons and hinges have a magenta dot and a line to the block on the other grid, a block with
 /// one port and one connection a dot in its network's colour (a dead end), a one-way port an arrow and an inventory
 /// a see-through box.
@@ -181,6 +182,10 @@ public sealed class ConveyorNetworks
     private sealed class Conveyor
     {
         public Port[] Ports;
+
+        /// <summary>Lets items through, as MyGridConveyorSystem does: a sorter must be working, any other block functional.</summary>
+        public bool Working;
+
         public readonly List<Connection> Connections = new List<Connection>();
     }
 
@@ -210,7 +215,7 @@ public sealed class ConveyorNetworks
             foreach (var block in grid.GetFatBlocks())
             {
                 if (TryGetPorts(block, ports, out var blockPorts))
-                    conveyors[block] = new Conveyor { Ports = blockPorts };
+                    conveyors[block] = new Conveyor { Ports = blockPorts, Working = block is IMyConveyorSorter ? block.IsWorking : block.IsFunctional };
             }
         }
 
@@ -278,32 +283,49 @@ public sealed class ConveyorNetworks
         return marks;
     }
 
-    /// <summary>Walks from each block not reached yet to all it connects to, giving each network a colour.</summary>
+    /// <summary>
+    /// Walks from each working block not reached yet through the working blocks it connects to, giving each network a
+    /// colour, then marks the blocks that aren't working. Each block is marked once.
+    /// </summary>
     private void Map(Dictionary<MyCubeBlock, Conveyor> conveyors)
     {
-        var reached = new HashSet<MyCubeBlock>();
-        var next = new Stack<MyCubeBlock>();
+        var walk = new Walk();
         var network = 0;
-        foreach (var start in conveyors.Keys)
+        foreach (var pair in conveyors)
         {
-            if (!reached.Add(start))
+            if (!pair.Value.Working || !walk.Reached.Add(pair.Key))
                 continue;
 
             var color = NetworkColors[network % NetworkColors.Length];
             var connected = false;
-            next.Push(start);
-            while (next.Count > 0)
-                connected |= Mark(next.Pop(), conveyors, color, reached, next);
+            walk.Next.Push(pair.Key);
+            while (walk.Next.Count > 0)
+                connected |= Mark(walk.Next.Pop(), conveyors, color, walk);
 
             if (connected)
                 network++;
         }
 
+        foreach (var pair in conveyors)
+        {
+            if (!pair.Value.Working)
+                Mark(pair.Key, conveyors, BrokenColor, walk);
+        }
+
         Networks = network;
     }
 
-    /// <summary>Adds the block's marks and the blocks it passes items to. False if it connects to nothing.</summary>
-    private bool Mark(MyCubeBlock block, Dictionary<MyCubeBlock, Conveyor> conveyors, Color networkColor, HashSet<MyCubeBlock> reached, Stack<MyCubeBlock> next)
+    private sealed class Walk
+    {
+        public readonly HashSet<MyCubeBlock> Reached = new HashSet<MyCubeBlock>();
+        public readonly Stack<MyCubeBlock> Next = new Stack<MyCubeBlock>();
+
+        // A link between grids is added by whichever of its two blocks is marked first
+        public readonly HashSet<MyCubeBlock> Linked = new HashSet<MyCubeBlock>();
+    }
+
+    /// <summary>Adds the block's marks, and the working blocks it passes items to for the walk. False if it connects to nothing.</summary>
+    private bool Mark(MyCubeBlock block, Dictionary<MyCubeBlock, Conveyor> conveyors, Color networkColor, Walk walk)
     {
         var conveyor = conveyors[block];
         var marks = MarksOf(block.CubeGrid);
@@ -314,8 +336,7 @@ public sealed class ConveyorNetworks
         var deadEnd = connections.Count == 1 && conveyor.Ports.Length == 1;
         var center = (Vector3)block.Position * grid.GridSize;
 
-        // As MyGridConveyorSystem lets items through: a sorter must be working, any other block functional
-        var working = block is IMyConveyorSorter ? block.IsWorking : block.IsFunctional;
+        var working = conveyor.Working;
         var color = working ? networkColor : BrokenColor;
         var pulse = working ? ConveyorMarks.None : ConveyorMarks.Pulse;
 
@@ -331,8 +352,8 @@ public sealed class ConveyorNetworks
                 marks.Arrows.Add(new ConveyorArrow(connection.At, port.In ? Base6Directions.GetOppositeDirection(side) : side, color, marksOfPort));
             }
 
-            if (working && reached.Add(connection.Other))
-                next.Push(connection.Other);
+            if (working && conveyors[connection.Other].Working && walk.Reached.Add(connection.Other))
+                walk.Next.Push(connection.Other);
         }
 
         // Connectors, and the bases and tops of rotors, pistons and hinges, pass items to the block on the other grid
@@ -358,15 +379,17 @@ public sealed class ConveyorNetworks
         if (across != null && conveyors.TryGetValue(across, out var acrossConveyor))
         {
             hasConnections = true;
-            if (reached.Add(across))
+            var bothWorking = working && acrossConveyor.Working;
+            if (!walk.Linked.Contains(across))
             {
-                var acrossWorking = across.IsFunctional;
+                walk.Linked.Add(block);
                 var acrossLarge = Array.Exists(acrossConveyor.Ports, port => !port.Small);
-                var linkMarks = (working && acrossWorking ? ConveyorMarks.None : ConveyorMarks.Pulse) | (hasLargePorts && acrossLarge ? ConveyorMarks.None : ConveyorMarks.Small);
-                Links.Add(new ConveyorLink(block, across, working && acrossWorking ? color : BrokenColor, linkMarks));
-                if (working)
-                    next.Push(across);
+                var linkMarks = (bothWorking ? ConveyorMarks.None : ConveyorMarks.Pulse) | (hasLargePorts && acrossLarge ? ConveyorMarks.None : ConveyorMarks.Small);
+                Links.Add(new ConveyorLink(block, across, bothWorking ? color : BrokenColor, linkMarks));
             }
+
+            if (bothWorking && walk.Reached.Add(across))
+                walk.Next.Push(across);
         }
 
         var size = hasLargePorts ? ConveyorMarks.None : ConveyorMarks.Small;

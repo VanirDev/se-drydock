@@ -104,8 +104,7 @@ public sealed class DrydockScreen : MyModScreen
         changelog = new ChangelogWindow(ui);
         conveyors = new ConveyorOverlay(ui, focus);
         picker.PassesThrough = filter.Filters;
-        topBar = new TopBar(ui, layout, undo, () => side.ShowsPaint, () => symmetryMenu.IsOn,
-            () => Config.Current.GridOverlay != GridOverlay.None || Config.Current.NonFunctionalBlocks != NonFunctionalBlocks.Shown);
+        topBar = new TopBar(ui, layout, undo, () => side.ShowsPaint, () => symmetryMenu.IsOn, OverlaysMenu.AnyOn);
         topBar.BuildClicked += Build;
         topBar.ToolClicked += SwitchTool;
         topBar.CloseClicked += RequestClose;

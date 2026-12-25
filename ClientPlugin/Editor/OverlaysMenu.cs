@@ -27,6 +27,9 @@ public sealed class OverlaysMenu : IBarMenu
 
     private readonly Ui ui;
 
+    /// <summary>An overlay is on, or the non-functional blocks are faded or hidden.</summary>
+    public static bool AnyOn() => Config.Current.GridOverlay != GridOverlay.None || Config.Current.NonFunctionalBlocks != NonFunctionalBlocks.Shown;
+
     public OverlaysMenu(Ui ui)
     {
         this.ui = ui;

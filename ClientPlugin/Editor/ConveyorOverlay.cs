@@ -4,7 +4,6 @@ using ClientPlugin.UI;
 using Sandbox;
 using Sandbox.Game.Entities;
 using VRage.Game;
-using VRage.Utils;
 using VRageMath;
 
 namespace ClientPlugin.Editor;
@@ -21,7 +20,7 @@ public enum GridOverlay
 /// <summary>
 /// The Conveyors overlay: the conveyor networks of the focused grid and the grids attached to it
 /// (<see cref="ConveyorNetworks"/>), drawn over everything as the Build Info mod's conveyor view (<c>/bi cn</c>) draws
-/// them, and their legend in a panel at the top left of the view.
+/// them, and their legend (<see cref="ConveyorLegend"/>).
 /// </summary>
 public sealed class ConveyorOverlay
 {
@@ -36,8 +35,8 @@ public sealed class ConveyorOverlay
     private const float DotShadowSize = 3.75f;
     private const float ArrowSize = 3f;
 
-    // Inventory boxes are see-through; this is how much of their colour shows
-    private const float BoxOpacity = 0.45f;
+    /// <summary>Inventory boxes are see-through; this is how much of their colour shows.</summary>
+    public const float BoxOpacity = 0.45f;
 
     // The networks are found again when a grid has a block added, removed or built further, and this often for what
     // that misses (a sorter turned off, a connector locked)
@@ -45,6 +44,7 @@ public sealed class ConveyorOverlay
 
     private readonly Ui ui;
     private readonly EditFocus focus;
+    private readonly ConveyorLegend legend;
     private readonly ConveyorNetworks.PortCache ports = new ConveyorNetworks.PortCache();
     private readonly List<MyCubeGrid> grids = new List<MyCubeGrid>();
     private ConveyorNetworks networks;
@@ -71,6 +71,7 @@ public sealed class ConveyorOverlay
     {
         this.ui = ui;
         this.focus = focus;
+        legend = new ConveyorLegend(ui, focus);
     }
 
     public static bool IsOn => Config.Current.GridOverlay == GridOverlay.Conveyors;
@@ -90,6 +91,13 @@ public sealed class ConveyorOverlay
 
         Collect();
         DrawMarks();
+    }
+
+    /// <summary>The legend at the top left of the view (<see cref="ConveyorLegend"/>), while the overlay is on.</summary>
+    public void DrawLegend(RectangleF free)
+    {
+        if (IsOn)
+            legend.Draw(free, networks);
     }
 
     /// <summary>Drops the networks found, so the next frame finds them again.</summary>
@@ -114,7 +122,7 @@ public sealed class ConveyorOverlay
         MyCubeGridGroups.Static?.Physical.GetGroupNodes(grid, grids);
         grids.RemoveAll(found => found.MarkedForClose);
 
-        var key = Fingerprint(grids);
+        var key = GridRevisions.Fingerprint(grids, GridRevisions.ModelsOf);
         var now = Environment.TickCount;
         if (networks != null && key == foundFor && unchecked(now - foundAt) < RefreshMilliseconds)
             return;
@@ -122,15 +130,6 @@ public sealed class ConveyorOverlay
         networks = ConveyorNetworks.Find(grids, ports);
         foundFor = key;
         foundAt = now;
-    }
-
-    /// <summary>Changes when a grid joins or leaves the group, or has a block added, removed or built further.</summary>
-    private static long Fingerprint(List<MyCubeGrid> grids)
-    {
-        long key = grids.Count;
-        foreach (var grid in grids)
-            key += unchecked(grid.EntityId * 31 + GridRevisions.ModelsOf(grid));
-        return key;
     }
 
     #endregion
@@ -267,179 +266,8 @@ public sealed class ConveyorOverlay
             corners.Add(pixel);
         }
 
-        ConvexHull(corners, hull);
-        FillConvex(hull, Theme.Fade(box.Color, BoxOpacity));
-    }
-
-    /// <summary>The corners of the smallest convex polygon around the points, in order around it.</summary>
-    private static void ConvexHull(List<Vector2> points, List<Vector2> result)
-    {
-        points.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
-        result.Clear();
-        for (var pass = 0; pass < 2; pass++)
-        {
-            var start = result.Count;
-            for (var i = 0; i < points.Count; i++)
-            {
-                var point = points[pass == 0 ? i : points.Count - 1 - i];
-                while (result.Count >= start + 2 && Cross(result[result.Count - 2], result[result.Count - 1], point) <= 0)
-                    result.RemoveAt(result.Count - 1);
-                result.Add(point);
-            }
-
-            result.RemoveAt(result.Count - 1);
-        }
-    }
-
-    private static float Cross(Vector2 o, Vector2 a, Vector2 b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
-
-    /// <summary>Fills a convex polygon one row of pixels at a time (two from 2048 down, where the sprite renderer stores only even rows).</summary>
-    private void FillConvex(List<Vector2> polygon, Color color)
-    {
-        if (polygon.Count < 3)
-            return;
-
-        var top = float.MaxValue;
-        var bottom = float.MinValue;
-        foreach (var point in polygon)
-        {
-            top = Math.Min(top, point.Y);
-            bottom = Math.Max(bottom, point.Y);
-        }
-
-        var screen = ui.Screen;
-        var y = (int)Math.Round(Math.Max(top, screen.Y));
-        var end = (int)Math.Round(Math.Min(bottom, screen.Bottom));
-        while (y < end)
-        {
-            var step = PixelSnap.HalfStep(y);
-            y = PixelSnap.HalfCeiling(y);
-            var at = y + step / 2f;
-            var left = float.MaxValue;
-            var right = float.MinValue;
-            for (var i = 0; i < polygon.Count; i++)
-            {
-                var a = polygon[i];
-                var b = polygon[(i + 1) % polygon.Count];
-                if ((a.Y > at) == (b.Y > at))
-                    continue;
-
-                var x = a.X + (at - a.Y) / (b.Y - a.Y) * (b.X - a.X);
-                left = Math.Min(left, x);
-                right = Math.Max(right, x);
-            }
-
-            if (right > left)
-                ui.Fill(new RectangleF(left, y, right - left, step), color);
-            y += step;
-        }
-    }
-
-    #endregion
-
-    #region Legend
-
-    private static readonly (string Text, Action<ConveyorOverlay, Vector2> Symbol)[] Keys =
-    {
-        ("A colour for each network", (overlay, at) => overlay.DrawNetworkColors(at)),
-        ("Unfinished, damaged, or a sorter that is off", (overlay, at) => overlay.DrawLineSymbol(at, ConveyorNetworks.BrokenColor)),
-        ("Not connected to another block", (overlay, at) => overlay.DrawLineSymbol(at, ConveyorNetworks.IsolatedColor)),
-        ("Can connect to another grid", (overlay, at) => overlay.DrawDotSymbol(at, ConveyorNetworks.ConnectableColor)),
-        ("A dead end", (overlay, at) => overlay.DrawDotSymbol(at, ConveyorNetworks.NetworkColors[0])),
-        ("Has an inventory", (overlay, at) => overlay.DrawBoxSymbol(at)),
-        ("A one-way port", (overlay, at) => overlay.DrawArrowSymbol(at)),
-    };
-
-    private static readonly Tooltip CloseTooltip = new Tooltip("Turn the overlay off");
-
-    private float Row => ui.Px(22);
-
-    private float SymbolWidth => ui.Px(48);
-
-    /// <summary>The legend, the networks found, and a warning for grids without power, at the top left of the view.</summary>
-    public void DrawLegend(RectangleF free)
-    {
-        if (!IsOn)
-            return;
-
-        var padding = ui.Px(8);
-        var lines = 1 + (networks == null || networks.Blocks == 0 ? 1 : 1 + Keys.Length + (networks.Powered < networks.GridCount ? 1 : 0));
-        var panel = new RectangleF(free.X, free.Y, LegendWidth(padding), 2 * padding + lines * Row + (lines > 2 ? ui.Px(6) : 0));
-        ui.Panel(panel);
-
-        var x = panel.X + padding;
-        var y = panel.Y + padding;
-        ui.Caption(new Vector2(x, y + Row / 2), "Conveyors");
-        var close = new RectangleF(panel.Right - ui.Px(4) - Row, panel.Y + ui.Px(4), Row, Row);
-        if (ui.ToolButton(close, Icon.Close, false, ui.IsHovered(close) ? CloseTooltip : null, new Vector2(close.X, close.Bottom + ui.Px(6)), accent: false))
-            Config.Current.GridOverlay = GridOverlay.None;
-        y += Row;
-
-        if (networks == null || networks.Blocks == 0)
-        {
-            Text(x, y, focus.Grid == null ? "Focus a grid to see its conveyors" : "No blocks with conveyor ports", Theme.TextDim);
-            return;
-        }
-
-        Text(x, y, $"{Counts.Networks(networks.Networks)} in {Counts.Blocks(networks.Blocks)}", Theme.TextDim);
-        y += Row + ui.Px(6);
-        foreach (var (text, symbol) in Keys)
-        {
-            symbol(this, new Vector2(x + SymbolWidth / 2, y + Row / 2));
-            Text(x + SymbolWidth + ui.Px(6), y, text, Theme.Text);
-            y += Row;
-        }
-
-        if (networks.Powered < networks.GridCount)
-            Text(x, y, networks.GridCount == 1 ? "The grid has no power" : networks.Powered == 0 ? "The grids have no power" : "Some of the grids have no power", Theme.Warning);
-    }
-
-    /// <summary>Wide enough for the longest key, so the panel keeps its width as the counts change.</summary>
-    private float LegendWidth(float padding)
-    {
-        var text = ui.MeasureText("Focus a grid to see its conveyors").X;
-        foreach (var (key, _) in Keys)
-            text = Math.Max(text, SymbolWidth + ui.Px(6) + ui.MeasureText(key).X);
-        return (float)Math.Ceiling(text + 2 * padding + ui.Px(4));
-    }
-
-    private void Text(float x, float y, string text, Color color) =>
-        ui.Label(new Vector2(x, y + Row / 2), text, color, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
-
-    private void DrawNetworkColors(Vector2 center)
-    {
-        var size = ui.Px(5);
-        var colors = ConveyorNetworks.NetworkColors;
-        var left = center.X - (colors.Length * size + (colors.Length - 1) * ui.Px(1)) / 2;
-        for (var i = 0; i < colors.Length; i++)
-            ui.Fill(new RectangleF(left + i * (size + ui.Px(1)), center.Y - ui.Px(4), size, ui.Px(8)), colors[i]);
-    }
-
-    private void DrawLineSymbol(Vector2 center, Color color)
-    {
-        var from = center - new Vector2(ui.Px(16), 0);
-        var to = center + new Vector2(ui.Px(16), 0);
-        OverlaySprites.LineShadow(ui, from, to, ui.Px(14));
-        ui.Line(from, to, color, Math.Max(2f, ui.Px(2.2f)));
-    }
-
-    private void DrawDotSymbol(Vector2 center, Color color)
-    {
-        OverlaySprites.DotShadow(ui, center, ui.Px(24));
-        OverlaySprites.Dot(ui, center, ui.Px(7), color);
-    }
-
-    private void DrawBoxSymbol(Vector2 center)
-    {
-        var size = ui.Px(11);
-        ui.Fill(new RectangleF(center.X - size / 2, center.Y - size / 2, size, size), Theme.Fade(ConveyorNetworks.NetworkColors[0], BoxOpacity));
-    }
-
-    private void DrawArrowSymbol(Vector2 center)
-    {
-        var half = new Vector2(ui.Px(9), 0);
-        OverlaySprites.ArrowShadow(ui, center - half, center + half, ui.Px(18));
-        OverlaySprites.Arrow(ui, center - half, center + half, ui.Px(18), ConveyorNetworks.NetworkColors[0]);
+        ConvexPolygon.Hull(corners, hull);
+        ConvexPolygon.Fill(ui, hull, Theme.Fade(box.Color, BoxOpacity));
     }
 
     #endregion

@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
@@ -20,25 +19,20 @@ public enum NonFunctionalBlocks
 /// Fades or hides the blocks of the focused grid and its subgrids that have no terminal presence, so the functional
 /// blocks among them show. The editor's tools treat them as not there: the mouse picks through them, and selecting and
 /// painting leave them out, except where a subassembly they belong to is taken whole. Blocks get their look back when
-/// the setting changes, when they leave the focused grids and when the editor closes.
+/// the setting changes, when they leave the focused grids and when the editor closes. The look goes through
+/// <see cref="BlockLook"/>, so a move's fade of the same blocks comes and goes without undoing it.
 /// </summary>
 public sealed class NonFunctionalFilter
 {
     private const float FadedDithering = 0.65f;
     private const float HiddenDithering = 1f;
 
-    // The blocks are looked over again when a grid has a block added or removed, and this often for what that misses
-    // (a moved block given its look back)
-    private const int RefreshMilliseconds = 1000;
-
     private readonly EditFocus focus;
-    private readonly List<MyCubeGrid> grids = new List<MyCubeGrid>();
     private HashSet<MySlimBlock> filtered = new HashSet<MySlimBlock>();
     private HashSet<MySlimBlock> next = new HashSet<MySlimBlock>();
     private readonly Dictionary<MyCubeGrid, int> counts = new Dictionary<MyCubeGrid, int>();
     private float appliedDithering;
     private long appliedFor;
-    private int appliedAt;
 
     public NonFunctionalFilter(EditFocus focus)
     {
@@ -64,16 +58,10 @@ public sealed class NonFunctionalFilter
             return;
         }
 
-        grids.Clear();
-        MyCubeGridGroups.Static?.Mechanical.GetGroupNodes(grid, grids);
-        if (grids.Count == 0)
-            grids.Add(grid);
-        grids.RemoveAll(found => found.MarkedForClose);
-
+        var grids = focus.Grids();
         var dithering = mode == NonFunctionalBlocks.Faded ? FadedDithering : HiddenDithering;
-        var key = Fingerprint(grids);
-        var now = Environment.TickCount;
-        if (dithering == appliedDithering && key == appliedFor && unchecked(now - appliedAt) < RefreshMilliseconds)
+        var key = GridRevisions.Fingerprint(grids, GridRevisions.Of);
+        if (dithering == appliedDithering && key == appliedFor)
             return;
 
         next.Clear();
@@ -88,7 +76,7 @@ public sealed class NonFunctionalFilter
 
                 next.Add(block);
                 count++;
-                BlockLook.SetDithering(block, dithering);
+                BlockLook.Set(block, SeeThrough.NotFunctional, dithering);
             }
 
             counts[found] = count;
@@ -97,14 +85,13 @@ public sealed class NonFunctionalFilter
         foreach (var block in filtered)
         {
             if (!next.Contains(block))
-                BlockLook.SetDithering(block, 0f);
+                BlockLook.Clear(block, SeeThrough.NotFunctional);
         }
 
         (filtered, next) = (next, filtered);
         next.Clear();
         appliedDithering = dithering;
         appliedFor = key;
-        appliedAt = now;
     }
 
     /// <summary>Gives every faded or hidden block its look back.</summary>
@@ -114,19 +101,10 @@ public sealed class NonFunctionalFilter
             return;
 
         foreach (var block in filtered)
-            BlockLook.SetDithering(block, 0f);
+            BlockLook.Clear(block, SeeThrough.NotFunctional);
 
         filtered.Clear();
         counts.Clear();
         appliedDithering = 0f;
-    }
-
-    /// <summary>Changes when a grid joins or leaves the group, or has a block added or removed.</summary>
-    private static long Fingerprint(List<MyCubeGrid> grids)
-    {
-        long key = grids.Count;
-        foreach (var grid in grids)
-            key += unchecked(grid.EntityId * 31 + GridRevisions.Of(grid));
-        return key;
     }
 }
