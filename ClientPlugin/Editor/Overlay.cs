@@ -221,13 +221,14 @@ public static partial class Overlay
 
     /// <summary>
     /// See-through ghosts of blocks to come, as selections are drawn: the shell of each set of cells that
-    /// <paramref name="fits"/> in the ghost colour and of the <paramref name="blocked"/> cells in red, with tinted faces;
-    /// or for more than <paramref name="maxShellCells"/> cells in all, a box around each.
+    /// <paramref name="fits"/> in the ghost colour, of the <paramref name="blocked"/> cells in red and of the cells that
+    /// go <paramref name="over"/> a ship core limit in amber, with tinted faces; or for more than
+    /// <paramref name="maxShellCells"/> cells in all, a box around each.
     /// </summary>
     public static void DrawGhosts(ScreenLines lines, Sandbox.Game.Entities.MyCubeGrid grid, IReadOnlyList<HashSet<Vector3I>> fits,
-        HashSet<Vector3I> blocked, int maxShellCells)
+        HashSet<Vector3I> blocked, HashSet<Vector3I> over, int maxShellCells)
     {
-        var count = blocked.Count;
+        var count = blocked.Count + over.Count;
         foreach (var cells in fits)
             count += cells.Count;
 
@@ -236,6 +237,7 @@ public static partial class Overlay
             foreach (var cells in fits)
                 DrawGhostBox(lines, grid, cells, GhostColor);
             DrawGhostBox(lines, grid, blocked, RemovalColor);
+            DrawGhostBox(lines, grid, over, OverColor);
             return;
         }
 
@@ -243,6 +245,7 @@ public static partial class Overlay
         foreach (var cells in fits)
             DrawCellShell(lines, grid, cells, GhostColor, GhostColor * 0.2f, halo: halo);
         DrawCellShell(lines, grid, blocked, RemovalColor, RemovalColor * 0.2f, halo: halo);
+        DrawCellShell(lines, grid, over, OverColor, OverColor * 0.2f, halo: halo);
     }
 
     /// <summary>One box per grid around the blocks, in grid space.</summary>

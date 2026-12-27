@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using ClientPlugin.UI;
 using Sandbox.Definitions;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
@@ -14,14 +13,18 @@ namespace ClientPlugin.Editor.ShipCores;
 /// The block in hand checked against the core limits of the grid it goes on, with its line or plane and its
 /// symmetric copies (<see cref="BuilderEdits"/>), worked out again whenever the placement or the group's numbers
 /// change. The ghosts of what won't be placed are red. While the limits are off, what goes over them is placed anyway
-/// and gets an amber box.
+/// and its ghost is amber.
 /// </summary>
 public static class HandCheck
 {
     private static string shownKey;
     private static readonly HashSet<(Vector3I, Vector3I)> RefusedCopies = new HashSet<(Vector3I, Vector3I)>();
-    private static readonly List<BoundingBoxI> RefusedOriginals = new List<BoundingBoxI>();
-    private static readonly List<BoundingBoxI> OverLimit = new List<BoundingBoxI>();
+    private static readonly HashSet<(Vector3I, Vector3I)> OverCopies = new HashSet<(Vector3I, Vector3I)>();
+
+    // The cells of the block in hand (or its line or plane) that would be refused, or go over a limit
+    private static readonly HashSet<Vector3I> RefusedCells = new HashSet<Vector3I>();
+    private static readonly HashSet<Vector3I> OverCells = new HashSet<Vector3I>();
+    private static readonly HashSet<Vector3I>[] NoFits = new HashSet<Vector3I>[0];
 
     /// <summary>The placement under the cursor, checked; null with nothing in hand or without the mod.</summary>
     public static CoreCheck Current { get; private set; }
@@ -36,9 +39,7 @@ public static class HandCheck
 
         shownKey = null;
         Current = null;
-        RefusedCopies.Clear();
-        RefusedOriginals.Clear();
-        OverLimit.Clear();
+        ClearMarks();
         Version++;
     }
 
@@ -57,9 +58,7 @@ public static class HandCheck
 
         shownKey = key;
         Version++;
-        RefusedCopies.Clear();
-        RefusedOriginals.Clear();
-        OverLimit.Clear();
+        ClearMarks();
 
         var blocks = placements();
         var attempts = blocks.Select(block =>
@@ -87,12 +86,7 @@ public static class HandCheck
 
         Current = CoreCheck.Run(state, grid, attempts);
         foreach (var attempt in attempts.Where(attempt => attempt.Result.Refused))
-        {
-            if (attempt.Source < 0)
-                RefusedOriginals.Add(attempt.Cells);
-            else
-                RefusedCopies.Add((attempt.Cells.Min, attempt.Cells.Max));
-        }
+            Mark(attempt, RefusedCells, RefusedCopies);
 
         if (!state.Enforced)
         {
@@ -100,25 +94,39 @@ public static class HandCheck
             foreach (var attempt in attempts)
             {
                 if (budget.TakeAnyway(attempt.Definition, attempt.Orientation, grid).Refused)
-                    OverLimit.Add(attempt.Cells);
+                    Mark(attempt, OverCells, OverCopies);
             }
         }
+    }
+
+    private static void Mark(Attempt attempt, HashSet<Vector3I> cells, HashSet<(Vector3I, Vector3I)> copies)
+    {
+        if (attempt.Source < 0)
+            cells.UnionWith(CellBox.Cells(attempt.Cells));
+        else
+            copies.Add((attempt.Cells.Min, attempt.Cells.Max));
+    }
+
+    private static void ClearMarks()
+    {
+        RefusedCopies.Clear();
+        OverCopies.Clear();
+        RefusedCells.Clear();
+        OverCells.Clear();
     }
 
     /// <summary>The copy fits but the core limits would refuse it.</summary>
     public static bool IsRefused(SymmetricCopies.Planned planned) => RefusedCopies.Contains((planned.Cells.Min, planned.Cells.Max));
 
+    /// <summary>The copy goes over a limit, and is placed anyway because the limits are off.</summary>
+    public static bool IsOver(SymmetricCopies.Planned planned) => OverCopies.Contains((planned.Cells.Min, planned.Cells.Max));
+
     /// <summary>
-    /// Boxes over the ghosts: red over the builder's own where the original block (or the line of them) would be
-    /// refused, amber over each block or copy that goes over a limit while the limits are off.
+    /// A ghost over the builder's own, as the copies' ghosts are drawn: red where the block in hand (or the line or
+    /// plane of them) would be refused, amber where it goes over a limit while the limits are off.
     /// </summary>
-    public static void DrawBoxes(ScreenLines lines, MyCubeGrid grid)
-    {
-        foreach (var cells in RefusedOriginals)
-            Overlay.DrawGhostBox(lines, grid, cells, Overlay.RemovalColor);
-        foreach (var cells in OverLimit)
-            Overlay.DrawGhostBox(lines, grid, cells, Theme.Warning);
-    }
+    public static void Draw(ScreenLines lines, MyCubeGrid grid, int maxShellCells) =>
+        Overlay.DrawGhosts(lines, grid, NoFits, RefusedCells, OverCells, maxShellCells);
 }
 
 /// <summary>

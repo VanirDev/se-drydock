@@ -31,7 +31,10 @@ public static class BuilderEdits
 
     private static readonly AccessTools.FieldRef<MyCubeBuilder, bool> BuilderUseSymmetry = AccessTools.FieldRefAccess<MyCubeBuilder, bool>("m_useSymmetry");
 
-    private static readonly CopyGhosts Ghosts = new CopyGhosts(maxShellCells: 400);
+    // Above this many cells, ghosts are drawn as boxes
+    private const int MaxShellCells = 400;
+
+    private static readonly CopyGhosts Ghosts = new CopyGhosts(MaxShellCells);
 
     // Blocks the builder placed, to copy, and blocks to remove along with those it removed, on the next update
     private static readonly List<MySlimBlock> Placed = new List<MySlimBlock>();
@@ -164,8 +167,8 @@ public static class BuilderEdits
         var orientation = new MyBlockOrientation(Base6Directions.GetForward(ref space.m_localMatrixAdd), Base6Directions.GetUp(ref space.m_localMatrixAdd));
         var key = $"{definition.Id} {space.m_min} {orientation.Forward} {orientation.Up} {space.m_startBuild} {space.m_continueBuild}";
         HandCheck.Update(grid, key, () => Placements(definition, space, orientation));
-        Ghosts.Draw(lines, grid, $"{key} {HandCheck.Version}", () => Placements(definition, space, orientation), HandCheck.IsRefused);
-        HandCheck.DrawBoxes(lines, grid);
+        Ghosts.Draw(lines, grid, $"{key} {HandCheck.Version}", () => Placements(definition, space, orientation), HandCheck.IsRefused, HandCheck.IsOver);
+        HandCheck.Draw(lines, grid, MaxShellCells);
     }
 
     /// <summary>The block in hand, or the line or plane of them a drag places.</summary>
