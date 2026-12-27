@@ -19,6 +19,8 @@ public static class ScfApi
 
     private const int GetGridCore = 10;
     private const int GetBlockLimitsStatus = 13;
+    private const int GetGridModifiers = 15;
+    private const int GetMaxSpeed = 16;
     private const int GetFullConfig = 40;
 
     private static Func<int, Func<object, object>> factory;
@@ -26,6 +28,9 @@ public static class ScfApi
 
     /// <summary>The mod is running in this session and offered a compatible API.</summary>
     public static bool IsLoaded => factory != null;
+
+    /// <summary>The assembly the mod's scripts were compiled into, null while it isn't loaded.</summary>
+    public static System.Reflection.Assembly Assembly => factory?.Method.DeclaringType?.Assembly;
 
     public static void Register()
     {
@@ -60,6 +65,27 @@ public static class ScfApi
 
     public static ScfConfig TryGetConfig() => Read<ScfConfig>(GetFullConfig, null);
 
+    /// <summary>The group's stat modifiers, with those of its upgrade modules.</summary>
+    public static ScfModifiers TryGetModifiers(long gridId) => Read<ScfModifiers>(GetGridModifiers, gridId);
+
+    /// <summary>The group's speed limit in m/s, null when it can't be read.</summary>
+    public static float? TryGetMaxSpeed(long gridId)
+    {
+        var method = factory?.Invoke(GetMaxSpeed);
+        if (method == null)
+            return null;
+
+        try
+        {
+            return method(gridId) is MyTuple<int, object> { Item1: 0, Item2: float speed } ? speed : null;
+        }
+        catch (Exception e)
+        {
+            MyLog.Default.WriteLine($"{Plugin.Name}: Ship Core Framework API read {GetMaxSpeed} failed: {e.Message}");
+            return null;
+        }
+    }
+
     /// <summary>A binary read, or null when the mod isn't loaded, isn't ready or failed.</summary>
     private static T Read<T>(int methodId, object argument) where T : class
     {
@@ -90,6 +116,7 @@ public class ScfCore
 {
     [ProtoMember(1)] public string SubtypeId;
     [ProtoMember(2)] public string UniqueName;
+    [ProtoMember(5)] public int MobilityType;
     [ProtoMember(6)] public int MaxBlocks;
     [ProtoMember(7)] public float MaxMass;
     [ProtoMember(8)] public int MaxPCU;
@@ -97,6 +124,21 @@ public class ScfCore
     [ProtoMember(21)] public bool IsDeactivated;
     [ProtoMember(29)] public int MaxBackupCores;
     [ProtoMember(32)] public ScfBlockLimit[] BlockLimits = Array.Empty<ScfBlockLimit>();
+}
+
+/// <summary>Stat multipliers, 1 for none.</summary>
+[ProtoContract]
+public class ScfModifiers
+{
+    [ProtoMember(1)] public float AssemblerSpeed;
+    [ProtoMember(2)] public float DrillHarvestMultiplier;
+    [ProtoMember(3)] public float GyroEfficiency;
+    [ProtoMember(4)] public float GyroForce;
+    [ProtoMember(5)] public float PowerProducersOutput;
+    [ProtoMember(6)] public float RefineEfficiency;
+    [ProtoMember(7)] public float RefineSpeed;
+    [ProtoMember(8)] public float ThrusterEfficiency;
+    [ProtoMember(9)] public float ThrusterForce;
 }
 
 [ProtoContract]
@@ -108,7 +150,16 @@ public class ScfBlockLimit
     [ProtoMember(6)] public int PunishmentType;
     [ProtoMember(7)] public int[] AllowedDirections = Array.Empty<int>();
     [ProtoMember(9)] public string[] ExcludedBlockGroupNames = Array.Empty<string>();
+    [ProtoMember(10)] public float MaxCountPerDirection = -1f;
     [ProtoMember(11)] public int LimitVisibility;
+    [ProtoMember(13)] public ScfDirectionBudget[] DirectionBudgets = Array.Empty<ScfDirectionBudget>();
+}
+
+[ProtoContract]
+public class ScfDirectionBudget
+{
+    [ProtoMember(1)] public int Direction;
+    [ProtoMember(2)] public float MaxCount;
 }
 
 [ProtoContract]

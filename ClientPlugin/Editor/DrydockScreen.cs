@@ -195,12 +195,14 @@ public sealed class DrydockScreen : MyModScreen
         toolbar.Open();
         Changelog.HideOldNewsOnFreshInstall();
         CoreGate.Notify = text => ShowMessage(text, Color.OrangeRed, 4000);
+        CoreGate.NotifyAfter = text => messages.Append(text, Color.OrangeRed, 4000);
     }
 
     protected override void OnClosed(bool isUnloading)
     {
         DrydockController.Forget(this);
         CoreGate.Notify = null;
+        CoreGate.NotifyAfter = null;
         HandCheck.Clear();
         BlockMarks.Clear();
 
@@ -662,7 +664,10 @@ public sealed class DrydockScreen : MyModScreen
         eyedropper.Update();
         var aboveToolbar = (toolbar.Area.Width > 0 ? toolbar.Area.Y : ui.Screen.Bottom - layout.Margin) - layout.Gap;
         var toolbarCenter = toolbar.Area.Width > 0 ? toolbar.Area.Center.X : ui.Screen.Center.X;
-        messages.Draw(ui, new Vector2(toolbarCenter, transform.DrawWaitingBox(new Vector2(toolbarCenter, aboveToolbar), layout.Gap)));
+        var aboveWaiting = transform.DrawWaitingBox(new Vector2(toolbarCenter, aboveToolbar), layout.Gap);
+        if (PasteGhosts.Status is { } pasteStatus)
+            aboveWaiting = MessageBar.DrawLine(ui, pasteStatus.Text, pasteStatus.Color, new Vector2(toolbarCenter, aboveWaiting)) - layout.Gap;
+        messages.Draw(ui, new Vector2(toolbarCenter, aboveWaiting));
         variants.Draw(current, messages.Top - layout.Gap);
         selectTool.Draw(ui);
 #if DEBUG

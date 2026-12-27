@@ -104,20 +104,23 @@ public static class BlockMarks
         var facing = counted.Where(limit => limit.HasDirections && limit.Max > 0).ToList();
         foreach (var limit in facing)
             mark.Lines.Add(($"{(facing.Count == 1 ? "Must" : $"{limit.Name}: must")} face {CoreText.Directions(limit.Directions)}", Theme.TextDim));
+        if (state.MainCore != null && CoreLimits.CoreOf(block) != null)
+            mark.Lines.Add(("Must be turned the same way as the main core", Theme.TextDim));
 
         var budget = new CoreBudget(state);
         var refusal = budget.Peek(block, state.Grid);
         if (refusal.Refused)
         {
-            mark.Kind = state.Enforced ? MarkKind.Refused : MarkKind.Over;
+            var refused = state.Enforced || refusal.Always;
+            mark.Kind = refused ? MarkKind.Refused : MarkKind.Over;
             AddCap(mark, refusal, block);
-            mark.Lines.Add((Verdict(refusal, counted.Count), Theme.Bad));
+            mark.Lines.Add((Verdict(refusal, counted.Count, refused), Theme.Bad));
             return mark;
         }
 
         budget.Add(block);
         var next = budget.Peek(block, state.Grid);
-        if (next.Kind is RefusalKind.Limit or RefusalKind.Blocks or RefusalKind.Pcu)
+        if (next.Kind is RefusalKind.Limit or RefusalKind.Blocks or RefusalKind.Pcu or RefusalKind.Mass or RefusalKind.BackupCores)
         {
             mark.Kind = MarkKind.Last;
             AddCap(mark, next, block);
@@ -127,22 +130,26 @@ public static class BlockMarks
         return mark;
     }
 
-    private static string Verdict(Refusal refusal, int counted)
+    private static string Verdict(Refusal refusal, int counted, bool refused)
     {
         if (refusal.Kind == RefusalKind.Subgrid)
             return "Not allowed on subgrids";
         if (refusal.Kind == RefusalKind.Limit && refusal.Limit.Max <= 0)
             return $"Not allowed on {CoreText.Article(state.ClassName)}";
+        if (refusal.Kind == RefusalKind.CoreClass)
+            return $"Won't be placed: the grid has {CoreText.Article(refusal.Other)} core";
 
         // A block limit is named only when the rows don't make it plain which it is
         var which = refusal.Kind switch
         {
             RefusalKind.Blocks => "the block count limit",
             RefusalKind.Pcu => "the PCU limit",
+            RefusalKind.Mass => "the mass limit",
+            RefusalKind.BackupCores => "the backup core limit",
             _ when counted != 1 || refusal.Limit.Hidden => $"the {refusal.Limit.Name} limit",
             _ => "the limit",
         };
-        return state.Enforced ? $"Won't be placed: over {which}" : $"It would go over {which}";
+        return refused ? $"Won't be placed: over {which}" : $"It would go over {which}";
     }
 
     private static void AddCap(BlockMark mark, Refusal refusal, MyCubeBlockDefinition block)
@@ -151,6 +158,10 @@ public static class BlockMarks
             mark.Rows.Add(("+1", "Blocks", $"{state.Blocks:N0} / {state.MaxBlocks:N0}"));
         else if (refusal.Kind == RefusalKind.Pcu)
             mark.Rows.Add(($"+{block.PCU:N0}", "PCU", $"{state.Pcu:N0} / {state.MaxPcu:N0}"));
+        else if (refusal.Kind == RefusalKind.Mass)
+            mark.Rows.Add(($"+{CoreText.Mass(block.Mass)}", "Mass", $"{CoreText.Mass(state.Mass)} / {CoreText.Mass(state.MaxMass)}"));
+        else if (refusal.Kind == RefusalKind.BackupCores)
+            mark.Rows.Add(("+1", "Backup cores", $"{Math.Max(0, state.Cores - 1):N0} / {state.MaxBackupCores:N0}"));
     }
 
     /// <summary>The mask to draw a tile's icons with.</summary>

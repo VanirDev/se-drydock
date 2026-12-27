@@ -40,13 +40,14 @@ public sealed class CorePanel
     private sealed class Cap
     {
         public readonly string Name;
-        public readonly int Current;
-        public readonly int Max;
-        public readonly int Added;
-        public readonly int Accepted;
+        public readonly double Current;
+        public readonly double Max;
+        public readonly double Added;
+        public readonly double Accepted;
         public readonly int Failed;
+        private readonly Func<double, string> format;
 
-        public Cap(string name, int current, int max, int added, int accepted, int failed)
+        public Cap(string name, double current, double max, double added, double accepted, int failed, Func<double, string> format = null)
         {
             Name = name;
             Current = current;
@@ -54,11 +55,12 @@ public sealed class CorePanel
             Added = added;
             Accepted = accepted;
             Failed = failed;
+            this.format = format ?? (value => value.ToString("N0"));
         }
 
-        public int After => Current + Accepted;
-        public string Value => CapValue(After, Max);
-        public string Delta => $"+{Added:N0}";
+        public double After => Current + Accepted;
+        public string Value => Max > 0 ? $"{format(After)} / {format(Max)}" : format(After);
+        public string Delta => $"+{format(Added)}";
     }
 
     public CorePanel(Ui ui, Selection selection, Action<string, Color, int> showMessage)
@@ -164,8 +166,6 @@ public sealed class CorePanel
 
     private static string Value(double current, double max) => $"{CoreText.Number(current)} / {CoreText.Number(max)}";
 
-    private static string CapValue(int current, int max) => max > 0 ? $"{current:N0} / {max:N0}" : $"{current:N0}";
-
     private static string Delta(double added) => $"+{CoreText.Number(added)}";
 
     /// <summary>The widths of the value and added columns of the limit rows, to line them up.</summary>
@@ -225,8 +225,18 @@ public sealed class CorePanel
             messages.Add(($"Grids without a core get the {state.ClassName} limits.", Theme.TextDim));
         if (state.Deactivated)
             messages.Add(("Limits are off: the group is deactivated.", Theme.Warning));
+        if (state.MinBlocks > 0 && state.Blocks < state.MinBlocks && state.Punishes)
+            messages.Add(($"Below {state.MinBlocks:N0} blocks, the core shuts off the blocks its limits cover.", Theme.Warning));
         if (check?.MakesClass != null && state.Enforced)
             messages.Add(($"Placing it makes this grid {CoreText.Article(check.MakesClass)}.", Theme.Accent));
+
+        var core = check?.CoreRefusal ?? Refusal.None;
+        if (core.Kind == RefusalKind.CoreTurn)
+            messages.Add(("Must be turned the same way as the main core", Theme.Bad));
+        else if (core.Kind == RefusalKind.CoreClass)
+            messages.Add(($"Won't be placed: the grid has {CoreText.Article(core.Other)} core", Theme.Bad));
+        else if (core.Kind == RefusalKind.BackupCores)
+            messages.Add(($"Won't be placed: limit of {core.Max:N0} backup cores reached", Theme.Bad));
         return messages;
     }
 
@@ -254,6 +264,46 @@ public sealed class CorePanel
         return lines;
     }
 
+    private CoreState tipState;
+    private string classTip;
+
+    /// <summary>The class's own numbers, for the class box's tooltip: speed limit, minimum blocks, backups, stat changes.</summary>
+    private string ClassTip()
+    {
+        if (tipState == state)
+            return classTip;
+
+        tipState = state;
+        var lines = new List<string>();
+        if (ScfApi.TryGetMaxSpeed(state.Grid.EntityId) is { } speed && speed > 0)
+            lines.Add($"Speed limit: {speed:0} m/s");
+        if (state.MinBlocks > 0)
+            lines.Add($"At least {state.MinBlocks:N0} blocks");
+        if (state.HasCore && state.MaxBackupCores > 0)
+            lines.Add($"Up to {state.MaxBackupCores:N0} backup cores");
+        if (state.Mobility == 0)
+            lines.Add("Stations only");
+        else if (state.Mobility == 1)
+            lines.Add("Ships only");
+
+        if (ScfApi.TryGetModifiers(state.Grid.EntityId) is { } modifiers)
+        {
+            foreach (var (name, value) in new[]
+                     {
+                         ("Thruster force", modifiers.ThrusterForce), ("Thruster efficiency", modifiers.ThrusterEfficiency), ("Gyro force", modifiers.GyroForce),
+                         ("Gyro efficiency", modifiers.GyroEfficiency), ("Power output", modifiers.PowerProducersOutput), ("Assembler speed", modifiers.AssemblerSpeed),
+                         ("Refinery speed", modifiers.RefineSpeed), ("Refinery yield", modifiers.RefineEfficiency), ("Drill yield", modifiers.DrillHarvestMultiplier),
+                     })
+            {
+                if (value > 0 && Math.Abs(value - 1f) > 1e-3f)
+                    lines.Add($"{name} \u00d7{CoreText.Number(value)}");
+            }
+        }
+
+        classTip = string.Join("\n", lines);
+        return classTip;
+    }
+
     private string BannedText => banned.Count == 0 ? null : $"Not allowed on {CoreText.Article(state.ClassName)}: {string.Join(", ", banned.Select(limit => limit.Name))}";
 
     private string Tip(CoreLimit limit)
@@ -261,12 +311,24 @@ public sealed class CorePanel
         var lines = new List<string> { limit.Name };
         if (limit.HasDirections)
             lines.Add($"Must face {CoreText.Directions(limit.Directions)}, as the main core faces");
-        lines.Add($"Over the limit, extra blocks are {(limit.Deletes ? "removed" : "shut off")}");
+        if (limit.HasBudgets)
+            lines.Add(BudgetText(limit));
+        lines.Add($"Over the limit, extra blocks are {limit.PunishmentText}");
         lines.Add("Click: select these blocks");
         return string.Join("\n", lines);
     }
 
-    private string OverNote(CoreLimit limit) => $"Over by {CoreText.Number(limit.Current - limit.Max)}: extra blocks are {(limit.Deletes ? "removed" : "shut off")}";
+    private string OverNote(CoreLimit limit) => $"Over by {CoreText.Number(limit.Current - limit.Max)}: extra blocks are {limit.PunishmentText}";
+
+    /// <summary>"Facing one way: at most 4", or each direction's own most with what faces it now.</summary>
+    private static string BudgetText(CoreLimit limit)
+    {
+        var directions = Enum.GetValues(typeof(CoreDirection)).Cast<CoreDirection>().Where(direction => direction != CoreDirection.Any && limit.MaxFor(direction) >= 0).ToList();
+        if (limit.Budgets.Count == 0)
+            return $"Facing one way: at most {CoreText.Number(limit.MaxPerDirection)}";
+        return "Facing: " + string.Join(", ", directions.Select(direction =>
+            $"{CoreText.Direction(direction)} {CoreText.Number(limit.PerDirection[(int)direction])} / {CoreText.Number(limit.MaxFor(direction))}"));
+    }
 
     private void SelectBlocksOf(CoreLimit limit)
     {
@@ -295,14 +357,28 @@ public sealed class CorePanel
             return 0;
 
         var pad = ui.Px(10);
-        var height = ui.Px(30) + ui.Px(34) + (IgnorePcu.Shown ? ToggleHeight : 0) + Messages().Count * SmallLine + 2 * ui.Px(26) + CapNotes() * SmallLine + ui.Px(30);
+        var height = ui.Px(30) + ui.Px(34) + (IgnorePcu.Shown ? ToggleHeight : 0) + Messages().Count * SmallLine + Caps().Count * ui.Px(26) + CapNotes() * SmallLine + ui.Px(30);
         height += Math.Min(ListHeight(), MaxListRows * RowHeight);
         if (BannedText != null)
             height += ui.Px(6) + Wrap(BannedText, width - 2 * pad, Theme.SmallTextScale).Count * SmallLine;
         return height + pad;
     }
 
-    private int CapNotes() => check == null || !state.Enforced ? 0 : (check.BlocksFailed > 0 ? 1 : 0) + (check.PcuFailed > 0 ? 1 : 0);
+    private int CapNotes() => check == null || !state.Enforced ? 0 : (check.BlocksFailed > 0 ? 1 : 0) + (check.PcuFailed > 0 ? 1 : 0) + (check.MassFailed > 0 ? 1 : 0);
+
+    /// <summary>Blocks and PCU, and mass when the class has a mass cap.</summary>
+    private List<Cap> Caps()
+    {
+        var accepted = check?.Attempts.Where(attempt => !attempt.Result.Refused).ToList();
+        var caps = new List<Cap>
+        {
+            new Cap("Blocks", state.Blocks, state.MaxBlocks, check?.AddBlocks ?? 0, accepted?.Count ?? 0, check?.BlocksFailed ?? 0),
+            new Cap("PCU", state.Pcu, state.MaxPcu, check?.AddPcu ?? 0, accepted?.Sum(attempt => attempt.Definition.PCU) ?? 0, check?.PcuFailed ?? 0),
+        };
+        if (state.MaxMass > 0)
+            caps.Add(new Cap("Mass", state.Mass, state.MaxMass, check?.AddMass ?? 0, accepted?.Sum(attempt => (double)attempt.Definition.Mass) ?? 0, check?.MassFailed ?? 0, CoreText.Mass));
+        return caps;
+    }
 
     private float ListHeight() => pinned.Concat(rest).Sum(row => RowHeight + (RowNote(row).Text.Length > 0 ? NoteHeight : 0));
 
@@ -336,6 +412,8 @@ public sealed class CorePanel
         ui.Label(new Vector2(classBox.X + ui.Px(8), classBox.Center.Y), state.ClassName, Theme.TextBright, MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER,
             classBox.Width * 0.6f, Theme.TextScale * 1.15f);
         ui.Label(new Vector2(classBox.Right - ui.Px(8), classBox.Center.Y), state.CoreText, Theme.TextDim, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+        if (ui.IsHovered(classBox) && ClassTip().Length > 0)
+            ui.Hint(ClassTip());
         y += ui.Px(34);
 
         if (IgnorePcu.Shown)
@@ -356,11 +434,7 @@ public sealed class CorePanel
             y += SmallLine;
         }
 
-        var caps = new[]
-        {
-            new Cap("Blocks", state.Blocks, state.MaxBlocks, check?.AddBlocks ?? 0, check?.Attempts.Count(attempt => !attempt.Result.Refused) ?? 0, check?.BlocksFailed ?? 0),
-            new Cap("PCU", state.Pcu, state.MaxPcu, (int)(check?.AddPcu ?? 0), (int)AcceptedPcu(), check?.PcuFailed ?? 0),
-        };
+        var caps = Caps();
         var nameWidth = caps.Max(cap => ui.MeasureText(cap.Name).X) + ui.Px(10);
         var valueWidth = caps.Max(cap => ui.MeasureText(cap.Value).X);
         var deltaWidth = check == null ? 0 : caps.Max(cap => ui.MeasureText(cap.Delta).X) + ui.Px(12);
@@ -402,8 +476,6 @@ public sealed class CorePanel
             y += SmallLine;
         }
     }
-
-    private double AcceptedPcu() => check?.Attempts.Where(attempt => !attempt.Result.Refused).Sum(attempt => attempt.Definition.PCU) ?? 0;
 
     private float CapRow(float left, float right, float y, Cap cap, float nameWidth, float valueWidth, float deltaWidth)
     {

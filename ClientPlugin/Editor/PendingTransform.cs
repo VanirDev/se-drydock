@@ -22,6 +22,9 @@ public enum MoveOutcome
     /// <summary>Other blocks are in the cells the blocks go to.</summary>
     Blocked,
 
+    /// <summary>The ship core mod would punish blocks it moves or turns (<see cref="ShipCores.MoveCoreCheck"/>).</summary>
+    Refused,
+
     /// <summary>Some blocks would end up hanging on nothing, and the game removes them when the editor closes.</summary>
     LosesBlocks,
 
@@ -173,8 +176,14 @@ public abstract class PendingTransform : IDisposable
     /// <summary>Blocks in the way of the blocks where they would go.</summary>
     public List<MySlimBlock> Obstructions { get; } = new List<MySlimBlock>();
 
-    /// <summary>Grids don't split while the editor is open, so only blocks in the way stop it.</summary>
-    public bool CanApply => Outcome is not (MoveOutcome.Blocked or MoveOutcome.Unchanged);
+    /// <summary>Grids don't split while the editor is open, so only blocks in the way and the ship core's rules stop it.</summary>
+    public bool CanApply => Outcome is not (MoveOutcome.Blocked or MoveOutcome.Refused or MoveOutcome.Unchanged);
+
+    /// <summary>
+    /// What applying it does besides moving or copying the blocks, which it waits to be confirmed for (Enter, or
+    /// Apply); null when nothing.
+    /// </summary>
+    public virtual string Warning => null;
 
     /// <summary>The message when it is dropped.</summary>
     public abstract string CancelledMessage { get; }
@@ -184,6 +193,7 @@ public abstract class PendingTransform : IDisposable
     {
         MoveOutcome.Blocked when Obstructions.Count == 0 => Repeats > 1 ? "The copies overlap" : "Overlaps its symmetric copy",
         MoveOutcome.Blocked => $"{Counts.Blocks(Obstructions.Count)} in the way",
+        MoveOutcome.Refused => RefusedStatus,
         MoveOutcome.LosesBlocks => $"{Counts.Blocks(LostBlocks)} would be lost",
         MoveOutcome.Splits => Counts.DisconnectedSections(Disconnected),
         MoveOutcome.Free => "Free",
@@ -191,6 +201,9 @@ public abstract class PendingTransform : IDisposable
     };
 
     protected abstract string UnchangedStatus { get; }
+
+    /// <summary>For <see cref="MoveOutcome.Refused"/>: why, in a few words.</summary>
+    protected virtual string RefusedStatus => string.Empty;
 
     /// <summary>For the message after applying it now: what happens when the editor closes, or null if nothing does.</summary>
     protected string ClosingNote => Outcome switch
@@ -203,7 +216,7 @@ public abstract class PendingTransform : IDisposable
     /// <summary>The colour that stands for the outcome: fine, to be confirmed, or not possible.</summary>
     public Color Color => Outcome switch
     {
-        MoveOutcome.Blocked => Theme.Bad,
+        MoveOutcome.Blocked or MoveOutcome.Refused => Theme.Bad,
         MoveOutcome.Splits or MoveOutcome.LosesBlocks => Theme.Warning,
         MoveOutcome.Free => Theme.Good,
         _ => Theme.Text,
@@ -252,7 +265,15 @@ public abstract class PendingTransform : IDisposable
         Obstructions.AddRange(BlockMover.InTheWay(Grid, targets, Leaving));
         var claimed = new HashSet<Vector3I>();
         Overlaps = targets.SelectMany(CellBox.Cells).Count(cell => !claimed.Add(cell));
-        Outcome = Obstructions.Count > 0 || Overlaps > 0 ? MoveOutcome.Blocked : CheckPieces();
+        Outcome = Obstructions.Count > 0 || Overlaps > 0 ? MoveOutcome.Blocked : CheckCore(CheckPieces());
+    }
+
+    /// <summary>With nothing in the way: the outcome after the ship core's rules, which may refuse it.</summary>
+    protected virtual MoveOutcome CheckCore(MoveOutcome outcome) => outcome;
+
+    /// <summary>Marks what the ship core's rules say about it, under the outlines.</summary>
+    public virtual void DrawCore(ScreenLines lines)
+    {
     }
 
     /// <summary>The blocks that leave their cells (moved blocks), so they are not in the way.</summary>

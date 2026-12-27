@@ -26,35 +26,66 @@ public enum CoreDirection
 public sealed class CoreLimit
 {
     public string Name;
+
+    /// <summary>The group's blocks counted by their weights, as the mod counts blocks placed on the grid itself.</summary>
     public double Current;
+
     public double Max;
-    public bool Deletes;
+
+    /// <summary>The mod's punishment for blocks over the limit: 0 shut off, 1 damage, 2 delete, 3 explode, 4 delete without refund.</summary>
+    public int Punishment;
+
     public bool Hidden;
     public bool OnlyNearLimit;
 
     /// <summary>The directions the blocks may face; empty when any.</summary>
     public CoreDirection[] Directions = Array.Empty<CoreDirection>();
 
+    /// <summary>The most the blocks facing one direction may count, -1 for no limit; <see cref="Budgets"/> overrides it per direction.</summary>
+    public float MaxPerDirection = -1f;
+
+    public readonly Dictionary<CoreDirection, float> Budgets = new Dictionary<CoreDirection, float>();
+
+    /// <summary>What the blocks on the main core's grid count, by the direction they face (<see cref="CoreDirection"/>).</summary>
+    public readonly double[] PerDirection = new double[6];
+
     internal List<ScfBlockType> Types = new List<ScfBlockType>();
     internal List<ScfBlockType> Excluded = new List<ScfBlockType>();
-    private readonly Dictionary<MyDefinitionId, ScfBlockType> matches = new Dictionary<MyDefinitionId, ScfBlockType>();
+    internal Dictionary<MyDefinitionId, ScfBlockType> Matched = new Dictionary<MyDefinitionId, ScfBlockType>();
 
     public bool HasDirections => Directions.Length > 0;
 
+    public bool HasBudgets => MaxPerDirection >= 0f || Budgets.Count > 0;
+
+    /// <summary>The blocks are removed or destroyed over the limit, not only shut off or damaged.</summary>
+    public bool Deletes => Punishment is 2 or 3 or 4;
+
+    /// <summary>What the punishment does to a block, as in "extra blocks are shut off".</summary>
+    public string PunishmentText => Punishment switch
+    {
+        1 => "damaged",
+        2 or 4 => "removed",
+        3 => "blown up",
+        _ => "shut off",
+    };
+
     public LimitState State => CoreLimits.StateOf(Current, Max);
+
+    /// <summary>The most the blocks facing the direction may count, -1 for no limit.</summary>
+    public float MaxFor(CoreDirection direction) => Budgets.TryGetValue(direction, out var max) ? max : MaxPerDirection;
 
     /// <summary>How much one such block counts toward the limit, 0 if it doesn't; the mod's first matching type wins.</summary>
     public double WeightOf(MyDefinitionId id) => Match(id)?.CountWeight ?? 0;
 
     internal ScfBlockType Match(MyDefinitionId id)
     {
-        if (matches.TryGetValue(id, out var match))
+        if (Matched.TryGetValue(id, out var match))
             return match;
 
         var typeId = CoreLimits.TypeIdOf(id);
         var subtypeId = id.SubtypeName ?? string.Empty;
         match = Excluded.Any(type => Matches(type, typeId, subtypeId)) ? null : Types.FirstOrDefault(type => Matches(type, typeId, subtypeId));
-        matches[id] = match;
+        Matched[id] = match;
         return match;
     }
 
@@ -81,7 +112,7 @@ public enum LimitState
 
 /// <summary>
 /// What the Ship Core Framework allows the focused grid's group (the grid with its subgrids): the core that applies
-/// (or the class for grids without one), the block and PCU caps, and every block limit with its use.
+/// (or the class for grids without one), the block, PCU and mass caps, and every block limit with its use.
 /// </summary>
 public sealed class CoreState
 {
@@ -94,11 +125,37 @@ public sealed class CoreState
     /// <summary>An admin who ignores PCU limits places blocks without the mod's checks.</summary>
     public bool AdminBypass;
 
+    /// <summary>
+    /// The mod leaves the group's blocks alone when it checks the whole group: the group has no owner, or its owner
+    /// is the local admin who ignores PCU limits.
+    /// </summary>
+    public bool Ignored;
+
     public int Blocks;
     public int MaxBlocks;
     public int Pcu;
     public int MaxPcu;
+
+    /// <summary>The blocks' dry mass in kg, as the mod adds it up.</summary>
+    public double Mass;
+
+    public float MaxMass;
     public List<CoreLimit> Limits = new List<CoreLimit>();
+
+    /// <summary>The main core, null without a core. New cores must be turned the same way as it.</summary>
+    public MySlimBlock MainCore;
+
+    /// <summary>The subtypes of the group's core blocks.</summary>
+    public readonly HashSet<string> CoreSubtypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How many backup cores the class allows, 0 or less for any number.</summary>
+    public int MaxBackupCores;
+
+    /// <summary>Below this many blocks the mod shuts off the blocks its limits cover, after a grace time; 0 or less for none.</summary>
+    public int MinBlocks;
+
+    /// <summary>The mod's mobility type of the class: 0 stations, 1 ships, 2 both.</summary>
+    public int Mobility = 2;
 
     /// <summary>The block the directions are relative to: the main core, or a cockpit while there is no core.</summary>
     public MySlimBlock Reference;
@@ -111,6 +168,12 @@ public sealed class CoreState
 
     public bool Enforced => !Deactivated && !AdminBypass;
 
+    /// <summary>
+    /// The mod punishes the group's blocks that break a limit when it checks the whole group, which it does after
+    /// blocks are moved within a grid or merged into one.
+    /// </summary>
+    public bool Punishes => !Deactivated && !Ignored;
+
     public string CoreText => !HasCore ? "no core" : Cores <= 1 ? "1 core" : Cores == 2 ? "main + 1 backup" : $"main + {Cores - 1} backups";
 
     public int Over => Limits.Count(limit => limit.State == LimitState.Over);
@@ -119,7 +182,9 @@ public sealed class CoreState
 
 /// <summary>
 /// The focused group's <see cref="CoreState"/>, read from the mod's API at most every few frames, and the mod's
-/// configuration (block groups and core types), read once per session.
+/// configuration (block groups and core types), read once per session. The blocks are counted here rather than taken
+/// from the mod's numbers, which leave out blocks an admin placed while ignoring limits until the mod counts again,
+/// and include ships docked by connector, which its check of a new block doesn't.
 /// </summary>
 public static class CoreLimits
 {
@@ -128,7 +193,8 @@ public static class CoreLimits
 
     private static ScfConfig config;
     private static Dictionary<string, ScfBlockGroup> groups;
-    private static Dictionary<string, string> coreClasses;
+    private static Dictionary<string, ScfCore> cores;
+    private static readonly Dictionary<string, Dictionary<MyDefinitionId, ScfBlockType>> MatchCache = new Dictionary<string, Dictionary<MyDefinitionId, ScfBlockType>>();
     private static readonly Dictionary<MyCubeGrid, (CoreState State, int Frame, int Blocks)> Cached = new Dictionary<MyCubeGrid, (CoreState, int, int)>();
     private static int frame;
 
@@ -136,7 +202,8 @@ public static class CoreLimits
     {
         config = null;
         groups = null;
-        coreClasses = null;
+        cores = null;
+        MatchCache.Clear();
         Cached.Clear();
     }
 
@@ -173,10 +240,16 @@ public static class CoreLimits
     }
 
     /// <summary>The class a core block makes a grid without one, or null when the block isn't a core.</summary>
-    public static string ClassOf(MyCubeBlockDefinition definition)
+    public static string ClassOf(MyCubeBlockDefinition definition) => CoreOf(definition)?.UniqueName;
+
+    /// <summary>The core a core block stands for, or null when the block isn't a core.</summary>
+    public static ScfCore CoreOf(MyCubeBlockDefinition definition) => definition == null ? null : CoreOf(definition.Id.SubtypeName);
+
+    /// <summary>The core a block subtype stands for, or null when it isn't a core.</summary>
+    public static ScfCore CoreOf(string subtype)
     {
         EnsureConfig();
-        return definition != null && coreClasses != null && coreClasses.TryGetValue(definition.Id.SubtypeName ?? string.Empty, out var name) ? name : null;
+        return cores != null && cores.TryGetValue(subtype ?? string.Empty, out var core) ? core : null;
     }
 
     public static LimitState StateOf(double current, double max)
@@ -211,11 +284,14 @@ public static class CoreLimits
                 groups[group.Name.Trim()] = group;
         }
 
-        coreClasses = new Dictionary<string, string>(StringComparer.Ordinal);
+        cores = new Dictionary<string, ScfCore>(StringComparer.OrdinalIgnoreCase);
         foreach (var core in config.ShipCores ?? Array.Empty<ScfCore>())
         {
             if (!string.IsNullOrEmpty(core?.SubtypeId))
-                coreClasses[core.SubtypeId] = core.UniqueName ?? core.SubtypeId;
+            {
+                core.UniqueName ??= core.SubtypeId;
+                cores[core.SubtypeId] = core;
+            }
         }
     }
 
@@ -234,38 +310,54 @@ public static class CoreLimits
         {
             Grid = grid,
             ClassName = core.UniqueName,
-            HasCore = !string.IsNullOrEmpty(core.SubtypeId) && coreClasses.ContainsKey(core.SubtypeId),
+            HasCore = !string.IsNullOrEmpty(core.SubtypeId) && cores.ContainsKey(core.SubtypeId),
             Deactivated = core.IsDeactivated,
             AdminBypass = IsAdminBypass(),
             MaxBlocks = core.MaxBlocks,
             MaxPcu = core.MaxPCU,
+            MaxMass = core.MaxMass,
+            MaxBackupCores = core.MaxBackupCores,
+            MinBlocks = core.MinBlocks,
+            Mobility = core.MobilityType,
             SubgridDirectionsBlocked = config.BlockDirectionalPlacementOnSubgrids,
         };
 
         state.GroupGrids.AddRange((IEnumerable<MyCubeGrid>)MyCubeGridGroups.Static?.Mechanical.GetGroupNodes(grid) ?? new[] { grid });
-        MySlimBlock mainCore = null;
+        var counts = new Dictionary<MyDefinitionId, int>();
         MySlimBlock cockpit = null;
         foreach (var member in state.GroupGrids)
         {
             state.Blocks += member.BlocksCount;
             state.Pcu += member.BlocksPCU;
-            foreach (var fat in member.GetFatBlocks())
+            foreach (var block in member.GetBlocks())
             {
-                var subtype = fat.BlockDefinition.Id.SubtypeName ?? string.Empty;
-                if (coreClasses.ContainsKey(subtype))
+                var definition = block.BlockDefinition;
+                counts[definition.Id] = counts.TryGetValue(definition.Id, out var count) ? count + 1 : 1;
+                state.Mass += definition.Mass;
+                if (block.FatBlock == null)
+                    continue;
+
+                var subtype = definition.Id.SubtypeName ?? string.Empty;
+                if (cores.ContainsKey(subtype))
                 {
                     state.Cores++;
-                    if (subtype == core.SubtypeId && (mainCore == null || (member == grid && mainCore.CubeGrid != grid)))
-                        mainCore = fat.SlimBlock;
+                    state.CoreSubtypes.Add(subtype);
+                    if (string.Equals(subtype, core.SubtypeId, StringComparison.OrdinalIgnoreCase) && (state.MainCore == null || (member == grid && state.MainCore.CubeGrid != grid)))
+                        state.MainCore = block;
                 }
-                else if (fat is MyShipController controller && (cockpit == null || controller.IsMainCockpit))
+                else if (block.FatBlock is MyShipController controller && (cockpit == null || controller.IsMainCockpit))
                 {
-                    cockpit = fat.SlimBlock;
+                    cockpit = block;
                 }
             }
         }
 
-        state.Reference = state.HasCore ? mainCore : cockpit;
+        if (!state.HasCore)
+            state.MainCore = null;
+        state.Reference = state.MainCore ?? cockpit;
+
+        var owner = (state.MainCore?.CubeGrid ?? grid).BigOwners.FirstOrDefault();
+        state.Ignored = owner == 0 || (state.AdminBypass && owner == MySession.Static?.LocalPlayerId);
 
         foreach (var data in core.BlockLimits ?? Array.Empty<ScfBlockLimit>())
         {
@@ -279,15 +371,21 @@ public static class CoreLimits
             var limit = new CoreLimit
             {
                 Name = data.Name,
-                Current = used.Current,
                 Max = used.Max,
-                Deletes = data.PunishmentType == 2 || data.PunishmentType == 4,
+                Punishment = data.PunishmentType,
                 Hidden = data.LimitVisibility == 2,
                 OnlyNearLimit = data.LimitVisibility == 1,
                 Directions = (data.AllowedDirections ?? Array.Empty<int>()).Contains((int)CoreDirection.Any)
                     ? Array.Empty<CoreDirection>()
                     : (data.AllowedDirections ?? Array.Empty<int>()).Select(direction => (CoreDirection)direction).ToArray(),
+                MaxPerDirection = data.MaxCountPerDirection,
             };
+
+            foreach (var budget in data.DirectionBudgets ?? Array.Empty<ScfDirectionBudget>())
+            {
+                if (budget != null && budget.Direction is >= 0 and < 6)
+                    limit.Budgets[(CoreDirection)budget.Direction] = budget.MaxCount;
+            }
 
             foreach (var name in data.BlockGroupNames ?? Array.Empty<string>())
             {
@@ -301,10 +399,28 @@ public static class CoreLimits
                     limit.Excluded.AddRange(group.BlockTypes.Where(type => type != null));
             }
 
+            // Which block types count toward a limit only changes with the configuration
+            var cacheKey = $"{core.SubtypeId}\n{core.UniqueName}\n{data.Name}";
+            if (!MatchCache.TryGetValue(cacheKey, out limit.Matched))
+                MatchCache[cacheKey] = limit.Matched = new Dictionary<MyDefinitionId, ScfBlockType>();
+
+            foreach (var pair in counts)
+                limit.Current += pair.Value * limit.WeightOf(pair.Key);
+
+            if (limit.HasBudgets && state.Reference != null)
+            {
+                foreach (var block in state.Reference.CubeGrid.GetBlocks())
+                {
+                    var match = limit.Match(block.BlockDefinition.Id);
+                    if (match != null && match.CountWeight > 0)
+                        limit.PerDirection[(int)FacingOf(state.Reference.Orientation, block.Orientation, match.PrimaryDirection)] += match.CountWeight;
+                }
+            }
+
             state.Limits.Add(limit);
         }
 
-        state.Key = $"{state.ClassName} {state.Cores} {state.Deactivated} {state.AdminBypass} {state.Blocks} {state.MaxBlocks} {state.Pcu} {state.MaxPcu} " +
+        state.Key = $"{state.ClassName} {state.Cores} {state.Deactivated} {state.AdminBypass} {state.Ignored} {state.Blocks} {state.MaxBlocks} {state.Pcu} {state.MaxPcu} {state.Mass:0} " +
                     string.Join(",", state.Limits.Select(limit => $"{limit.Current:0.###}/{limit.Max:0.###}"));
         return state;
     }
@@ -362,5 +478,13 @@ public static class CoreLimits
         }
 
         return best;
+    }
+
+    /// <summary>The world directions a block's forward and up point to, turned as <paramref name="orientation"/> on the grid.</summary>
+    public static (Vector3D Forward, Vector3D Up) WorldAxes(MyCubeGrid grid, MyBlockOrientation orientation)
+    {
+        var world = grid.WorldMatrix;
+        return (Vector3D.TransformNormal((Vector3D)Base6Directions.GetVector(orientation.Forward), world),
+            Vector3D.TransformNormal((Vector3D)Base6Directions.GetVector(orientation.Up), world));
     }
 }

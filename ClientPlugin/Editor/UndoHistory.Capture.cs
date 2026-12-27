@@ -99,6 +99,10 @@ public static partial class UndoHistory
 
         public bool HasChanges => order.Count > 0;
 
+        /// <summary>The step has changed the block at this min, or made the grid.</summary>
+        public bool Touched(MyCubeGrid grid, Vector3I min) =>
+            created.ContainsKey(grid.EntityId) || (grids.TryGetValue(grid.EntityId, out var log) && log.Start.ContainsKey(min));
+
         /// <summary>Counts a frame; true once the step is over (no change for a while).</summary>
         public bool Tick() => ++quietFrames > waitFrames;
 

@@ -91,7 +91,7 @@ public static class HandCheck
         if (!state.Enforced)
         {
             var budget = new CoreBudget(state);
-            foreach (var attempt in attempts)
+            foreach (var attempt in attempts.Where(attempt => !attempt.Result.Refused))
             {
                 if (budget.TakeAnyway(attempt.Definition, attempt.Orientation, grid).Refused)
                     Mark(attempt, OverCells, OverCopies);
@@ -138,6 +138,9 @@ public static class CoreGate
 {
     /// <summary>Shows a message in the editor; set while the editor is open.</summary>
     public static Action<string> Notify;
+
+    /// <summary>Adds a note after the editor's current message, set while the editor is open.</summary>
+    public static Action<string> NotifyAfter;
 
     public static bool AllowLocations(MyCubeGrid grid, HashSet<MyCubeGrid.MyBlockLocation> locations)
     {
@@ -226,15 +229,34 @@ public static class CoreGate
             Tell(state, refused, total, first);
     }
 
-    /// <summary>The group's state when its limits apply to what the editor places now, else null.</summary>
-    private static CoreState Gated(MyCubeGrid grid)
+    /// <summary>
+    /// Why the mod would refuse blocks an undo or redo puts back on <paramref name="grid"/> after taking
+    /// <paramref name="removed"/> off it, null if it wouldn't.
+    /// </summary>
+    public static string RestoreRefusal(MyCubeGrid grid, IEnumerable<MyObjectBuilder_CubeBlock> removed, IEnumerable<MyObjectBuilder_CubeBlock> added)
     {
-        if (!DrydockController.IsOpen || !ScfApi.IsLoaded)
+        var state = Gated(grid);
+        if (state == null)
             return null;
 
-        var state = CoreLimits.Fresh(grid);
-        return state is { Enforced: true } ? state : null;
+        var budget = new CoreBudget(state);
+        foreach (var builder in removed)
+            budget.Release(MyDefinitionManager.Static.GetCubeBlockDefinition(builder.GetId()), (MyBlockOrientation)builder.BlockOrientation, grid);
+        foreach (var builder in added)
+        {
+            var result = budget.Take(MyDefinitionManager.Static.GetCubeBlockDefinition(builder.GetId()), (MyBlockOrientation)builder.BlockOrientation, grid);
+            if (result.Refused)
+                return result.Text(state);
+        }
+
+        return null;
     }
+
+    /// <summary>
+    /// The group's state while the editor places blocks on a world with the mod, else null. While the limits are off
+    /// only the core rules apply (<see cref="CoreBudget.Take"/>).
+    /// </summary>
+    private static CoreState Gated(MyCubeGrid grid) => DrydockController.IsOpen && ScfApi.IsLoaded ? CoreLimits.Fresh(grid) : null;
 
     private static void Tell(CoreState state, int refused, int total, Refusal reason)
     {

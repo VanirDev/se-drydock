@@ -1,5 +1,6 @@
 using ClientPlugin.Editor;
 using HarmonyLib;
+using Sandbox;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Cube;
 using VRage.Game.Entity;
@@ -56,6 +57,16 @@ public static class UndoHooksPatch
     [HarmonyPatch(typeof(MyCubeGrid), "RemoveBlockByCubeBuilder")]
     // ReSharper disable once UnusedMember.Local
     private static void RemoveBlockByCubeBuilderFinalizer() => UndoHistory.RemovingByBuilder = false;
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(MySandboxGame), nameof(MySandboxGame.ProcessInvoke))]
+    // ReSharper disable once UnusedMember.Local
+    private static void ProcessInvokePrefix() => UndoHistory.InvokeDepth++;
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(MySandboxGame), nameof(MySandboxGame.ProcessInvoke))]
+    // ReSharper disable once UnusedMember.Local
+    private static void ProcessInvokeFinalizer() => UndoHistory.InvokeDepth--;
 
     /// <summary>A grid merging into another goes away without closing the usual way (MoveBlocksAndClose).</summary>
     [HarmonyPrefix]

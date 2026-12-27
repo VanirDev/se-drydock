@@ -137,6 +137,13 @@ public static partial class UndoHistory
 
         if (capture != null && held == 0 && capture.Tick())
             Commit();
+
+        // After the step that set the mod off has closed, so the note follows that step's own message
+        if (modRemoved > 0 && capture == null)
+        {
+            ShipCores.CoreGate.NotifyAfter?.Invoke($"The ship core removed {Counts.Blocks(modRemoved)} over its limits");
+            modRemoved = 0;
+        }
     }
 
     /// <summary>Closes the step being recorded, so what comes next is a step of its own. A step without changes is dropped.</summary>
@@ -218,6 +225,15 @@ public static partial class UndoHistory
                 return false;
             }
 
+            // Blocks the ship core mod would remove again at once are not put back, and the step stays
+            var refusal = records.Select(record => record.CoreRefusal(undo)).FirstOrDefault(text => text != null);
+            if (refusal != null)
+            {
+                from.Add(step);
+                message = $"Can't {(undo ? "undo" : "redo")} \"{step.Name}\". {refusal}";
+                return false;
+            }
+
             var failed = 0;
             foreach (var record in records)
             {
@@ -285,10 +301,42 @@ public static partial class UndoHistory
         set => removingByBuilder = value;
     }
 
+    // Blocks the ship core mod removed since the last frame
+    private static int modRemoved;
+
+    /// <summary>The game is running work queued with InvokeOnGameThread, which is how the ship core mod removes blocks.</summary>
+    internal static int InvokeDepth;
+
+    /// <summary>
+    /// The ship core mod is removing a block the step being recorded hasn't touched: a punishment, which isn't a step
+    /// of its own, since undoing it would only have the mod remove the block again. A block the step just added that
+    /// the mod refuses is recorded as usual, so the step stays as the grid is.
+    /// </summary>
+    private static bool IsModRemoval(MyCubeGrid grid, MySlimBlock block)
+    {
+        var mod = ShipCores.ScfApi.Assembly;
+        if (mod == null || InvokeDepth == 0 || capture?.Touched(grid, block.Min) == true)
+            return false;
+
+        return new System.Diagnostics.StackTrace(false).GetFrames()?.Any(each => each.GetMethod()?.DeclaringType?.Assembly == mod) == true;
+    }
+
     internal static void OnRemoving(MyCubeGrid grid, MySlimBlock block)
     {
         if (!Watched(grid))
             return;
+
+        if (IsModRemoval(grid, block))
+        {
+            modRemoved++;
+            if (!grid.IsBlockTrasferInProgress)
+            {
+                using (Suppress())
+                    Subassemblies.Removing(grid, block);
+            }
+
+            return;
+        }
 
         Current.Removing(grid, block, removingByBuilder);
         BuilderEdits.OnBlockRemoving(grid, block, removingByBuilder);

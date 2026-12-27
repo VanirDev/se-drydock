@@ -25,6 +25,12 @@ public sealed class MessageBar
         until = Now + milliseconds;
     }
 
+    /// <summary>Adds <paramref name="text"/> after the message shown, or shows it alone when none is.</summary>
+    public void Append(string text, Color color, int milliseconds = 2500)
+    {
+        Show(message != null && until > Now ? $"{message}. {text}" : text, color, milliseconds);
+    }
+
     /// <summary>The message, if one is shown, with its bottom centre at <paramref name="bottomCenter"/>.</summary>
     public void Draw(Ui ui, Vector2 bottomCenter)
     {
