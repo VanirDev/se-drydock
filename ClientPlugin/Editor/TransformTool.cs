@@ -20,7 +20,8 @@ public enum EditTool
 /// <summary>
 /// The Select, Move and Rotate tools: the selection box whose faces grow and shrink the selection, the gizmo that
 /// moves and turns it, and the move the gizmo makes. A move that ends somewhere free is applied on release; one that
-/// ends blocked waits to be moved on or cancelled (Esc).
+/// ends blocked waits to be moved on or cancelled (Esc), and one with a warning (<see cref="PendingTransform.Warning"/>)
+/// waits to be applied (Enter, or Apply) or cancelled.
 /// <para>
 /// A Ctrl + drag of the gizmo starts array mode instead: a see-through copy that the gizmo moves and turns, in either
 /// tool, and further copies each moved and turned the same way from the one before (<see cref="ArrayBox"/>). Nothing
@@ -219,7 +220,10 @@ public sealed class TransformTool
 
         if (move != null)
         {
-            ShowMessage(Array != null ? "Confirm the array (Enter) or cancel it (Esc) first" : "Move it somewhere free first, or cancel it (Esc)", Color.OrangeRed);
+            var waiting = Array != null ? "Confirm the array (Enter) or cancel it (Esc) first"
+                : move is { CanApply: true, Warning: not null } ? "Apply the move (Enter) or cancel it (Esc) first"
+                : "Move it somewhere free first, or cancel it (Esc)";
+            ShowMessage(waiting, Color.OrangeRed);
             return true;
         }
 
@@ -258,6 +262,10 @@ public sealed class TransformTool
                 ConfirmArray();
             else
                 ArrayBox.HandleKeys(input, array);
+        }
+        else if (move is { CanApply: true, Warning: not null } && !gizmo.IsDragging && input.IsNewKeyPressed(MyKeys.Enter))
+        {
+            ApplyMove();
         }
 
         return move != null;
@@ -361,7 +369,14 @@ public sealed class TransformTool
             case MoveOutcome.Free:
             case MoveOutcome.Splits:
             case MoveOutcome.LosesBlocks:
-                ApplyMove();
+                if (move.Warning != null)
+                    ShowMessage("Enter applies the move, Esc cancels it", Theme.Accent, 4000);
+                else
+                    ApplyMove();
+                break;
+            case MoveOutcome.Refused:
+                if (startedByDrag)
+                    ShowMessage("Drag or turn it on to finish the move. Esc cancels", Theme.Accent, 4000);
                 break;
             default:
                 if (startedByDrag)
@@ -441,7 +456,10 @@ public sealed class TransformTool
         if (IsVolumeShown)
             volume.DrawBox(lines);
         if (move != null)
+        {
             DrawMoveTarget(lines);
+            move.DrawCore(lines);
+        }
     }
 
     /// <summary>The handles in the world, and where a waiting move puts the blocks.</summary>
@@ -488,13 +506,18 @@ public sealed class TransformTool
         // Confirm and Cancel in the box end it while it is drawn. A drag starts where it started, which is nothing to
         // warn about yet.
         var unchangedInDrag = pending.Outcome == MoveOutcome.Unchanged && gizmo.IsDragging;
-        if (move == pending && pending.Outcome != MoveOutcome.Free && !unchangedInDrag)
+        if (move == pending && pending.CanApply && pending.Warning != null)
+            top = MessageBar.DrawLine(ui, pending.Warning, Theme.Warning, new Vector2(bottomCenter.X, top - gap));
+        else if (move == pending && pending.Outcome != MoveOutcome.Free && !unchangedInDrag)
             top = MessageBar.DrawLine(ui, pending.Status, pending.Color, new Vector2(bottomCenter.X, top - gap));
 
         return top - gap;
     }
 
-    /// <summary>A blocked move waiting to be dragged on: Cancel, with the bottom centre at <paramref name="bottomCenter"/>. Returns its top.</summary>
+    /// <summary>
+    /// A move waiting to be dragged on, or to be applied after its warning: Apply when it can be, and Cancel, with the
+    /// bottom centre at <paramref name="bottomCenter"/>. Returns its top.
+    /// </summary>
     private float DrawMoveBox(PendingTransform pending, Vector2 bottomCenter)
     {
         var padding = ui.Px(4);
@@ -502,7 +525,9 @@ public sealed class TransformTool
         var label = "Move";
         var labelWidth = ui.MeasureText(label).X;
         var cancelWidth = ui.ToolButtonWidth("Cancel");
-        var width = 2 * padding + ui.Px(10) + labelWidth + ui.Px(16) + cancelWidth;
+        var canApply = pending.CanApply && pending.Warning != null;
+        var applyWidth = canApply ? ui.ToolButtonWidth("Apply") + ui.Px(4) : 0;
+        var width = 2 * padding + ui.Px(10) + labelWidth + ui.Px(16) + applyWidth + cancelWidth;
         var height = rowHeight + 2 * padding;
         var rect = new RectangleF(bottomCenter.X - width / 2, bottomCenter.Y - height, width, height);
         ui.Panel(rect);
@@ -512,6 +537,8 @@ public sealed class TransformTool
         var x = rect.Right - padding - cancelWidth;
         if (ui.ToolButton(new RectangleF(x, rect.Y + padding, cancelWidth, rowHeight), "Cancel", hint: "Put the blocks back (Esc)"))
             TryCancel();
+        if (canApply && ui.ToolButton(new RectangleF(x - applyWidth, rect.Y + padding, applyWidth - ui.Px(4), rowHeight), "Apply", hint: "Move the blocks (Enter)"))
+            ApplyMove();
 
         return rect.Y;
     }

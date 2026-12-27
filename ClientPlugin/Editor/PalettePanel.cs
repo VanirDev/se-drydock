@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using ClientPlugin.Editor.ShipCores;
 using ClientPlugin.UI;
 using Sandbox.Definitions;
 using VRage.Input;
@@ -12,7 +13,8 @@ namespace ClientPlugin.Editor;
 /// <summary>
 /// Left side panel with the contents of the game's G menu: Home, the categories in the game's order, and the same
 /// tiles in the same order, ten to a row. Tiles can be clicked to build with that block or dragged onto the toolbar.
-/// Enter puts the keyboard in the search box, and Enter there takes the first block found.
+/// Enter puts the keyboard in the search box, and Enter there takes the first block found. With the Ship Core
+/// Framework, the tiles show what one more of their block does to the core limits (<see cref="BlockMarks"/>).
 /// </summary>
 public sealed class PalettePanel
 {
@@ -167,14 +169,14 @@ public sealed class PalettePanel
                     continue;
 
                 var isSelected = entry.Block != null && BuilderBlocks.IsInHand(entry.Block);
-                var hint = entry.Definition.DisplayNameText;
-                if (entry.Block == null)
-                    hint += " (not usable in Drydock)";
+                var mark = BlockMarks.Of(entry.Block);
+                var hint = entry.Block == null ? $"{entry.Definition.DisplayNameText} (not usable in Drydock)" : mark.Tooltip(entry.Definition.DisplayNameText);
 
                 // Click to build with the block, or drag the tile onto a toolbar slot
                 var isNew = entry.NewContent?.IsNewContent() == true;
-                if (ui.TextureTile(rect, entry.Icons, entry.SubIcon, entry.DlcIcon, entry.Enabled, isSelected, hint, isNew))
+                if (ui.TextureTile(rect, entry.Icons, entry.SubIcon, entry.DlcIcon, entry.Enabled, isSelected, hint, isNew, BlockMarks.IconMask(mark.Kind)))
                     ui.OfferDrag(entry.Definition, entry.Icons);
+                BlockMarks.Draw(ui, rect, mark.Kind);
 
                 // Like the G menu: hovering a tile without variants marks it as seen, a click marks the whole group
                 if (isNew && !entry.NewContent.HasBlockVariants && !ui.IsDragging && ui.IsHovered(rect))

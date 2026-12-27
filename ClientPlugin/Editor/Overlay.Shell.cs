@@ -377,6 +377,9 @@ public static partial class Overlay
     /// <summary>What will be removed, or a copy that won't fit.</summary>
     public static readonly Color RemovalColor = new Color(255, 60, 50);
 
+    /// <summary>A block placed though it goes over a ship core limit, while the limits are off.</summary>
+    private static readonly Color OverColor = ClientPlugin.UI.Theme.Warning;
+
     /// <summary>A box around cells of the grid, for more cells than a ghost is drawn for.</summary>
     public static void DrawGhostBox(ScreenLines lines, MyCubeGrid grid, ICollection<Vector3I> cells, Color color)
     {

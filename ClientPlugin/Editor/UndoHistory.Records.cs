@@ -43,6 +43,9 @@ public static partial class UndoHistory
 
         /// <summary>Applies it, returns how many blocks failed.</summary>
         public abstract int Apply(bool undo, List<MySlimBlock> affected);
+
+        /// <summary>Why the ship core mod would refuse blocks applying it puts back on a grid that stays, null if it wouldn't.</summary>
+        public virtual string CoreRefusal(bool undo) => null;
     }
 
     /// <summary>
@@ -106,6 +109,16 @@ public static partial class UndoHistory
                 return $"something is in the way of {grid.DisplayName}'s blocks";
 
             return null;
+        }
+
+        public override string CoreRefusal(bool undo)
+        {
+            var add = undo ? Before : After;
+            if (add.Count == 0)
+                return null;
+
+            var remove = undo ? After : Before;
+            return ShipCores.CoreGate.RestoreRefusal(FindGrid(GridId), remove.Select(saved => saved.Builder), add.Select(saved => saved.Builder));
         }
 
         public override int Apply(bool undo, List<MySlimBlock> affected)

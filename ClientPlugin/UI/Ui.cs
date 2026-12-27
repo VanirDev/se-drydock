@@ -218,7 +218,7 @@ public sealed class Ui
     public bool IsFocused(string id) => focusedId == id;
 
     /// <summary>Shows the tooltip next to the mouse, or with its top left corner at <paramref name="at"/>.</summary>
-    public void Hint(string text, Vector2? at = null)
+    public void Hint(Tooltip text, Vector2? at = null)
     {
         tooltip = text;
         tooltipAt = at;
@@ -668,21 +668,25 @@ public sealed class Ui
         return track;
     }
 
-    /// <summary>A check box with a label. Returns the new value.</summary>
-    public bool Checkbox(RectangleF rect, string label, bool value, string hint = null)
+    /// <summary>
+    /// A check box with a label, in <paramref name="color"/> if given. A disabled one is faded and can't be changed,
+    /// but shows its tooltip. Returns the new value.
+    /// </summary>
+    public bool Checkbox(RectangleF rect, string label, bool value, string hint = null, bool enabled = true, Color? color = null)
     {
         var hovered = Interact(rect, hint);
+        var active = hovered && enabled;
         var box = Px(14);
         var boxRect = new RectangleF(rect.X, rect.Center.Y - box / 2, box, box);
-        Fill(boxRect, hovered ? Theme.ButtonHover : Theme.Button);
-        Outline(boxRect, value ? Theme.AccentDim : hovered ? Theme.BorderHover : Theme.Border);
+        Fill(boxRect, active ? Theme.ButtonHover : Theme.Button);
+        Outline(boxRect, value ? Theme.AccentDim : active ? Theme.BorderHover : Theme.Border);
         if (value)
-            Fill(new RectangleF(boxRect.X + Px(3), boxRect.Y + Px(3), box - Px(6), box - Px(6)), Theme.Accent);
+            Fill(new RectangleF(boxRect.X + Px(3), boxRect.Y + Px(3), box - Px(6), box - Px(6)), enabled ? Theme.Accent : Theme.AccentDim);
 
-        Label(new Vector2(boxRect.Right + Px(8), rect.Center.Y), label, hovered ? Theme.TextBright : Theme.Text,
+        Label(new Vector2(boxRect.Right + Px(8), rect.Center.Y), label, !enabled ? Theme.TextFaint : color ?? (hovered ? Theme.TextBright : Theme.Text),
             MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
 
-        return hovered && MyInput.Static.IsNewLeftMousePressed() ? !value : value;
+        return active && MyInput.Static.IsNewLeftMousePressed() ? !value : value;
     }
 
     /// <summary>A list row with a left aligned label, optionally with the game's "new content" marker. Returns true when clicked.</summary>
@@ -725,16 +729,16 @@ public sealed class Ui
 
     /// <summary>
     /// A tile like the G menu's: icon layers, the variant marker at the top right and a DLC icon at the bottom right
-    /// (placed as MyGuiControlGrid places them). Disabled tiles are dimmed but still report presses.
-    /// Returns true on the frame the tile is pressed.
+    /// (placed as MyGuiControlGrid places them). Disabled tiles are dimmed but still report presses. The icons are
+    /// multiplied by <paramref name="iconMask"/>, like a grid item's icon colour mask. Returns true on the frame the tile is pressed.
     /// </summary>
-    public bool TextureTile(RectangleF rect, string[] icons, string subIcon, string cornerIcon, bool enabled, bool selected, string hint,
-        bool isNew = false)
+    public bool TextureTile(RectangleF rect, string[] icons, string subIcon, string cornerIcon, bool enabled, bool selected, Tooltip hint,
+        bool isNew = false, Vector4? iconMask = null)
     {
         var hovered = Interact(rect, hint);
         Fill(rect, isNew && !hovered ? Theme.ButtonNew : ButtonColor(hovered, false));
 
-        var tint = enabled ? Color.White : Color.White * 0.35f;
+        var tint = new Color(iconMask ?? Vector4.One) * (enabled ? 1f : 0.35f);
         TextureLayers(rect, icons, tint);
 
         var size = rect.Width / 3;

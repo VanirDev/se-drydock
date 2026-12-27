@@ -156,7 +156,11 @@ public static class CopyPaste
 
         HandleRotationInput(component, context);
 
-        if (mouseOverWorld && input.IsNewLeftMousePressed())
+        if (mouseOverWorld && input.IsNewLeftMousePressed() && PasteGhosts.Refused is { } refused)
+        {
+            ShipCores.CoreGate.Notify?.Invoke($"Not pasted. {refused}");
+        }
+        else if (mouseOverWorld && input.IsNewLeftMousePressed())
         {
             // The grids the paste may merge into: the one the preview snapped to, and those it touches
             var clipboard = component.Clipboard;
@@ -253,7 +257,7 @@ public static class CopyPaste
 
     /// <summary>
     /// In symmetry mode, a paste onto a grid gets its symmetric copies, in the paste's undo step. Copies that don't
-    /// fit (the paste has landed already) are left out and counted.
+    /// fit (the paste has landed already) are left out and counted, and so are those the ship core limits refuse.
     /// </summary>
     private static void AddSymmetricCopies(List<MySlimBlock> pasted)
     {
@@ -261,7 +265,9 @@ public static class CopyPaste
         if (grid == null || pasted.Any(block => block.CubeGrid != grid))
             return;
 
-        foreach (var set in SymmetricCopies.Symmetric(grid, pasted))
+        var sets = SymmetricCopies.Symmetric(grid, pasted);
+        ShipCores.CoreGate.FilterCopies(grid, sets, pasted.Count);
+        foreach (var set in sets)
         {
             var newMins = new Dictionary<Vector3I, Vector3I>();
             pasteSymmetric += SymmetricCopies.Add(grid, set, CellTransform.Identity, newMins, ref pasteSkipped).Count;
