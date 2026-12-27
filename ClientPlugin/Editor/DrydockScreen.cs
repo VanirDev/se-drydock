@@ -615,6 +615,7 @@ public sealed class DrydockScreen : MyModScreen
         subassemblies.Draw(lines);
         paint.Draw(lines);
         side.DrawWorld(lines);
+        corePanel.DrawWorld(lines);
         PasteGhosts.Draw(lines);
         BuilderEdits.Draw(lines);
         eyedropper.Draw(lines);
@@ -633,6 +634,7 @@ public sealed class DrydockScreen : MyModScreen
 
         // After BuilderEdits, which checks the block in hand against the core limits
         corePanel.Update(focus.Grid);
+        corePanel.DrawWeights();
 
         // On top of everything in the world, under the editor's panels
         cameraControls.DrawPivot(ui);

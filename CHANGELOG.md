@@ -24,6 +24,7 @@ An `## [Unreleased]` section is left out of the editor until it gets a version.
 - Moves and turns are checked against the ship core: one that would break a rule of the core waits as a red preview with the reason, and one after which the mod would act on blocks over a limit already waits with a warning, applied with Apply or Enter
 - Arrays leave out the copies the ship core would refuse, and pastes onto a grid with a ship core land whole or not at all, with a warning when the mod would act on blocks over a limit already
 - Undo refuses a step that would bring back blocks the ship core refuses, and says why
+- Hovering a limit in the ship core panel outlines the blocks that count toward it in yellow, each marked with what it counts toward the limit, such as +4
 
 ### Changed
 

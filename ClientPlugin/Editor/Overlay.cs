@@ -33,7 +33,7 @@ public static partial class Overlay
 
     private static readonly Color ObstructionColor = new Color(255, 60, 50);
 
-    private static readonly Color FindColor = new Color(255, 240, 120);
+    internal static readonly Color FindColor = new Color(255, 240, 120);
 
     /// <summary>
     /// A block to find among others (the eyedropper's block): a pale yellow shell, wider than a hover's and pulsing,

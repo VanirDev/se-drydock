@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using ClientPlugin.UI;
 using Sandbox.Game.Entities;
+using Sandbox.Game.Entities.Cube;
 using VRage.Input;
 using VRage.Utils;
 using VRageMath;
@@ -29,6 +30,13 @@ public sealed class CorePanel
     private float scroll;
     private MyCubeGrid classGrid;
     private bool classHadCore;
+
+    // The limit whose row is under the cursor, by name, as each read of the group makes its limits again
+    private string hoveredLimit;
+    private List<(MySlimBlock Block, ScfBlockType Match)> hoveredMembers;
+    private List<MySlimBlock> hoveredBlocks = new List<MySlimBlock>();
+    private readonly Dictionary<string, Vector2> weightSizes = new Dictionary<string, Vector2>();
+    private static readonly Color WeightBack = new Color(16, 20, 24, 200);
 
     private sealed class Row
     {
@@ -330,6 +338,68 @@ public sealed class CorePanel
             $"{CoreText.Direction(direction)} {CoreText.Number(limit.PerDirection[(int)direction])} / {CoreText.Number(limit.MaxFor(direction))}"));
     }
 
+    /// <summary>Outlines the blocks that count toward the limit whose row is under the cursor.</summary>
+    public void DrawWorld(ScreenLines lines)
+    {
+        if (HoveredBlocks().Count > 0)
+            Overlay.DrawFound(lines, hoveredBlocks, 1f);
+    }
+
+    /// <summary>
+    /// Over each block of the hovered limit, what it counts toward the limit. Nearer marks go first, and a mark that
+    /// would overlap one already drawn is left out.
+    /// </summary>
+    public void DrawWeights()
+    {
+        if (HoveredBlocks().Count == 0)
+            return;
+
+        var marks = new List<(Vector2 At, double Depth, string Text)>();
+        var screen = ui.Screen;
+        foreach (var (block, match) in hoveredMembers)
+        {
+            if (!SlimBlocks.IsLive(block))
+                continue;
+
+            block.ComputeWorldCenter(out var center);
+            var depth = Screen3D.Depth(center);
+            if (depth <= 0 || !Screen3D.TryProject(center, out var at) || at.X < screen.X || at.Y < screen.Y || at.X > screen.Right || at.Y > screen.Bottom)
+                continue;
+            marks.Add((at, depth, "+" + CoreText.Number(match.CountWeight)));
+        }
+
+        marks.Sort((a, b) => a.Depth.CompareTo(b.Depth));
+        var drawn = new List<RectangleF>();
+        var pad = ui.Px(3);
+        foreach (var (at, _, text) in marks)
+        {
+            if (!weightSizes.TryGetValue(text, out var size))
+                weightSizes[text] = size = ui.MeasureText(text, Theme.SmallTextScale);
+
+            var rect = new RectangleF(at.X - size.X / 2 - pad, at.Y - size.Y / 2, size.X + 2 * pad, size.Y);
+            if (drawn.Any(each => each.X < rect.Right && rect.X < each.Right && each.Y < rect.Bottom && rect.Y < each.Bottom))
+                continue;
+
+            drawn.Add(rect);
+            ui.Fill(rect, WeightBack);
+            ui.Label(at, text, Overlay.FindColor, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER, float.PositiveInfinity, Theme.SmallTextScale);
+        }
+    }
+
+    private List<MySlimBlock> HoveredBlocks()
+    {
+        var limit = hoveredLimit == null ? null : state?.Limits.FirstOrDefault(each => each.Name == hoveredLimit);
+        var members = limit == null ? null : CorePass.Members(state, limit);
+        if (members != hoveredMembers)
+        {
+            hoveredMembers = members;
+            hoveredBlocks = members?.Select(member => member.Block).ToList() ?? new List<MySlimBlock>();
+        }
+
+        hoveredBlocks.RemoveAll(block => !SlimBlocks.IsLive(block));
+        return hoveredBlocks;
+    }
+
     private void SelectBlocksOf(CoreLimit limit)
     {
         var blocks = state.GroupGrids.SelectMany(grid => grid.GetBlocks()).Where(block => limit.WeightOf(block.BlockDefinition.Id) > 0).ToList();
@@ -396,6 +466,7 @@ public sealed class CorePanel
 
     public void Draw(RectangleF area)
     {
+        hoveredLimit = null;
         if (state == null || area.Height <= 0)
             return;
 
@@ -525,6 +596,7 @@ public sealed class CorePanel
         if (!hovered)
             return;
 
+        hoveredLimit = limit.Name;
         ui.Hint(Tip(limit));
         if (Clicked)
             SelectBlocksOf(limit);
